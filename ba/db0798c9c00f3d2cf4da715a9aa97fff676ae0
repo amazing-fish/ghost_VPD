@@ -1,0 +1,26 @@
+vpd_skill/data/knowledge/items.json
+  h_8428784c741401 860-1237
+vpd_skill/data/knowledge/project-memory/project-knowledge.md
+  h_8428784c741401 1-91
+vpd_skill/data/knowledge/vpd-kpi/README.md
+  h_8428784c741401 1-41
+vpd_skill/data/knowledge/vpd-kpi/business-cases.md
+  h_8428784c741401 1-613
+vpd_skill/data/knowledge/vpd-kpi/dataset-config.json
+  h_8428784c741401 1-20
+vpd_skill/data/knowledge/vpd-kpi/step-scripts.md
+  h_8428784c741401 1-320
+vpd_skill/data/knowledge/vpd-kpi/weekly-report.md
+  h_8428784c741401 1-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "badb0798c9c00f3d2cf4da715a9aa97fff676ae0",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
