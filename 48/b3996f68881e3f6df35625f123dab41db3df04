@@ -1,0 +1,30 @@
+vpd_skill/data/knowledge/auto-vpd/README.md
+  h_8428784c741401 1-40
+vpd_skill/data/knowledge/auto-vpd/atom-registry.md
+  h_8428784c741401 1-92
+vpd_skill/data/knowledge/auto-vpd/device-knowledge.md
+  h_8428784c741401 1-98
+vpd_skill/data/knowledge/auto-vpd/map-interaction-knowledge.md
+  h_8428784c741401 1-75
+vpd_skill/data/knowledge/auto-vpd/troubleshooting.md
+  h_8428784c741401 1-291
+vpd_skill/data/knowledge/auto-vpd/ui-catalog.json
+  h_8428784c741401 1-136
+vpd_skill/data/knowledge/items.json
+  h_8428784c741401 3-836,843-849,852-858,865-880,883-889,896-908,910-916,924-932,935-941,948-958,960-966,973-985,987-993,1001-1014,1016-1022,1030-1048,1050-1056,1064-1075,1077-1083,1090-1104,1106-1112,1119-1129,1131-1137,1145-1159,1161-1167,1175-1185,1187-1193,1200-1209,1211-1217,1225-1238,1240-1246,1254-1264,1266-1272,1276
+vpd_skill/data/knowledge/sources/README.md
+  h_8428784c741401 1-22
+vpd_skill/data/knowledge/sources/vpd_product_kb_260.json
+  h_8428784c741401 1-6852
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "48b3996f68881e3f6df35625f123dab41db3df04",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
