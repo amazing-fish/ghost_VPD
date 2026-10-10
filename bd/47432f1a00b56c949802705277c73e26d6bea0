@@ -1,0 +1,20 @@
+vpd_skill/vpdtest/devices/__init__.py
+  h_8428784c741401 13-16
+vpd_skill/vpdtest/devices/replay.py
+  h_8428784c741401 18
+vpd_skill/vpdtest/dispatch.py
+  h_8428784c741401 4
+vpd_skill/vpdtest/execute.py
+  h_8428784c741401 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "bd47432f1a00b56c949802705277c73e26d6bea0",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
