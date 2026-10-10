@@ -1,0 +1,26 @@
+vpd_skill/tests/test_knowledge_governance.py
+  h_8428784c741401 18-19,23,27,29-31,39-92
+vpd_skill/tests/test_reliability_fixes.py
+  h_8428784c741401 4-8,116,122,125-126,129,133-161,181-183,194-214,217-218,223-235,246-263
+vpd_skill/vpdtest/cases.py
+  h_8428784c741401 11,21-26,31-50,155-156,227-229,231-234,236-238,333
+vpd_skill/vpdtest/commands.py
+  h_8428784c741401 398,406,418
+vpd_skill/vpdtest/execute.py
+  h_8428784c741401 35-39,718-726,731,733-736,743-747,750,754
+vpd_skill/vpdtest/knowledge.py
+  h_8428784c741401 84-97,194-198,208-212
+vpd_skill/vpdtest/search.py
+  h_8428784c741401 36-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "8390b98ca9d91638a1a0b89456e4de9b74537076",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
