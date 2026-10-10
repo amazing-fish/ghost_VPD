@@ -1,0 +1,18 @@
+vpd_skill/data/knowledge/auto-vpd/device-knowledge.md
+  h_8428784c741401 28
+vpd_skill/data/knowledge/auto-vpd/troubleshooting.md
+  h_8428784c741401 85,285
+vpd_skill/data/knowledge/items.json
+  h_8428784c741401 118,1749,1754,1761,1766,1771,1776,1781,1786,1791,1796,1801,1806,1811,1816,1821,1826,1831,1836,1848
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "7d3c0966b03b36a5505d077715afdf978bc152ad",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
