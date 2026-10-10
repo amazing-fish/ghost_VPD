@@ -1,0 +1,42 @@
+vpd_skill/data/cases/TC-MOTOR-HM-004.json
+  h_8428784c741401 1-349
+vpd_skill/data/cases/TC-MOTOR-HM-005.json
+  h_8428784c741401 1-318
+vpd_skill/data/knowledge/items.json
+  h_8428784c741401 1376-1542
+vpd_skill/data/system_dialogs.json
+  h_8428784c741401 1-19
+vpd_skill/fixtures/worlds/motor_hm_usb_dialog.json
+  h_8428784c741401 1-67
+vpd_skill/tests/test_sysdialog.py
+  h_8428784c741401 1-147
+vpd_skill/vpdtest/cli.py
+  h_8428784c741401 31-36,197
+vpd_skill/vpdtest/commands.py
+  h_8428784c741401 52-86
+vpd_skill/vpdtest/devices/harmony_hdc.py
+  h_8428784c741401 294-312
+vpd_skill/vpdtest/devices/replay.py
+  h_8428784c741401 44,153-154,271-273,285-298,304-309,321-334,441-449
+vpd_skill/vpdtest/execute.py
+  h_8428784c741401 765-777
+vpd_skill/vpdtest/observe.py
+  h_8428784c741401 52,62-63,90-130,158-159,170-186,197,200-202
+vpd_skill/vpdtest/runner.py
+  h_8428784c741401 73-80,202-207
+vpd_skill/vpdtest/sysdialog.py
+  h_8428784c741401 1-186
+vpd_skill/vpdtest/workspace.py
+  h_8428784c741401 89-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "e5f6f686f80299934eb7cb8fee2ef8bcc3cb9fc4",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
