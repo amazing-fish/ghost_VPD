@@ -1,0 +1,22 @@
+vpd_skill/tests/test_motion_breach_gate.py
+  h_8428784c741401 1-167
+vpd_skill/vpdtest/dispatch.py
+  h_8428784c741401 144-145,147-151
+vpd_skill/vpdtest/execute.py
+  h_8428784c741401 95-98
+vpd_skill/vpdtest/runner.py
+  h_8428784c741401 129-132
+vpd_skill/vpdtest/safety.py
+  h_8428784c741401 64-66,105,115-127,152-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "825471f22215f3b537da4514688c68d04b368b41",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
