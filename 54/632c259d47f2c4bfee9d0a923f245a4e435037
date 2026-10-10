@@ -1,0 +1,20 @@
+vpd_skill/tests/test_reliability_fixes.py
+  h_8428784c741401 1-211
+vpd_skill/vpdtest/cases.py
+  h_8428784c741401 10,20,200-207
+vpd_skill/vpdtest/execute.py
+  h_8428784c741401 14,34-36,294,296-297,696,712-739,771,950-952
+vpd_skill/vpdtest/session.py
+  h_8428784c741401 28-31,225-282,407-415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "54632c259d47f2c4bfee9d0a923f245a4e435037",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
