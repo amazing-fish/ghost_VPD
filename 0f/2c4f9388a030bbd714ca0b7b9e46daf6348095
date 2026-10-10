@@ -1,0 +1,18 @@
+vpd_skill/data/knowledge/auto-vpd/device-knowledge.md
+  h_8428784c741401 28
+vpd_skill/data/knowledge/auto-vpd/troubleshooting.md
+  h_8428784c741401 85,285
+vpd_skill/data/knowledge/items.json
+  h_8428784c741401 118,1916,1921,1928,1933,1938,1943,1948,1953,1958,1963,1968,1973,1978,1983,1988,1993,1998,2003,2015
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "0f2c4f9388a030bbd714ca0b7b9e46daf6348095",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
