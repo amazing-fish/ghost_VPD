@@ -1,0 +1,16 @@
+vpd_skill/tests/test_knowledge_governance.py
+  h_8428784c741401 1-79
+vpd_skill/vpdtest/knowledge.py
+  h_8428784c741401 5-6,178-180,186-193,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "0dbac15286293dfe548bc7c8fa979bf35a7b8e7b",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
