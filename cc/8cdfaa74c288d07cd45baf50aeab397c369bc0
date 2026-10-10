@@ -1,0 +1,18 @@
+vpd_skill/tests/test_budget_recovery.py
+  h_8428784c741401 1-88
+vpd_skill/vpdtest/commands.py
+  h_8428784c741401 79-82
+vpd_skill/vpdtest/session.py
+  h_8428784c741401 154,159-162,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "cc8cdfaa74c288d07cd45baf50aeab397c369bc0",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
