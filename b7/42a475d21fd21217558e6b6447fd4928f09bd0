@@ -1,0 +1,20 @@
+docs/validation/236-tab-scope-workmachine-review.md
+  h_9e712a413d9e4e 1-31
+docs/validation/236-tab-scope-workmachine-review.original.txt
+  h_9e712a413d9e4e 1-40
+vpd_skill/data/cases/TC-HM-S01.json
+  h_9e712a413d9e4e 410-479,857-1393,1407-1409,1413,1423,1425-1426,1450,1453,1470-1472,1480
+vpd_skill/data/cases/TC-MOTOR-HM-002.json
+  h_9e712a413d9e4e 191-260,619-1155,1160-1162,1166,1176,1178-1179,1203,1206,1223-1225,1231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "b742a475d21fd21217558e6b6447fd4928f09bd0",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
