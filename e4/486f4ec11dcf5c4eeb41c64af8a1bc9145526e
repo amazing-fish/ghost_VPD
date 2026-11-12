@@ -1,0 +1,38 @@
+docs/LOCATOR_EXPERIENCE_BINDING.md
+  h_9e712a413d9e4e 1-18
+docs/validation/ISSUE236_NAVIGATION_SCOPE.md
+  h_9e712a413d9e4e 11,13,15-18,20,22-24,28,36
+vpd_skill/tests/test_condition_lifecycle.py
+  h_9e712a413d9e4e 9,229-241,244-246,258,268
+vpd_skill/tests/test_error_consumers.py
+  h_9e712a413d9e4e 13-14,66-78,81,83-84,97
+vpd_skill/tests/test_experience.py
+  h_9e712a413d9e4e 44
+vpd_skill/tests/test_experience_validation_interruption.py
+  h_9e712a413d9e4e 12,18,23,25,37,77
+vpd_skill/tests/test_inline_locator_binding.py
+  h_9e712a413d9e4e 1-133
+vpd_skill/tests/test_layout.py
+  h_9e712a413d9e4e 207-208,210-212,214
+vpd_skill/tests/test_locator_experience_binding.py
+  h_9e712a413d9e4e 1-87
+vpd_skill/tests/test_published_regression_assets.py
+  h_9e712a413d9e4e 1-2,9,12-13,17,24-26,29-32,37-40,44-61,65
+vpd_skill/vpdtest/execute.py
+  h_9e712a413d9e4e 716
+vpd_skill/vpdtest/experience.py
+  h_9e712a413d9e4e 15-16,26-27,32-34,38-49,55,60,62,101-102,131-169,174,293-294,372-379
+vpd_skill/vpdtest/locate.py
+  h_9e712a413d9e4e 17,22-26,139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "e4486f4ec11dcf5c4eeb41c64af8a1bc9145526e",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
