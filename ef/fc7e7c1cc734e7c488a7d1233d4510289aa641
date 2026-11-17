@@ -1,0 +1,24 @@
+docs/validation/relative-scroll-row-policy-262.md
+  h_9e712a413d9e4e 1-44
+vpd_skill/tests/test_relative_swipe_layout_chain.py
+  h_9e712a413d9e4e 1-185
+vpd_skill/tests/test_relative_swipe_row_policy.py
+  h_9e712a413d9e4e 1-99
+vpd_skill/tests/test_relative_swipe_scope_policy.py
+  h_9e712a413d9e4e 62
+vpd_skill/vpdtest/devices/replay.py
+  h_9e712a413d9e4e 44-46
+vpd_skill/vpdtest/policy.py
+  h_9e712a413d9e4e 15,156-198,278-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "effc7e7c1cc734e7c488a7d1233d4510289aa641",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
