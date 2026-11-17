@@ -1,0 +1,18 @@
+docs/validation/relative-scroll-row-policy-262.md
+  h_9e712a413d9e4e 1-27
+vpd_skill/tests/test_relative_swipe_row_policy.py
+  h_9e712a413d9e4e 1-100
+vpd_skill/vpdtest/policy.py
+  h_9e712a413d9e4e 235-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "6f51a447df37deb791ab74644c9a2d7a1e5e6ec7",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
