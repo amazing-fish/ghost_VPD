@@ -1,0 +1,14 @@
+vpd_skill/data/cases/TC-QK-230.json
+  h_9e712a413d9e4e 4,279-287,295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "2b78029f7519ae2de823223dafd679844bfc0666",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
