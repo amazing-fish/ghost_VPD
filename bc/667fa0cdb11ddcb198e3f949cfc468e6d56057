@@ -1,0 +1,54 @@
+docs/validation/relative-scroll-policy-256.md
+  h_9e712a413d9e4e 1-35
+docs/validation/relative-scroll-row-policy-262.md
+  h_9e712a413d9e4e 1-80
+vpd_skill/data/cases/TC-QK-230.json
+  h_9e712a413d9e4e 3,7,115-135,142-153,158-168,175,178-179
+vpd_skill/references/contracts.md
+  h_9e712a413d9e4e 373-376
+vpd_skill/references/host-integration.md
+  h_9e712a413d9e4e 72-79
+vpd_skill/tests/test_dump_document_root.py
+  h_9e712a413d9e4e 1-125
+vpd_skill/tests/test_harmony_version_ambiguity.py
+  h_9e712a413d9e4e 1-49
+vpd_skill/tests/test_qk230_scoped_results.py
+  h_9e712a413d9e4e 1-106
+vpd_skill/tests/test_read_references.py
+  h_9e712a413d9e4e 314-409
+vpd_skill/tests/test_relative_swipe_layout_chain.py
+  h_9e712a413d9e4e 1-185
+vpd_skill/tests/test_relative_swipe_row_policy.py
+  h_9e712a413d9e4e 1-99
+vpd_skill/tests/test_relative_swipe_scope_policy.py
+  h_9e712a413d9e4e 1-86
+vpd_skill/vpdtest/cases.py
+  h_9e712a413d9e4e 207
+vpd_skill/vpdtest/devices/harmony_hdc.py
+  h_9e712a413d9e4e 21,76-109,111,377-384,412-414,472
+vpd_skill/vpdtest/devices/replay.py
+  h_9e712a413d9e4e 44-46
+vpd_skill/vpdtest/execute.py
+  h_9e712a413d9e4e 1175
+vpd_skill/vpdtest/locate.py
+  h_9e712a413d9e4e 34-35,37,39-43,45-47,66-73
+vpd_skill/vpdtest/observe.py
+  h_9e712a413d9e4e 12,153,156,183,187
+vpd_skill/vpdtest/policy.py
+  h_9e712a413d9e4e 15,156-198,202,278-283
+vpd_skill/vpdtest/readrefs.py
+  h_9e712a413d9e4e 159-162
+vpd_skill/vpdtest/tree_contract.py
+  h_9e712a413d9e4e 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "bc667fa0cdb11ddcb198e3f949cfc468e6d56057",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
