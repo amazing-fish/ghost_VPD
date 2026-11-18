@@ -1,0 +1,74 @@
+docs/validation/relative-scroll-policy-256.md
+  h_9e712a413d9e4e 1-35
+docs/validation/relative-scroll-row-policy-262.md
+  h_9e712a413d9e4e 1-80
+vpd_skill/SKILL.md
+  h_9e712a413d9e4e 36
+vpd_skill/data/cases/TC-QK-230.json
+  h_9e712a413d9e4e 3,7,12,17-28,125-145,150,152-163,168-178,183,185,188-189
+vpd_skill/references/asset-drift.md
+  h_9e712a413d9e4e 1-61
+vpd_skill/references/contracts.md
+  h_9e712a413d9e4e 373-376,739-766
+vpd_skill/references/host-integration.md
+  h_9e712a413d9e4e 72-79
+vpd_skill/tests/test_agent_drift_continuation.py
+  h_9e712a413d9e4e 1-192
+vpd_skill/tests/test_dump_document_root.py
+  h_9e712a413d9e4e 1-125
+vpd_skill/tests/test_harmony_version_ambiguity.py
+  h_9e712a413d9e4e 1-49
+vpd_skill/tests/test_qiankun_search_return.py
+  h_9e712a413d9e4e 38,46
+vpd_skill/tests/test_qk230_scoped_results.py
+  h_9e712a413d9e4e 1-112
+vpd_skill/tests/test_read_references.py
+  h_9e712a413d9e4e 314-409
+vpd_skill/tests/test_relative_swipe_layout_chain.py
+  h_9e712a413d9e4e 1-185
+vpd_skill/tests/test_relative_swipe_row_policy.py
+  h_9e712a413d9e4e 1-99
+vpd_skill/tests/test_relative_swipe_scope_policy.py
+  h_9e712a413d9e4e 1-86
+vpd_skill/tests/test_runtime_data.py
+  h_9e712a413d9e4e 1-122
+vpd_skill/vpdtest/cases.py
+  h_9e712a413d9e4e 157,159-160,205,209,491-492,944-952
+vpd_skill/vpdtest/cli.py
+  h_9e712a413d9e4e 99
+vpd_skill/vpdtest/commands.py
+  h_9e712a413d9e4e 423-425,465-467,469,477,479,501-546
+vpd_skill/vpdtest/devices/harmony_hdc.py
+  h_9e712a413d9e4e 21,76-109,111,377-384,412-414,472
+vpd_skill/vpdtest/devices/replay.py
+  h_9e712a413d9e4e 44-46
+vpd_skill/vpdtest/execute.py
+  h_9e712a413d9e4e 1175
+vpd_skill/vpdtest/locate.py
+  h_9e712a413d9e4e 34-35,37,39-43,45-47,66-73
+vpd_skill/vpdtest/observe.py
+  h_9e712a413d9e4e 12,153,156,183,187
+vpd_skill/vpdtest/params.py
+  h_9e712a413d9e4e 22,26-28,57-58
+vpd_skill/vpdtest/policy.py
+  h_9e712a413d9e4e 15,156-198,202,278-283
+vpd_skill/vpdtest/readrefs.py
+  h_9e712a413d9e4e 159-162
+vpd_skill/vpdtest/runner.py
+  h_9e712a413d9e4e 26,73,80,167,286,325
+vpd_skill/vpdtest/runtime_data.py
+  h_9e712a413d9e4e 1-75
+vpd_skill/vpdtest/tree_contract.py
+  h_9e712a413d9e4e 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "561260ec5769990b19b22fd61fd93968282ec92b",
+  "prompts": {},
+  "humans": {
+    "h_9e712a413d9e4e": {
+      "author": "Fast-Ads-flash <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
