@@ -1,0 +1,16 @@
+vpd_skill/data/apps/qiankun_hm/targets.json
+  h_2d26ed2656d499 1072
+vpd_skill/tests/test_issue64_login_paths.py
+  h_2d26ed2656d499 213-231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "684f35c11d34dfd42c0c698291a7b599e33a8ab2",
+  "prompts": {},
+  "humans": {
+    "h_2d26ed2656d499": {
+      "author": "Review-Glm5.3 <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
