@@ -1,0 +1,16 @@
+vpd_skill/tests/test_qiankun_home_variants.py
+  h_2d26ed2656d499 275-306
+vpd_skill/vpdtest/states.py
+  h_2d26ed2656d499 35-41,251-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.11.1",
+  "base_commit_sha": "ad468f58b26a9418275e57c109996dc8f011803c",
+  "prompts": {},
+  "humans": {
+    "h_2d26ed2656d499": {
+      "author": "Review-Glm5.3 <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
