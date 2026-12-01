@@ -383,17 +383,12 @@
         {
           "kind": "xpath",
           "value": "//Dialog[.//Text[contains(@text,\"此账号已在其他设备上登录\")]]//Button[@text=\"确定\" or .//Text[@text=\"确定\"]]",
-          "source": "#329 工作机 5MT0225B05000904 实测验证（matches=1）：限定在已登记顶号弹窗 Dialog 语境内的 Button，避免 //*[... or .//Text[...]] 将祖先节点放大为 ambiguous(14)"
+          "source": "#329 工作机 5MT0225B05000904 实测验证（matches=1）：限定在已登记顶号弹窗 Dialog 语境内的 Button，避免 //*[... or .//Text[...]] 祖先放大与误命中背景「确定」按钮"
         },
         {
           "kind": "xpath",
-          "value": "//Button[@text=\"确定\" or .//Text[@text=\"确定\"]]",
-          "source": "#329 工作机 5MT0225B05000904 实测验证（matches=1）：非 Dialog 包裹形态下的 Button 精确兜底"
-        },
-        {
-          "kind": "xpath",
-          "value": "//Text[@text=\"确定\"]",
-          "source": "#329：无 Button 包装时的精确叶节点 Text 兜底（不放大祖先）"
+          "value": "//Dialog[.//Text[contains(@text,\"此账号已在其他设备上登录\")]]//Text[@text=\"确定\"]",
+          "source": "#329：同顶号弹窗 Dialog 语境内无 Button 包装时的精确叶节点 Text 兜底（绝不逃逸至背景层）"
         }
       ]
     },

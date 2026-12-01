@@ -677,6 +677,26 @@ def test_issue329_motor_kick_confirm_unique_38char_title_policy_and_e2e_login(ws
     allowed = pol.check_tap(tree, tuple(loc["point"]), "tree", target, authorized={"account_state"})
     assert allowed["allowed"] is True, allowed
 
+    # Background '确定' Button outside the kick-confirm Dialog MUST NOT be selected on a no-Button dialog layout
+    raw_bg_decoy = {
+        "attributes": {"type": "root", "bounds": "[0,0][1320,2848]", "visible": "true"},
+        "children": [
+            {"attributes": {"type": "Button", "text": "确定", "clickable": "true", "enabled": "true",
+                            "bounds": "[40,100][200,180]", "visible": "true"}},
+            {
+                "attributes": {"type": "Dialog", "bounds": "[0,132][1320,2848]", "visible": "true"},
+                "children": [
+                    {"attributes": {"type": "Text", "text": full_title, "bounds": "[80,2350][1240,2500]", "visible": "true"}},
+                    {"attributes": {"type": "Text", "text": "确定", "clickable": "true", "enabled": "true",
+                                    "bounds": "[880,2610][1020,2675]", "visible": "true"}},
+                ],
+            },
+        ],
+    }
+    _, _, loc_decoy = resolve_target(app, "motor_kick_confirm_btn", UiTree(raw_bg_decoy), obs)
+    assert loc_decoy["status"] == "found", loc_decoy
+    assert loc_decoy["point"][1] > 2500, loc_decoy  # MUST pick Dialog Text, never background Button at y=140
+
     # Verify motor_account_select_other also does not amplify ancestors
     raw_sel = {
         "attributes": {"type": "root", "bounds": "[0,0][1320,2848]", "visible": "true"},

@@ -351,7 +351,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     consecutive_unknown = 0
     total_unknown = 0
     nav_deadline = rt.t0 + timeout_s
-    while nav_hops < max_nav_hops:
+    while True:
         if kind == "password_form":
             cred_err = ensure_credentials()
             if cred_err is not None:
@@ -385,6 +385,8 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
                 final_shot=True,
             )
         consecutive_unknown = 0
+        if nav_hops >= max_nav_hops:
+            break
         if kind == "benign_dialog" and detail:
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
