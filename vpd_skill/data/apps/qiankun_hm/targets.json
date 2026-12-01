@@ -300,9 +300,9 @@
       "note": "原工程在该流程里把算路结果出现记为「上电成功」（vpd.py:2033），算路可能唤醒车辆，见 K-QK-006",
       "strategies": [
         {
-          "kind": "text",
-          "value": "默认车位",
-          "source": "app/config/mhero_config.py:279 MHERO_HARMONY_CONFIG.vpd_success"
+          "kind": "xpath",
+          "value": "//*[@text=\"默认车位\" or @description=\"默认车位\"] | //Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"默认\"] and not(.//Text[@text=\"默认上车点\" or @text=\"上车点\" or @text=\"下车点\"])][1]",
+          "source": "#321：同时覆盖 1.0.26.100（默认车位文案）与 2.0.4.x VPD_HOME_VIEW 首页默认车位卡片（含「默认」徽标且排除默认上车点），一次命中零降级"
         }
       ]
     },
