@@ -75,11 +75,17 @@ def pick_dismiss(spec: dict, tree: UiTree) -> Optional[dict]:
             continue
         candidates.append((n, label))
     for want in prefer:
+        matched = []
         for n, label in candidates:
             if want in label:
                 rect = tree.visible_rect(n)
-                return {"text": label, "button": n.text.strip(), "point": ((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2),
-                        "bounds": list(rect), "prefer": want}
+                area = max(0, rect[2] - rect[0]) * max(0, rect[3] - rect[1])
+                matched.append((0 if label == want else 1, area, -len(tree.ancestors(n)), n, label, rect))
+        if matched:
+            matched.sort(key=lambda item: (item[0], item[1], item[2]))
+            _, _, _, n, label, rect = matched[0]
+            return {"text": label, "button": n.text.strip(), "point": ((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2),
+                    "bounds": list(rect), "prefer": want}
     return None
 
 

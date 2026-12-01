@@ -502,16 +502,15 @@ def test_issue135_runtime_vin_tail_validation_rejects_injection_and_preserves_k8
     for bad in ("1000228", "000228' or '1'='1", "000 228", "VIN/../../x", "0" * 18):
         with pytest.raises(ValueError, match="vin_tail|switch_vehicle"):
             runtime_data.prepare(case, {"vin_tail": bad})
-    # Capability vin_tail slots preserve 1-17 char alphanumeric support
+    # Capability vin_tail slots also enforce the unified 1-6 char tail rule (#330)
     cap_case = {
         "test_data": {"target_vin": {"runtime": True}},
         "requires_capabilities": [{"capability": "vehicle_vin", "vin_tail": "${var:target_vin}"}],
         "steps": [],
     }
-    assert runtime_data.prepare(cap_case, {"target_vin": "1000228"}) == {"target_vin": "1000228"}
-    assert runtime_data.prepare(cap_case, {"target_vin": "ABCDEFGH123456789"}) == {"target_vin": "ABCDEFGH123456789"}
-    with pytest.raises(ValueError, match="1-17"):
-        runtime_data.prepare(cap_case, {"target_vin": "A" * 18})
+    assert runtime_data.prepare(cap_case, {"target_vin": "002685"}) == {"target_vin": "002685"}
+    with pytest.raises(ValueError, match="1-6"):
+        runtime_data.prepare(cap_case, {"target_vin": "1234567"})
 
     report = readiness(ws)
     assert report["summary"]["analysis_errors"] == 0
@@ -560,3 +559,250 @@ def test_coderabbit_preflight_blocks_on_anomaly_system_dialog_without_running_st
     assert run["actions"] == 0
     assert all(s["outcome"] == "not_run" for s in run["steps"])
     assert run["verdict"]["verdict"] == "blocked"
+
+
+def test_issue328_login_nav_loop_waits_for_transient_unknown_and_bounds_persistent_unknown(ws, tmp_path, monkeypatch):
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PHONE", raising=False)
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PASSWORD", raising=False)
+    ws.config["secrets"] = {
+        "MOTOR_PHONE": {"value": "13900008888"},
+        "MOTOR_PASSWORD": {"value": "MotorPass#328"},
+    }
+    app = ws.app("motor_hm")
+    spec = tmp_path / "motor_unknown_transition.json"
+    write_json(spec, {
+        "bundle": "app.huawei.hmos.motor",
+        "app_version": "3.0.3.200",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar"},
+        "initial": {"installed": True, "foreground": "app.huawei.hmos.motor"},
+        "launch_screen": "account_select",
+        "screens": {
+            "account_select": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "选择账号登录", "b": [100, 300, 700, 380]},
+                {"t": "Button", "b": [120, 1200, 1200, 1340], "click": True, "go": "webview_loading", "children": [
+                    {"t": "Text", "text": "使用其他华为账号", "b": [300, 1230, 1000, 1310]},
+                ]},
+            ]}},
+            "webview_loading": {"root": {"t": "Web", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "加载中...", "b": [400, 1200, 900, 1280]},
+            ]}},
+            "pwd_form": {"root": {"t": "Web", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "textField", "b": [81, 886, 1242, 1022], "click": True, "bind": "acc", "text_bound": "acc",
+                 "attrs": {"hint": "手机号/邮件地址/账号名"}},
+                {"t": "textField", "b": [81, 1052, 999, 1188], "click": True, "bind": "pwd", "text_bound": "pwd",
+                 "attrs": {"hint": "密码"}},
+                {"t": "Button", "text": "登录", "b": [100, 1400, 1220, 1520], "click": True, "go": "my_logged_in"},
+            ]}},
+            "my_logged_in": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "我的车辆", "b": [80, 400, 400, 480]},
+                {"t": "TabBar", "b": [0, 2600, 1320, 2848], "children": [
+                    {"t": "Column", "b": [920, 2620, 1220, 2820], "click": True, "sel": True, "children": [
+                        {"t": "Text", "text": "我的", "b": [960, 2660, 1160, 2760]},
+                    ]},
+                ]},
+            ]}},
+        },
+    })
+    dev = ws.device(f"replay:{spec}")
+    dev.state["alive"] = True
+    dev.state["stack"] = ["account_select"]
+
+    # Simulate WebView staying unknown for 2 observes before painting password_form
+    orig_dump = dev.dump_tree
+    unknown_frames = {"n": 0}
+
+    def delayed_dump(*args, **kwargs):
+        if dev.state["stack"][-1] == "webview_loading":
+            unknown_frames["n"] += 1
+            if unknown_frames["n"] >= 3:
+                dev.state["stack"].append("pwd_form")
+        return orig_dump(*args, **kwargs)
+
+    monkeypatch.setattr(dev, "dump_tree", delayed_dump)
+    res = login_app(ws, app, dev, authorize=["account_state"], timeout_s=30.0)
+    assert res["status"] == "logged_in", res
+    assert unknown_frames["n"] == 3
+
+    # Persistent unknown must stop cleanly after bounded waits without hanging
+    dev2 = ws.device(f"replay:{spec}")
+    dev2.state["alive"] = True
+    dev2.state["stack"] = ["webview_loading"]
+    res_stuck = login_app(ws, app, dev2, authorize=["account_state"], timeout_s=30.0)
+    assert res_stuck["status"] == "blocked", res_stuck
+    assert "渲染等待" in res_stuck["reason"] and "unknown" in res_stuck["reason"]
+    assert res_stuck["actions"] == 0
+
+
+def test_issue329_motor_kick_confirm_unique_38char_title_policy_and_e2e_login(ws, tmp_path, monkeypatch):
+    from vpdtest.capability_runtime import classify_motor_screen, resolve_target
+    from vpdtest.tree import UiTree
+
+    app = ws.app("motor_hm")
+    full_title = "此账号已在其他设备上登录，是否在此设备上登录，将其他设备上的已登录账号下线？"
+    # Nested real-device Dialog tree: root > Dialog > Column > __Common__ > Button > Text("确定")
+    raw_kick = {
+        "attributes": {"type": "root", "bounds": "[0,0][1320,2848]", "visible": "true"},
+        "children": [{
+            "attributes": {"type": "Dialog", "bounds": "[0,132][1320,2848]", "visible": "true"},
+            "children": [{
+                "attributes": {"type": "Column", "bounds": "[0,2288][1320,2848]", "visible": "true"},
+                "children": [{
+                    "attributes": {"type": "__Common__", "bounds": "[0,2288][1320,2848]", "visible": "true"},
+                    "children": [
+                        {"attributes": {"type": "Text", "text": full_title, "bounds": "[80,2350][1240,2500]", "visible": "true"}},
+                        {
+                            "attributes": {"type": "Button", "clickable": "true", "enabled": "true",
+                                           "bounds": "[662,2571][1240,2714]", "visible": "true"},
+                            "children": [
+                                {"attributes": {"type": "Text", "text": "确定", "bounds": "[880,2610][1020,2675]", "visible": "true"}},
+                            ],
+                        },
+                    ],
+                }],
+            }],
+        }],
+    }
+    tree = UiTree(raw_kick)
+    obs = {"foreground": app.bundle, "page": {"state": "unknown", "interrupts": []}}
+    _, target, loc = resolve_target(app, "motor_kick_confirm_btn", tree, obs)
+    assert loc["status"] == "found" and loc["attempts"][0]["matches"] == 1, loc
+    assert classify_motor_screen(app, obs, tree) == ("kick_confirm", None)
+
+    pol = ws.policy()
+    # Without account_state authorization, tapping kick confirm MUST be denied
+    denied = pol.check_tap(tree, tuple(loc["point"]), "tree", target, authorized=set())
+    assert denied["allowed"] is False, denied
+    # With account_state authorization, 38-char full title MUST be allowed
+    allowed = pol.check_tap(tree, tuple(loc["point"]), "tree", target, authorized={"account_state"})
+    assert allowed["allowed"] is True, allowed
+
+    # Verify motor_account_select_other also does not amplify ancestors
+    raw_sel = {
+        "attributes": {"type": "root", "bounds": "[0,0][1320,2848]", "visible": "true"},
+        "children": [{
+            "attributes": {"type": "Column", "bounds": "[0,0][1320,2848]", "visible": "true"},
+            "children": [{
+                "attributes": {"type": "Button", "clickable": "true", "enabled": "true",
+                               "bounds": "[120,1200][1200,1340]", "visible": "true"},
+                "children": [
+                    {"attributes": {"type": "Text", "text": "使用其他华为账号", "bounds": "[300,1230][1000,1310]", "visible": "true"}},
+                ],
+            }],
+        }],
+    }
+    _, _, loc_sel = resolve_target(app, "motor_account_select_other", UiTree(raw_sel), obs)
+    assert loc_sel["status"] == "found" and loc_sel["attempts"][0]["matches"] == 1, loc_sel
+
+    # Full e2e login_app flow with 38-char kick-confirm dialog auto-confirmed -> logged_in
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PHONE", raising=False)
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PASSWORD", raising=False)
+    ws.config["secrets"] = {
+        "MOTOR_PHONE": {"value": "13900009999"},
+        "MOTOR_PASSWORD": {"value": "MotorPass#329"},
+    }
+    spec = tmp_path / "motor_38char_kick.json"
+    write_json(spec, {
+        "bundle": "app.huawei.hmos.motor",
+        "app_version": "3.0.3.200",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar"},
+        "initial": {"installed": True, "foreground": "app.huawei.hmos.motor"},
+        "launch_screen": "pwd_form",
+        "screens": {
+            "pwd_form": {"root": {"t": "Web", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "textField", "b": [81, 886, 1242, 1022], "click": True, "bind": "acc", "text_bound": "acc",
+                 "attrs": {"hint": "手机号/邮件地址/账号名"}},
+                {"t": "textField", "b": [81, 1052, 999, 1188], "click": True, "bind": "pwd", "text_bound": "pwd",
+                 "attrs": {"hint": "密码"}},
+                {"t": "Button", "text": "登录", "b": [100, 1400, 1220, 1520], "click": True, "go": "kick_dialog"},
+            ]}},
+            "kick_dialog": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Dialog", "b": [0, 132, 1320, 2848], "children": [
+                    {"t": "Column", "b": [0, 2288, 1320, 2848], "children": [
+                        {"t": "Text", "text": full_title, "b": [80, 2350, 1240, 2500]},
+                        {"t": "Button", "b": [662, 2571, 1240, 2714], "click": True, "go": "my_logged_in", "children": [
+                            {"t": "Text", "text": "确定", "b": [880, 2610, 1020, 2675]},
+                        ]},
+                    ]},
+                ]},
+            ]}},
+            "my_logged_in": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "我的车辆", "b": [80, 400, 400, 480]},
+                {"t": "TabBar", "b": [0, 2600, 1320, 2848], "children": [
+                    {"t": "Column", "b": [920, 2620, 1220, 2820], "click": True, "sel": True, "children": [
+                        {"t": "Text", "text": "我的", "b": [960, 2660, 1160, 2760]},
+                    ]},
+                ]},
+            ]}},
+        },
+    })
+    dev = ws.device(f"replay:{spec}")
+    dev.state["alive"] = True
+    dev.state["stack"] = ["pwd_form"]
+    res = login_app(ws, app, dev, authorize=["account_state"], timeout_s=30.0)
+    assert res["status"] == "logged_in", res
+    assert any(s["step"] == "confirm_kick" and s["status"] == "ok" for s in res["steps"]), res["steps"]
+
+
+def test_issue330_vin_tail_1_to_6_rejected_before_device_creation_across_cli_commands(ws, monkeypatch):
+    from types import SimpleNamespace
+    from vpdtest.capability_runtime import validate_capability_spec, validate_vin_tail
+    from vpdtest.commands import cmd_enter_vpd, cmd_search_spot, cmd_start_plan, cmd_switch_vehicle
+
+    assert validate_vin_tail("002685") == "002685"
+    assert validate_vin_tail("S01395") == "S01395"
+    with pytest.raises(ValueError, match="1-6"):
+        validate_vin_tail("1234567")
+
+    issues = validate_capability_spec({"capability": "vehicle_vin", "vin_tail": "1234567"}, "qiankun_hm", "step")
+    assert issues and "1-6" in issues[0]["problem"]
+
+    device_called = {"count": 0}
+
+    def _boom(*args, **kwargs):
+        device_called["count"] += 1
+        raise AssertionError("device() must not be called for invalid vin_tail")
+
+    monkeypatch.setattr(ws, "device", _boom)
+
+    with pytest.raises(ValueError, match="1-6"):
+        cmd_switch_vehicle(ws, SimpleNamespace(app="qiankun_hm", device="hdc:dummy", vin_tail="1234567", authorize=["vehicle_selection"], timeout=15.0))
+    with pytest.raises(ValueError, match="1-6"):
+        cmd_enter_vpd(ws, SimpleNamespace(app="qiankun_hm", device="hdc:dummy", vin_tail="1234567", authorize=["vpd_entry", "vehicle_selection"], timeout=25.0))
+    with pytest.raises(ValueError, match="1-6"):
+        cmd_search_spot(ws, SimpleNamespace(app="qiankun_hm", device="hdc:dummy", query="A1", mode="name", vin_tail="1234567", authorize=["vpd_entry", "vehicle_selection"], timeout=15.0))
+    with pytest.raises(ValueError, match="1-6"):
+        cmd_start_plan(ws, SimpleNamespace(app="qiankun_hm", device="hdc:dummy", mode="default_spot", query=None, vin_tail="1234567", authorize=["vpd_entry", "route_planning", "vehicle_selection"], timeout=25.0))
+    assert device_called["count"] == 0
+
+
+def test_issue324_sysdialog_pick_dismiss_prefers_exact_button_over_outer_clickable_container(ws):
+    from vpdtest.sysdialog import effective_spec, load_dialogs, pick_dismiss
+    from vpdtest.tree import UiTree
+
+    dialogs = load_dialogs(ws)
+    eff = effective_spec(dialogs["no_handler_dialog"], "qiankun_hm")
+    tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1320,2848]", "visible": "true"},
+        "children": [{
+            "attributes": {"type": "Dialog", "clickable": "true", "enabled": "true",
+                           "bounds": "[120,900][1200,1500]", "visible": "true"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "暂无可用打开方式", "bounds": "[200,980][1100,1080]", "visible": "true"}},
+                {
+                    "attributes": {"type": "Button", "id": "advanced_dialog_button_0",
+                                   "clickable": "true", "enabled": "true",
+                                   "bounds": "[400,1300][920,1420]", "visible": "true"},
+                    "children": [
+                        {"attributes": {"type": "Text", "text": "知道了", "bounds": "[580,1330][740,1390]", "visible": "true"}},
+                    ],
+                },
+            ],
+        }],
+    })
+    btn = pick_dismiss(eff, tree)
+    assert btn is not None
+    assert btn["text"] == "知道了"
+    assert btn["bounds"] == [400, 1300, 920, 1420]
+    assert btn["point"] == (660, 1360)

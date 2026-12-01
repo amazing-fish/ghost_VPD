@@ -341,22 +341,50 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             return finish("logged_in", method="already", final_shot=True)
 
     # 3-4. 快速导航到密码表单页（最多 7 跳，处理良性弹窗 / 顶号弹窗 / 发现等落地页切我的 /
-    #      登录注册 / 华为账号选择页 / 一键登录 / 密码登录；凭据仅在确认需登录时惰性校验）
+    #      登录注册 / 华为账号选择页 / 一键登录 / 密码登录；遇过渡期 unknown 给予有界渲染等待，
+    #      避免 WebView 尚未画完时立刻误判失败；凭据仅在确认需登录时惰性校验）
     navigated_from_landing = False
-    for nav_i in range(7):
+    max_nav_hops = 7
+    max_consecutive_unknown = 4
+    max_total_unknown = 6
+    nav_hops = 0
+    consecutive_unknown = 0
+    total_unknown = 0
+    nav_deadline = rt.t0 + timeout_s
+    while nav_hops < max_nav_hops:
         if kind == "password_form":
             cred_err = ensure_credentials()
             if cred_err is not None:
                 return cred_err
             break
         if kind == "logged_in":
-            return finish("logged_in", method="already", final_shot=(nav_i > 0))
+            return finish("logged_in", method="already", final_shot=(nav_hops > 0))
         halted = rt.check_challenge(obs, tree)
         if halted is not None:
             return halted
         if kind == "anomaly_dialog" and detail:
             return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
                           action_required=True, final_shot=True)
+        if kind == "unknown":
+            if (consecutive_unknown < max_consecutive_unknown
+                    and total_unknown < max_total_unknown
+                    and time.monotonic() < nav_deadline):
+                consecutive_unknown += 1
+                total_unknown += 1
+                rt.sleep(0.6)
+                obs, tree = rt.observe_fast(f"login_unknown_wait_{total_unknown}")
+                halted = rt.check_challenge(obs, tree)
+                if halted is not None:
+                    return halted
+                kind, detail = cls_fn(app, obs, tree)
+                continue
+            return finish(
+                "blocked",
+                reason=f"当前页面经 {consecutive_unknown} 次渲染等待仍无法识别为登录入口或密码表单（{kind}）",
+                action_required=False,
+                final_shot=True,
+            )
+        consecutive_unknown = 0
         if kind == "benign_dialog" and detail:
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
@@ -402,8 +430,9 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         else:
             return finish("blocked", reason=f"当前页面无法识别为登录入口或密码表单（{kind}）",
                           action_required=False, final_shot=True)
+        nav_hops += 1
         rt.sleep(0.35)
-        obs, tree = rt.observe_fast(f"login_nav_{nav_i + 1}")
+        obs, tree = rt.observe_fast(f"login_nav_{nav_hops}")
         halted = rt.check_challenge(obs, tree)
         if halted is not None:
             return halted
