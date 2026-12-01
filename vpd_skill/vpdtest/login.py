@@ -318,10 +318,21 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
                       action_required=needs_human(rec), final_shot=True)
 
     # 8. 快速轮询登录结果（不固定长 sleep，命中即返回）
+    def _eval_login_poll(o, t, k, d, pn):
+        if k == "logged_in":
+            return finish("logged_in", method="password", final_shot=True)
+        if k == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
+            ok_k, rec_k = rt.send_tap("confirm_kick", "motor_kick_confirm_btn", t, o)
+            if not ok_k:
+                return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec_k['status']}",
+                              action_required=needs_human(rec_k), final_shot=True)
+            return None
+        return None
+
     return rt.poll_until(
         "login_poll", timeout_s, 0.45,
-        lambda o, t, k, d, pn: (finish("logged_in", method="password", final_shot=True) if k == "logged_in" else ((rt.send_tap("confirm_kick", "motor_kick_confirm_btn", t, o), None)[1] if k == "kick_confirm" and "motor_kick_confirm_btn" in app.targets else None)),
-        replay_max_polls=3,
+        _eval_login_poll,
+        replay_max_polls=4,
         handle_benign_dialogs=True,
         dismiss_prefix="post_dismiss",
         challenge_stage="提交密码",

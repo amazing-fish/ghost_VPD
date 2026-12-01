@@ -233,6 +233,25 @@ def _withdrawal(case: dict, record) -> tuple:
     return True, revoked, ({k: event.get(k) for k in ("reviewer", "basis", "ts")} if revoked else None)
 
 
+_ASSERTION_NON_SEMANTIC_KEYS = frozenset({"desc", "note", "comment", "severity"})
+
+
+def assertion_spec_hash(assertion: dict) -> str:
+    """Stable semantic digest of an assertion definition (ignores prose/note edits)."""
+    semantic = {k: v for k, v in assertion.items() if k not in _ASSERTION_NON_SEMANTIC_KEYS}
+    return sha256_obj(semantic)[:16]
+
+
+def assertions_semantic_hash(case: dict) -> str:
+    """Semantic digest of all required assertions in a case."""
+    required = [
+        {k: v for k, v in a.items() if k not in _ASSERTION_NON_SEMANTIC_KEYS}
+        for a in case.get("assertions", [])
+        if isinstance(a, dict) and not a.get("advisory")
+    ]
+    return sha256_obj(required)[:16]
+
+
 def _binding_compatible(recorded_binding, current_binding: dict) -> tuple[bool, list[str]]:
     """Verify identity and ensure gated/supervised authorizations did not silently escalate."""
     if not isinstance(recorded_binding, dict) or not recorded_binding:
@@ -243,8 +262,8 @@ def _binding_compatible(recorded_binding, current_binding: dict) -> tuple[bool, 
     if "gated_authorizations" in recorded_binding:
         approved_auth = set(recorded_binding.get("gated_authorizations") or [])
     else:
-        # 兼容旧版多维哈希绑定记录：保留常规切车/登录前置，仅拦截向高风险控车或用户数据改写的静默提权
-        approved_auth = {"vehicle_selection", "account_state"}
+        # 旧版未记录 gated_authorizations 的绑定一律按空授权集合保守处理，防止静默提权
+        approved_auth = set()
     if not (current_auth <= approved_auth):
         return False, ["gated_authorizations"]
     return True, []
@@ -1088,11 +1107,16 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
     conditional = conditional or any(s.get("when") for s in case.get("steps", []))
     history = rows if history is None else history
     recorded = any("coverage" in row for row in history)
-    if not conditional and not recorded:
+    current_hash = content_hash(case)
+    # Historical unconditional replays without per-assertion coverage can only qualify
+    # current required assertions if their recorded case hash still matches the current
+    # case definition (so adding/editing an assertion cannot reuse unverified history).
+    if not conditional and not recorded and rows and all(row.get("hash") == current_hash for row in rows):
         return {"ok": True, "coverage": {}}
     evidence, gaps = {}, []
     for assertion in required:
         aid, candidates, resets = assertion["id"], [], []
+        expected_spec_hash = assertion_spec_hash(assertion)
         eligible = {row["run_id"] for row in rows}
         all_results = set()
         for row in history:
@@ -1100,12 +1124,15 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
                 continue
             coverage = row.get("coverage") or {}
             actual = next((a for a in coverage.get("assertions") or [] if a.get("id") == aid), None)
-            if (actual and actual.get("verified") is True and actual.get("applicable") is True
+            spec_ok = (actual is not None and (
+                "spec_hash" not in actual or actual.get("spec_hash") == expected_spec_hash
+            ))
+            if (spec_ok and actual.get("verified") is True and actual.get("applicable") is True
                     and actual.get("result") in ("pass", "fail") and not has_execution_error(row)):
                 if row["run_id"] in eligible:
                     candidates.append(row)
                     all_results.add(actual["result"])
-            elif actual and actual.get("result") == "not_applicable" and actual.get("applicable") is False:
+            elif spec_ok and actual.get("result") == "not_applicable" and actual.get("applicable") is False:
                 continue
             else:
                 resets.append(row)

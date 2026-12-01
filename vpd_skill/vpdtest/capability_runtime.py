@@ -339,6 +339,10 @@ def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
         spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
         if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
             return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
+    if ("此账号已在其他设备上登录，是否在此设备上登录？" in texts
+            and "motor_kick_confirm_btn" in app.targets
+            and resolve_target(app, "motor_kick_confirm_btn", tree, obs)[2].get("status") == "found"):
+        return "kick_confirm", None
     if "motor_pwd_input" in app.targets and resolve_target(app, "motor_pwd_input", tree, obs)[2].get("status") == "found":
         return "password_form", None
     if "密码登录" in texts:
@@ -363,16 +367,16 @@ def capability_target_refs(spec: dict) -> tuple[str, ...]:
         return ()  # Validated dynamically per app profile in login.py
     refs: list[str] = list(meta.get("targets", ()))
     if cap == "search_spot":
-        effects = ["vpd_entry"]
+        refs.extend(CAPABILITY_SPECS["vpd_ready"].get("targets", ()))
         if spec.get("vin_tail") not in (None, ""):
-            effects.append("vehicle_selection")
-        return tuple(effects)
-    if cap == "start_plan":
-        effects = ["vpd_entry", "route_planning"]
+            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+    elif cap == "start_plan":
+        refs.extend(CAPABILITY_SPECS["vpd_ready"].get("targets", ()))
+        if spec.get("mode") == "search":
+            refs.extend(CAPABILITY_SPECS["search_spot"].get("targets", ()))
         if spec.get("vin_tail") not in (None, ""):
-            effects.append("vehicle_selection")
-        return tuple(effects)
-    if cap == "vpd_ready":
+            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+    elif cap == "vpd_ready":
         if spec.get("vin_tail") not in (None, ""):
             refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
         if spec.get("auto_login") is True:

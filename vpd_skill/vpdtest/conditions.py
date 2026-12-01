@@ -261,11 +261,21 @@ def _identity(spec: dict, obs: dict, tree, app) -> tuple:
             return scope, evidence, f"当前 {key} 身份定位解析失败", error
         if node is None:
             return scope, evidence, f"当前 {key} 身份不能唯一、完整可见地读取", None
-        value = node.text.strip()
-        evidence[key]["value"] = value
-        if not value:
-            return scope, evidence, f"当前 {key} 身份目标没有可核对文本", None
-        scope[key] = value
+        target = app.targets.get(ref) if isinstance(ref, str) else None
+        identity_mode = target.get("identity_mode", "text") if isinstance(target, dict) else "text"
+        if identity_mode == "container_id":
+            value = (node.id or "").strip()
+            evidence[key]["value"] = value
+            evidence[key]["identity_mode"] = "container_id"
+            if not value:
+                return scope, evidence, f"当前 {key} 会话容器目标没有可核对 id", None
+            scope[key] = f"container:{value}"
+        else:
+            value = node.text.strip()
+            evidence[key]["value"] = value
+            if not value:
+                return scope, evidence, f"当前 {key} 身份目标没有可核对文本", None
+            scope[key] = value
     return scope, evidence, None, None
 
 

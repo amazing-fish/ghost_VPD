@@ -415,7 +415,7 @@ class Policy:
                 page_sources=page_sources, contexts=context, benign=benign)
         receiver_labels = {text.strip() for text in texts if text.strip()}
         receiver_nodes = [n for n in tree.nodes if tree.is_within(n, container)]
-        visible_labels = {text.strip() for n in receiver_nodes if tree.shown(n)
+        visible_labels = {text.strip() for n in receiver_nodes if tree.shown(n) and tree.visible_lineage(n)
                           for text in (n.text, n.description) if text.strip()}
         receiver_editable = any(n.type in EDITABLE_TYPES for n in receiver_nodes)
         exact_action = self._has_verified_task_action(

@@ -1959,6 +1959,26 @@ class Executor:
         cap_name = spec["capability"]
         meta = CAPABILITY_SPECS[cap_name]
         vin_tail = spec.get("vin_tail")
+        if cap_name in ("search_spot", "start_plan") and spec.get("query") is not None:
+            if self._vin_references_secret(spec.get("query"), ctx.params, raw_params_local):
+                return {
+                    **base,
+                    "capability": cap_name,
+                    "outcome": "blocked",
+                    "attribution": "tool",
+                    "final_status": "capability_invalid_param",
+                    "reason": f"原子能力 {cap_name} 的 query 不允许引用 secret 类型的敏感 test_data",
+                }
+        if cap_name == "search_spot" and spec.get("expect_park") is not None:
+            if self._vin_references_secret(spec.get("expect_park"), ctx.params, raw_params_local):
+                return {
+                    **base,
+                    "capability": cap_name,
+                    "outcome": "blocked",
+                    "attribution": "tool",
+                    "final_status": "capability_invalid_param",
+                    "reason": f"原子能力 {cap_name} 的 expect_park 不允许引用 secret 类型的敏感 test_data",
+                }
         if vin_tail is not None:
             if self._vin_references_secret(vin_tail, ctx.params, raw_params_local):
                 return {

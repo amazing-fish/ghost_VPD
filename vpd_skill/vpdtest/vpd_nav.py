@@ -509,7 +509,9 @@ def _extract_matched_spot_row(app, tree, obs, query: str, mode: str) -> tuple[st
             return "ambiguous", None, park_name
         if loc.get("status") == "found":
             node = hit_node(tree, loc)
-            cards = list(row_card_texts(tree, node)) if node else [query]
+            cards = list(row_card_texts(tree, node)) if node else []
+            if query not in cards:
+                return "none", None, park_name
             floor = next((t for t in cards if _FLOOR_RE.fullmatch(t)), None)
             code = next((t for t in cards if t != query and t != floor and _SPOT_CODE_RE.fullmatch(t)), None)
             return "found", {
@@ -630,11 +632,15 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
                      "observed_action_epoch": rt.last_obs_epoch}
             c_res = rt.dispatcher.send("clear_text", *loc["point"], len(existing) + 4,
                                        preconditions=rt.dispatcher.app_conditions("input"), att=c_att, tap=c_tap)
-            if not c_res.ok and (c_att.get("status") == "target_obscured") and attempt == 0:
-                rt.send_back("ss_dismiss_ime_clear")
-                rt.sleep(0.25)
-                obs, tree = rt.observe_fast("ss_retry_after_clear_back")
-                continue
+            if not c_res.ok:
+                c_st = c_att.get("status") or c_res.error_class or "clear_failed"
+                if c_st == "target_obscured" and attempt == 0:
+                    rt.send_back("ss_dismiss_ime_clear")
+                    rt.sleep(0.25)
+                    obs, tree = rt.observe_fast("ss_retry_after_clear_back")
+                    continue
+                return finish("blocked", reason=f"清空搜索输入框失败：{c_st}",
+                              action_required=bool(c_att.get("action_required")), final_shot=True)
             rt.sleep(0.2)
             obs, tree = rt.observe_fast("ss_after_clear")
             tid, target, loc = resolve_target(app, "qk_search_input", tree, obs)
@@ -681,6 +687,10 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
             quiescence["stable_frames"] = 0
             return None
         row_st, row_data, park = _extract_matched_spot_row(app, t, o, q, mode)
+        if row_st == "pending":
+            quiescence["prev_sig"] = None
+            quiescence["stable_frames"] = 0
+            return None
         if row_st == "ambiguous":
             return finish("ambiguous", park_name=park, reason=f"关键词 {q!r} 命中多条结果行，拒绝消歧猜测", final_shot=True)
         if row_st == "found":
@@ -798,7 +808,7 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
             op_val = None
             if snode is not None:
                 try:
-                    op_val = float(snode.attrs.get("opacity", "1.0")) >= 1.0
+                    op_val = bool(snode.enabled) and float(snode.attrs.get("opacity", "1.0")) >= 1.0
                 except (TypeError, ValueError):
                     op_val = bool(snode.enabled)
             return finish("planned", start_enabled=op_val, final_shot=True)

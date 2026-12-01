@@ -397,8 +397,10 @@ def _cancelled_applicability(a, step, steps, load, app, definitions, guards):
 
 def evaluate_assertion(a: dict, steps: dict, load: Callable, knowledge, app, conditions=None) -> dict:
     """先选择适用断言，再评价预先声明的响应；不从响应反推前置。"""
+    from .cases import assertion_spec_hash
     definitions = conditions if conditions is not None else getattr(app, "meta", {}).get("conditions", {})
     out = {"id": a["id"], "type": a["type"], "desc": a.get("desc", ""),
+           "spec_hash": assertion_spec_hash(a),
            "advisory": bool(a.get("advisory")), "oracle_refs": a.get("oracle_refs", []),
            "severity": a.get("severity", "major"), "at": a.get("at"), "verified": False,
            "applicable": None, "facts": dict(knowledge.facts or {})}
@@ -744,6 +746,7 @@ def _final(verdict: str, attribution, findings: list, suggestions: list, steps: 
                and not any(f["result"] == "pending" for f in findings) else "pending")
     coverage_rows = [{"id": a["id"], "result": a["result"], "applicable": a.get("applicable"),
                       "verified": bool(a.get("verified", a["result"] in ("pass", "fail"))),
+                      **({"spec_hash": a["spec_hash"]} if a.get("spec_hash") else {}),
                       "guard": a.get("guard"), "oracle": a.get("oracle"), "facts": a.get("facts")}
                      for a in required]
     coverage = {"assertions": coverage_rows,

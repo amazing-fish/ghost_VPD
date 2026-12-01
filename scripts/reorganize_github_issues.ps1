@@ -63,11 +63,42 @@ $Closures = @(
     @{ Num = 80;  Reason = "not planned"; Body = "执行者：$Executor`n`n伞状长单退役：搜索执行修复归口 #322，数据驱动搜索晋级归口 #111，路点编号与空态产品口径分别归口 #108 与 #109（详见 docs/ISSUES_MASTER_LEDGER.md）。" }
 )
 
-foreach ($c in $Closures) {
-    Invoke-GhAction "Close #$($c.Num)" @(
-        "issue", "close", "$($c.Num)", "--repo", $Repo,
-        "--reason", $c.Reason, "--comment", $c.Body
+function Invoke-GhIdempotentClose {
+    param([int]$Num, [string]$Reason, [string]$Body)
+    if (-not $Apply) {
+        Write-Host "[DRY-RUN] Close #$Num (idempotent: skip if already CLOSED)`n  -> gh issue close $Num --repo $Repo --reason $Reason --comment <body...>" -ForegroundColor Cyan
+        return
+    }
+    $state = (& gh issue view "$Num" --repo $Repo --json state --jq ".state" 2>$null)
+    if ($LASTEXITCODE -eq 0 -and "$state".Trim() -eq "CLOSED") {
+        Write-Host "[SKIP] #$Num is already CLOSED" -ForegroundColor DarkGray
+        return
+    }
+    Invoke-GhAction "Close #$Num" @(
+        "issue", "close", "$Num", "--repo", $Repo,
+        "--reason", $Reason, "--comment", $Body
     )
+}
+
+function Invoke-GhIdempotentComment {
+    param([int]$Num, [string]$Marker, [string]$Body)
+    $fullBody = "$Body`n`n$Marker"
+    if (-not $Apply) {
+        Write-Host "[DRY-RUN] Sync Step 1 code status to P1 #$Num (idempotent marker: $Marker)`n  -> gh issue comment $Num --repo $Repo --body <body+marker>" -ForegroundColor Cyan
+        return
+    }
+    $existing = (& gh api "repos/$Repo/issues/$Num/comments" --paginate --jq ".[].body" 2>$null)
+    if ($LASTEXITCODE -eq 0 -and ($existing -join "`n").Contains($Marker)) {
+        Write-Host "[SKIP] Progress comment marker $Marker already present on #$Num" -ForegroundColor DarkGray
+        return
+    }
+    Invoke-GhAction "Sync Step 1 code status to P1 #$Num" @(
+        "issue", "comment", "$Num", "--repo", $Repo, "--body", $fullBody
+    )
+}
+
+foreach ($c in $Closures) {
+    Invoke-GhIdempotentClose -Num $c.Num -Reason $c.Reason -Body $c.Body
 }
 
 # 3. Label & Update Active 16 Issues into Clean P1 / Ruling / P2 / P3 Queues
@@ -96,7 +127,7 @@ foreach ($item in $ActiveLabels) {
     )
 }
 
-# 4. Post Step 1 Progress Sync Comment on the 5 Code-Ready P1 Blockers
+# 4. Post Idempotent Step 1 Progress Sync Comment on the 5 Code-Ready P1 Blockers
 $P1Progress = @(
     @{ Num = 321; Msg = "执行者：$Executor`n`nStep 1 代码已就绪：已在 policy.py 解耦车位动态数据与 task_action_labels、新增 reviewed_task_cards 默认车位卡片结构规则，并更新 qk_default_spot 双版本 XPath。合入后即可在 Mate XT 2.0.4 执行 start-plan 实机冒烟闭环。" },
     @{ Num = 322; Msg = "执行者：$Executor`n`nStep 1 代码已就绪：已在 harmony_hdc.py 注册 enter (2054)、在 search-spot 显式提交检索并采用 4 帧非加载稳态判空、修复 enter-vpd 停留在 VPD 子页误判超时，并上线 search-spot / start-plan CLI 与执行器能力。待工作机实机冒烟签收。" },
@@ -106,9 +137,8 @@ $P1Progress = @(
 )
 
 foreach ($p in $P1Progress) {
-    Invoke-GhAction "Sync Step 1 code status to P1 #$($p.Num)" @(
-        "issue", "comment", "$($p.Num)", "--repo", $Repo, "--body", $p.Msg
-    )
+    $marker = "<!-- vpd-step1-progress-sync:#$($p.Num) -->"
+    Invoke-GhIdempotentComment -Num $p.Num -Marker $marker -Body $p.Msg
 }
 
 Write-Host "`nDone! Mode: $(if ($Apply) {'APPLIED'} else {'DRY-RUN (pass -Apply to execute)'})" -ForegroundColor Yellow

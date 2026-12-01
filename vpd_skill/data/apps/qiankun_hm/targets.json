@@ -1324,12 +1324,13 @@
       "desc": "当前 VPD 页面会话容器锚点（用于绑定车辆级实时 UI 事实作用域）",
       "side_effect": "read_only",
       "forbid_tap": true,
+      "identity_mode": "container_id",
       "status": "unverified",
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//Stack[@id=\"VPD_HOME_VIEW\"]",
-          "source": "#56/#135：乾崑 VPD 主容器身份范围锚点"
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]",
+          "source": "#56/#135：乾崑 VPD 主容器身份范围锚点（兼容 1.0.26 Column 与 2.0.4 Stack）"
         }
       ]
     },
@@ -1341,7 +1342,7 @@
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//Stack[@id=\"VPD_HOME_VIEW\"]//*[contains(@text, \"故障\") or contains(@text, \"无法激活\") or contains(@text, \"暂不可用\") or contains(@text, \"条件不满足\")]",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[contains(@text, \"故障\") or contains(@text, \"无法激活\") or contains(@text, \"暂不可用\") or contains(@text, \"条件不满足\")]",
           "source": "#56/#135：K-QK-USR-002 / K-QK-003 故障阻断激活正向 UI 证据"
         }
       ]
@@ -1354,7 +1355,7 @@
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//Stack[@id=\"VPD_HOME_VIEW\"]//Button[@opacity=\"1.000000\" and (@text=\"开始\" or .//Text[@text=\"开始\"])]",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//Button[@opacity=\"1.000000\" and (@text=\"开始\" or .//Text[@text=\"开始\"])]",
           "source": "#56/#135：app/config/mhero_config.py:312 Button opacity=1.000000 为无阻断可激活反证"
         }
       ]

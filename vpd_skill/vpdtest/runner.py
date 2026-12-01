@@ -354,10 +354,12 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                       else "未按已知特征复现：可能已修复、路径变化或本次被其他问题挡住，需人工核对"}
         refs = sorted({r for x in case.get("assertions", []) + [s for s, _, _ in iter_case_steps(case, app)]
                        for r in x.get("oracle_refs", [])})
+        from .cases import assertions_semantic_hash
         run = {"run_id": store.run_id, "skill_version": __version__, "started": started, "finished": now_iso(),
                "validation_level": "offline_replay" if device.kind == "replay" else "real_device",
                "case": {"id": case["id"], "title": case.get("title"), "version": case.get("version"),
                         "status": case.get("status"), "hash": content_hash(case),
+                        "assertions_hash": assertions_semantic_hash(case),
                         "deps": dependency_hash(case, app, knowledge), "sources": case.get("sources", [])},
                "informal": case.get("status") != "regression" or (asset_review["required"] and not asset_review["valid"]),
                "asset_review": {**asset_review, "use": "batch" if require_asset_review else "single"},
