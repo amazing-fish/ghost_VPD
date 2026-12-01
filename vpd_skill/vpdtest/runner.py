@@ -142,7 +142,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         if pre.get("ok") and envc["ok"]:
             from .sysdialog import preflight_dialog_check
             pre["system_dialog"] = preflight_dialog_check(ws, device, store, dispatcher=ctx.dispatcher,
-                                                         dialogs=ctx.observer.dialogs)
+                                                         dialogs=ctx.observer.dialogs, app_id=app.id)
             dialog = pre["system_dialog"]
             dispatches = dialog.get("dispatches", [dialog["dismiss"]] if "dismiss" in dialog else [])
             if dispatches and dialog["status"] != "dismissed":

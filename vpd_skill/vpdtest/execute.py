@@ -1600,7 +1600,7 @@ class Executor:
             # 2026-10-08 真机：USB 连接方式弹窗以此路径两次阻塞 S1 后补的能力。
             from .sysdialog import resolve_screen_cover
             res = resolve_screen_cover(ctx.ws, ctx.device, ctx.store, dispatcher=ctx.dispatcher,
-                                       dialogs=ctx.observer.dialogs)
+                                       dialogs=ctx.observer.dialogs, app_id=ctx.app.id)
             dispatches = res.get("dispatches", [res["dismiss"]] if "dismiss" in res else [])
             rec = {"action": "dismiss_system_dialog" if "dismiss" in res else "none",
                    "performed": any(d.get("sent") is not False for d in dispatches),

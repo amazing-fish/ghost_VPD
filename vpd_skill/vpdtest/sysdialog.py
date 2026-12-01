@@ -42,9 +42,20 @@ def match_dialog(dialogs: dict, texts: list) -> tuple:
     return None, None
 
 
-def dismissable(spec: dict) -> bool:
+def effective_spec(spec: dict, app_id: Optional[str] = None) -> dict:
+    """按被测应用合并 system_dialogs.json 中的可选 app_overrides（未命中时保留默认声明）。"""
+    if not isinstance(spec, dict):
+        return {}
+    overrides = spec.get("app_overrides")
+    if app_id and isinstance(overrides, dict) and isinstance(overrides.get(app_id), dict):
+        return {**spec, **overrides[app_id]}
+    return spec
+
+
+def dismissable(spec: dict, app_id: Optional[str] = None) -> bool:
     """是否允许自动关闭：登记为良性且已评审。治理与 app 内 interrupts 的 review 门槛一致。"""
-    return spec.get("class") == "benign" and spec.get("review") == "reviewed"
+    eff = effective_spec(spec, app_id)
+    return eff.get("class") == "benign" and eff.get("review") == "reviewed"
 
 
 def pick_dismiss(spec: dict, tree: UiTree) -> Optional[dict]:
@@ -78,7 +89,7 @@ def _diag_dir(store, seq: int) -> Path:
     return d
 
 
-def diagnose_cover(device, store, d: Path, dialogs: dict) -> dict:
+def diagnose_cover(device, store, d: Path, dialogs: dict, *, app_id: Optional[str] = None) -> dict:
     """只读诊断：窗口表仅记录现场，任何窗口及查询未知均尝试整屏采集。
 
     整屏原文树落在 d/screen_tree.json；_tree 仅内部用于选择已登记弹窗按钮，
@@ -119,8 +130,9 @@ def diagnose_cover(device, store, d: Path, dialogs: dict) -> dict:
     if query_error:
         out["execution_error"] = query_error
     if did:
-        out["dialog"] = {"id": did, "class": spec.get("class"), "review": spec.get("review"),
-                         "dismissable": dismissable(spec)}
+        eff = effective_spec(spec, app_id)
+        out["dialog"] = {"id": did, "class": eff.get("class"), "review": eff.get("review"),
+                         "dismissable": dismissable(eff)}
     if tree is not None:
         out["_tree"] = tree
     return out
@@ -190,7 +202,7 @@ def _back_after_selection(device, dispatcher, spec, did, window, windows, next_d
     return "dismissed", f"已选择安全按钮并受控后退关闭弹窗 {did}，独立复核标题与原窗口消失"
 
 
-def resolve_screen_cover(ws, device, store, dispatcher=None, dialogs=None) -> dict:
+def resolve_screen_cover(ws, device, store, dispatcher=None, dialogs=None, *, app_id: Optional[str] = None) -> dict:
     """能力入口：诊断覆盖物；命中已登记良性弹窗时点它的安全按钮并复核已消失。
     状态：dismissed（已关闭并复核）/ no_cover（无覆盖或未命中登记）/ no_safe_button /
     needs_review（命中但未评审/非良性）/ dismiss_failed / indeterminate（采集失败）。"""
@@ -203,21 +215,22 @@ def resolve_screen_cover(ws, device, store, dispatcher=None, dialogs=None) -> di
     def next_diag():
         nonlocal seq
         seq += 1
-        return diagnose_cover(device, store, _diag_dir(store, seq), dialogs)
+        return diagnose_cover(device, store, _diag_dir(store, seq), dialogs, app_id=app_id)
 
     diag = next_diag()
     did, tree = diag.get("matched"), diag.get("_tree")
     res = {"device": device.spec, "diagnosis": _public(diag)}
+    eff_spec = effective_spec(dialogs.get(did) or {}, app_id) if did else {}
     if not diag["dump_ok"]:
         _retain_query_error(res, diag, "system_dialog_initial")
         status, reason = "indeterminate", f"整屏树采集失败（{diag['dump_error']}），不猜"
     elif did is None:
         status = "no_cover"
         reason = "整屏树未见已登记弹窗" + (f"；覆盖物文字：{diag['texts'][:5]}" if diag["texts"] else "（整屏树无文字）")
-    elif not dismissable(dialogs.get(did) or {}):
+    elif not dismissable(eff_spec):
         status, reason = "needs_review", f"弹窗 {did} 已登记但未评审/非良性，不自动关闭"
     else:
-        btn = pick_dismiss(dialogs[did], tree) if tree is not None else None
+        btn = pick_dismiss(eff_spec, tree) if tree is not None else None
         if btn is None:
             status, reason = "no_safe_button", f"弹窗 {did} 树里找不到声明的安全关闭按钮（prefer）"
         else:
@@ -225,7 +238,8 @@ def resolve_screen_cover(ws, device, store, dispatcher=None, dialogs=None) -> di
             # 控件（可能是带副作用的）。重新诊断并重选按钮；弹窗没了/换了就不点。
             fresh = next_diag()
             fdid, ftree = fresh.get("matched"), fresh.get("_tree")
-            fbtn = pick_dismiss(dialogs[fdid], ftree) if (fdid and ftree is not None) else None
+            fspec = effective_spec(dialogs.get(fdid) or {}, app_id) if fdid else {}
+            fbtn = pick_dismiss(fspec, ftree) if (fdid and ftree is not None) else None
             if not fresh["dump_ok"]:
                 _retain_query_error(res, fresh, "system_dialog_tap_recheck")
                 status, reason = "indeterminate", f"点击前复核采集失败（{fresh['dump_error']}），不按旧坐标盲点"
@@ -256,7 +270,7 @@ def resolve_screen_cover(ws, device, store, dispatcher=None, dialogs=None) -> di
                         status, reason = "indeterminate", f"点击后复核采集失败（{again['dump_error']}），关闭效果未知"
                     elif again.get("matched") == did:
                         status, reason = "dismiss_failed", f"点击后弹窗 {did} 仍在显示"
-                        spec = dialogs[did]
+                        spec = eff_spec
                         window = _dialog_window(spec, fresh)
                         if (spec.get("dismiss") or {}).get("back_if_still_present") is True and r.sent is True:
                             if again.get("execution_error") or fresh.get("execution_error"):
@@ -277,7 +291,7 @@ def resolve_screen_cover(ws, device, store, dispatcher=None, dialogs=None) -> di
     return res
 
 
-def preflight_dialog_check(ws, device, store, dispatcher=None, dialogs=None) -> dict:
+def preflight_dialog_check(ws, device, store, dispatcher=None, dialogs=None, *, app_id: Optional[str] = None) -> dict:
     """preflight 快查：窗口表里出现已登记弹窗的窗口名才做整屏诊断并关闭。
     未命中/查询失败不阻塞（preflight 全绿≠屏幕没被盖住），动作后的 unobservable 恢复会兜底。"""
     windows = device.shown_windows() if hasattr(device, "shown_windows") else None
@@ -290,7 +304,7 @@ def preflight_dialog_check(ws, device, store, dispatcher=None, dialogs=None) -> 
             and any(w.startswith(n) for n in spec["window_names"] for w in windows)]
     if not hits:
         return {"status": "no_cover", "windows": windows}
-    return resolve_screen_cover(ws, device, store, dispatcher=dispatcher, dialogs=dialogs)
+    return resolve_screen_cover(ws, device, store, dispatcher=dispatcher, dialogs=dialogs, app_id=app_id)
 
 
 def _sleep(device, seconds: float) -> None:

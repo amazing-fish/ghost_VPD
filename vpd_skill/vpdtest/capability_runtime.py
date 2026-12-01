@@ -12,7 +12,6 @@ only import standard library + lower/sibling foundation modules (`experience`,
 from __future__ import annotations
 
 import math
-import os
 import re
 import time
 from typing import Callable, Optional
@@ -21,6 +20,7 @@ from .locate import resolve
 from .observe import RunStore
 from .outcomes import error_attribution
 from .unlock import unlock_device
+from .util import resolve_secret_value
 from .workspace import RunContext
 
 SECRET_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -29,7 +29,7 @@ _PARAM_PLACEHOLDER_RE = re.compile(r"^\$\{(?:var|param):([A-Za-z0-9_.-]+)\}$")
 
 LOGGED_IN_STATES = frozenset({"qk_vpd_home", "qk_car_tab", "qk_discover_tab"})
 LOGIN_BLOCK_TEXTS = frozenset({"欢迎登录华为乾崑", "本机号码一键登录", "其他登录方式", "登录/注册", "密码登录"})
-LOGGED_OUT_KINDS = frozenset({"logged_out_my", "one_click", "method_select", "password_form"})
+LOGGED_OUT_KINDS = frozenset({"logged_out_my", "account_select", "one_click", "method_select", "password_form"})
 FATAL_DISPATCH_STATUSES = frozenset({"budget_exhausted", "motion_timeout", "safety_hold"})
 
 CAPABILITY_SPECS: dict[str, dict] = {
@@ -121,13 +121,7 @@ def validate_timeout(timeout_s: float, *, max_s: float) -> float:
 
 
 def resolve_secret(ws, key: str) -> Optional[str]:
-    val = os.environ.get(f"VPD_SECRET_{key}")
-    if val is None:
-        val = (ws.config.get("secrets") or {}).get(key)
-    if val is None:
-        return None
-    s = str(val)
-    return s if s else None
+    return resolve_secret_value(ws.config.get("secrets"), key)
 
 
 def needs_human(rec: dict) -> bool:
@@ -216,6 +210,8 @@ def classify_qiankun_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
         if not isinstance(iid, str):
             continue
         spec = app.states.interrupts.get(iid) or {}
+        if spec.get("class") == "anomaly":
+            return "anomaly_dialog", {"name": iid, "desc": spec.get("desc", iid)}
         if spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
             return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
     _, _, pwd_loc = resolve_target(app, "qk_pwd_input", tree, obs)
@@ -337,12 +333,16 @@ def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
     for intr in (obs.get("page") or {}).get("interrupts") or []:
         iid = intr.get("id") if isinstance(intr, dict) else intr
         spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
+        if isinstance(spec, dict) and spec.get("class") == "anomaly":
+            return "anomaly_dialog", {"name": iid, "desc": spec.get("desc", iid)}
         if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
             return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
     if ("此账号已在其他设备上登录，是否在此设备上登录？" in texts
             and "motor_kick_confirm_btn" in app.targets
             and resolve_target(app, "motor_kick_confirm_btn", tree, obs)[2].get("status") == "found"):
         return "kick_confirm", None
+    if texts & {"选择账号登录", "使用已登录华为账号", "使用其他华为账号"}:
+        return "account_select", None
     if "motor_pwd_input" in app.targets and resolve_target(app, "motor_pwd_input", tree, obs)[2].get("status") == "found":
         return "password_form", None
     if "密码登录" in texts:
@@ -354,6 +354,8 @@ def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
     state = (obs.get("page") or {}).get("state")
     if state in {"car_tab", "my_tab", "settings"} and not (texts & {"登录/注册", "注册/登录", "点击登录", "本机号码一键登录"}):
         return "logged_in", None
+    if state in {"fx_tab", "jx_tab", "gc_tab", "fw_tab"}:
+        return "landing_tab", None
     return "unknown", None
 
 
@@ -402,6 +404,7 @@ class CapabilityRuntime:
         self.classify = classify
         self.t0 = t0
         self.actions_start = ctx.actions
+        self.unlock_actions = 0
         self.last_obs_epoch = ctx.actions
         self.last_obs_id: Optional[str] = None
         self.steps: list[dict] = []
@@ -452,6 +455,10 @@ class CapabilityRuntime:
             final_obs = shot_obs
         elapsed = round(time.monotonic() - self.t0, 2)
         used = self.ctx.actions - self.actions_start
+        unlock_meta = (
+            {"unlock_actions": self.unlock_actions, "capability_actions": max(0, used - self.unlock_actions)}
+            if self.unlock_actions > 0 else {}
+        )
         out = {
             "run": self.store.run_id,
             "app": self.app.id,
@@ -461,6 +468,7 @@ class CapabilityRuntime:
             **({"reason": reason} if reason else {}),
             "action_required": action_required,
             "actions": used,
+            **unlock_meta,
             "elapsed_s": elapsed,
             **({"final_obs": final_obs} if final_obs else {}),
             **({"final_shot_obs": shot_obs} if shot_obs else {}),
@@ -473,6 +481,7 @@ class CapabilityRuntime:
             status=status,
             **(event_fields if event_fields is not None else (fields or {})),
             actions=used,
+            **unlock_meta,
             elapsed_s=elapsed,
             action_required=action_required,
         )
@@ -515,6 +524,9 @@ class CapabilityRuntime:
             "sent": res.sent,
             "action_required": bool(att.get("action_required")),
         }
+        tap_check = ((att.get("dispatch_recheck") or {}).get("checks") or {}).get("tap") or {}
+        if not res.ok and tap_check.get("blocker"):
+            rec["blocker"] = tap_check["blocker"]
         if att.get("execution_error"):
             rec["execution_error"] = att["execution_error"]
         self.steps.append(rec)
@@ -606,8 +618,11 @@ class CapabilityRuntime:
             return None, None, self.finish("indeterminate", reason=query_error_reason,
                                            action_required=True, extra=extra)
         if locked is True:
+            before_unlock = self.ctx.actions
             ul = unlock_device(self.ws, self.device, self.store, dispatcher=self.dispatcher)
-            self.steps.append({"step": "unlock", "status": ul["status"]})
+            ul_actions = max(0, self.ctx.actions - before_unlock)
+            self.unlock_actions += ul_actions
+            self.steps.append({"step": "unlock", "status": ul["status"], "actions": ul_actions})
             if ul["status"] != "unlocked":
                 return None, None, self.finish(
                     "indeterminate" if ul["status"] != "pin_rejected" else "screen_locked",

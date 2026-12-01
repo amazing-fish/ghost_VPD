@@ -54,9 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     lg.add_argument("--device")
     lg.add_argument("--authorize", nargs="*", default=[], help="须包含 account_state 才会下发登录动作")
     lg.add_argument("--account-secret", default=None,
-                    help="账号对应的 secrets 键名（默认 QIANKUN_PHONE；不接受明文）")
+                    help="账号对应的 secrets 键名（默认按应用取 QIANKUN_PHONE / MOTOR_PHONE；不接受明文）")
     lg.add_argument("--password-secret", default=None,
-                    help="密码对应的 secrets 键名（默认 QIANKUN_PASSWORD；不接受明文）")
+                    help="密码对应的 secrets 键名（默认按应用取 QIANKUN_PASSWORD / MOTOR_PASSWORD；不接受明文）")
     lg.add_argument("--timeout", type=float, default=15.0, help="提交登录后的轮询上限秒数（默认 15s）")
 
     sv = sub.add_parser("switch-vehicle", help="单命令原子按 VIN 尾号切车（需 --authorize vehicle_selection）")

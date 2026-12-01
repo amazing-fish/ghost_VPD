@@ -210,6 +210,23 @@
         }
       ]
     },
+    "motor_account_select_other": {
+      "desc": "华为账号选择页「使用其他华为账号」入口",
+      "side_effect": "account_state",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@text=\"使用其他华为账号\" or .//Text[@text=\"使用其他华为账号\"]]",
+          "source": "#326 工作机 5MT0225B05000904 实测：选择账号登录页 sig-f81e1c575a"
+        },
+        {
+          "kind": "text",
+          "value": "使用其他华为账号",
+          "source": "#326：选择账号登录页文本兜底"
+        }
+      ]
+    },
     "motor_login_other_method": {
       "desc": "华为账号一键登录页「其他登录方式」",
       "side_effect": "account_state",
@@ -234,13 +251,47 @@
         }
       ]
     },
-    "motor_number_input": {
-      "desc": "鸿蒙智行账号/手机号输入框",
+    "motor_account_input": {
+      "desc": "鸿蒙智行华为账号输入框（手机号/邮件地址/账号名）",
       "side_effect": "account_state",
       "allow_input": true,
       "secret": true,
       "status": "unverified",
       "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//textField[@hint=\"手机号/邮件地址/账号名\"]",
+          "source": "#326 工作机 5MT0225B05000904 真机实测通过（bounds [81,886][1242,1022]）"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[@hint=\"手机号/邮件地址/账号名\"]",
+          "source": "#326：华为账号输入框 hint 精确匹配兜底"
+        },
+        {
+          "kind": "xpath",
+          "value": "//TextInput[1]",
+          "source": "#247：HMS 传统 TextInput 首输入框兼容兜底"
+        }
+      ]
+    },
+    "motor_number_input": {
+      "desc": "鸿蒙智行账号/手机号输入框（motor_account_input 兼容别名）",
+      "side_effect": "account_state",
+      "allow_input": true,
+      "secret": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//textField[@hint=\"手机号/邮件地址/账号名\"]",
+          "source": "#326 工作机 5MT0225B05000904 真机实测通过"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[@hint=\"手机号/邮件地址/账号名\"]",
+          "source": "#326：华为账号输入框 hint 精确匹配兜底"
+        },
         {
           "kind": "xpath",
           "value": "//TextInput[1]",
@@ -249,7 +300,7 @@
       ]
     },
     "motor_pwd_input": {
-      "desc": "鸿蒙智行密码输入框",
+      "desc": "鸿蒙智行密码输入框（必须精确等值 + 类型限定，避免误命中「显示密码」朗读按钮）",
       "side_effect": "account_state",
       "allow_input": true,
       "secret": true,
@@ -257,8 +308,18 @@
       "strategies": [
         {
           "kind": "xpath",
+          "value": "//textField[@hint=\"密码\"]",
+          "source": "#326 工作机 5MT0225B05000904 真机实测通过（bounds [81,1052][999,1188]）"
+        },
+        {
+          "kind": "xpath",
+          "value": "//TextInput[@hint=\"密码\"]",
+          "source": "#326：TextInput 精确 hint 兜底"
+        },
+        {
+          "kind": "xpath",
           "value": "//TextInput[2]",
-          "source": "#247：HMS 密码登录次输入框（密码）"
+          "source": "#247：HMS 密码登录次输入框（兼容兜底）"
         }
       ]
     },
@@ -284,6 +345,11 @@
           "kind": "xpath",
           "value": "//Checkbox[@checked=\"false\"]",
           "source": "#247：HMS 登录协议勾选框"
+        },
+        {
+          "kind": "xpath",
+          "value": "//checkbox[@checked=\"false\"]",
+          "source": "#326：HMS Sheet 小写 checkbox 变体兼容"
         }
       ]
     },
@@ -296,6 +362,11 @@
           "kind": "xpath",
           "value": "//Button[@text=\"登录\" or .//Text[@text=\"登录\"]]",
           "source": "#247：HMS 登录提交按钮"
+        },
+        {
+          "kind": "xpath",
+          "value": "//button[@text=\"登录\" or .//*[@text=\"登录\"]]",
+          "source": "#326：HMS Sheet 小写 button 变体兼容"
         }
       ]
     },
@@ -308,6 +379,32 @@
           "kind": "xpath",
           "value": "//*[@text=\"确定\" or .//Text[@text=\"确定\"]]",
           "source": "#247：鸿蒙智行跨设备顶号弹窗确认按钮"
+        }
+      ]
+    },
+    "motor_sheet_wrapper_here": {
+      "desc": "华为账号密码表单上遮挡输入框的可点击 SheetWrapper 覆盖层（只读正证）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//root[.//textField[@hint=\"手机号/邮件地址/账号名\" or @hint=\"密码\"][not(ancestor-or-self::*[@visible=\"false\"])]]//SheetWrapper[@clickable=\"true\"][not(ancestor-or-self::*[@visible=\"false\"])][not(.//textField[@hint=\"手机号/邮件地址/账号名\" or @hint=\"密码\"])]",
+          "source": "#326 工作机 5MT0225B05000904 实测：SheetWrapper idx=45 遮挡 textField idx=22，一次 back 后解除"
+        }
+      ]
+    },
+    "motor_sheet_wrapper_else": {
+      "desc": "华为账号密码表单上不存在遮挡性 SheetWrapper 覆盖层（只读反证）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//root[not(.//SheetWrapper[@clickable=\"true\"][not(ancestor-or-self::*[@visible=\"false\"])][not(.//textField[@hint=\"手机号/邮件地址/账号名\" or @hint=\"密码\"])])]//textField[@hint=\"手机号/邮件地址/账号名\" or @hint=\"密码\"][not(ancestor-or-self::*[@visible=\"false\"])][1]",
+          "source": "#326：SheetWrapper 消失后 textField 独立无遮挡反证"
         }
       ]
     }

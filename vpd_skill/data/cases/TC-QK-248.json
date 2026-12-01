@@ -18,7 +18,10 @@
   "env_requirements": {},
   "test_data": {
     "parking_area": "由度金闽园地下停车场",
-    "other_parking_area": "华为练秋湖研发中心"
+    "other_parking_area": "华为练秋湖研发中心",
+    "vin_tail": {
+      "runtime": true
+    }
   },
   "test_data_none": false,
   "authorizations": [
@@ -66,13 +69,13 @@
       "action": "flow",
       "flow": "switch_vehicle",
       "params": {
-        "vin_tail": "000228"
+        "vin_tail": "${var:vin_tail}"
       },
       "timeout_s": 15.0,
       "retry": 0,
       "critical": true,
       "oracle_refs": [],
-      "desc": "复用既有选车能力：从当前车型打开列表，必要时滚动，并唯一选择VIN末六位000228"
+      "desc": "复用既有选车能力：从当前车型打开列表，必要时滚动，并唯一选择本轮 --data vin_tail=<尾号> 指定的目标车辆"
     },
     {
       "id": "S6",

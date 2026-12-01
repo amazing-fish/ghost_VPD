@@ -1,11 +1,13 @@
-"""可复用的快速原子登录能力（当前支持 qiankun_hm）。
+"""可复用的快速原子登录能力（支持 qiankun_hm / motor_hm）。
 
 将多步手动 act 登录收敛为单次受控命令（理解界面后目标 <=10s 完成）：
 - 所有物理动作经 Dispatcher 下发，保留锁屏/前台复核、遮挡校验、policy 门禁与事件审计；
-- 凭据仅接受环境变量/本地配置键名（默认 QIANKUN_PHONE / QIANKUN_PASSWORD），严禁明文入参或落盘；
+- 凭据仅接受环境变量/本地配置键名（默认 QIANKUN_PHONE / QIANKUN_PASSWORD 或 MOTOR_PHONE / MOTOR_PASSWORD），
+  兼容标量与 {"value": "..."} 形态，严禁明文入参或落盘；已登录态零凭据读取；
 - 中间表单流转跳过截图（screenshot=False）以压缩 HDC I/O，仅在终态或人工接管时采证；
-- 遇密码保险箱「手动输入」优先关闭再输入（避免清空已填账号），遇 SelectOverlay/自动填充遮挡自动 back 一次重试；
-- 命中短信验证码、安全码或状态不确定时立即原地停下返回 action_required=True，绝不 stop_app 清现场。
+- 遇密码保险箱「手动输入」优先关闭再输入（避免清空已填账号），遇 SelectOverlay / SheetWrapper 遮挡
+  受控 back 一次重试；仅在存在输入法或提交按钮被遮挡时发 back 收起键盘，避免误关华为账号 Sheet；
+- 命中短信验证码、安全码、异常弹窗或状态不确定时立即原地停下返回 action_required=True，绝不 stop_app 清现场。
 """
 from __future__ import annotations
 
@@ -25,14 +27,20 @@ from .capability_runtime import (
     visible_texts,
 )
 from .observe import RunStore
+from .util import SecretFormatError
 from .workspace import RunContext
+
+_DISMISSIBLE_INPUT_OVERLAY_TYPES = frozenset({"SelectOverlay", "SheetWrapper"})
+_IME_BUNDLE_HINTS = ("inputmethod", "keyboard", "celia.input")
 
 _LOGIN_PROFILES = {
     "qiankun_hm": {
         "account_secret": "QIANKUN_PHONE",
         "password_secret": "QIANKUN_PASSWORD",
         "classify": classify_qiankun_screen,
+        "tab_my": None,
         "login_register": "qk_login_register",
+        "account_select_other": None,
         "other_method": "qk_login_other_method",
         "pwd_login": "qk_pwd_login",
         "number_input": "qk_number_input",
@@ -45,10 +53,12 @@ _LOGIN_PROFILES = {
         "account_secret": "MOTOR_PHONE",
         "password_secret": "MOTOR_PASSWORD",
         "classify": classify_motor_screen,
+        "tab_my": "tab_my",
         "login_register": "motor_login_register",
+        "account_select_other": "motor_account_select_other",
         "other_method": "motor_login_other_method",
         "pwd_login": "motor_pwd_login",
-        "number_input": "motor_number_input",
+        "number_input": "motor_account_input",
         "pwd_input": "motor_pwd_input",
         "manual_btn": "motor_manual_btn",
         "protocol_unchecked": "motor_protocol_unchecked",
@@ -72,10 +82,48 @@ def _has_select_overlay(app, tree, obs) -> bool:
     return any(n.type == "SelectOverlay" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes)
 
 
+def _blocking_input_overlay(app, tree, obs, target_ref: Optional[str] = None) -> Optional[str]:
+    """检测已知可单次 back 解除的输入覆盖物（SelectOverlay / SheetWrapper），不绕过触摸归属检查。"""
+    if tree is None or tree.status != "ok":
+        return None
+    if _has_select_overlay(app, tree, obs):
+        return "SelectOverlay"
+    if target_ref and target_ref in app.targets:
+        _, _, loc = _resolve_target(app, target_ref, tree, obs)
+        if loc.get("status") == "found":
+            node = _hit_node(tree, loc)
+            if node is not None:
+                touch = tree.touch_check(*loc["point"], node)
+                receiver = touch.get("receiver") or {}
+                if not touch.get("allowed") and receiver.get("type") in _DISMISSIBLE_INPUT_OVERLAY_TYPES:
+                    return receiver["type"]
+    return None
+
+
+def _has_ime_window(tree) -> bool:
+    if tree is None or tree.status != "ok":
+        return False
+    for n in tree.nodes:
+        bundle = (n.attrs.get("bundleName") or "").strip().lower()
+        if bundle and any(h in bundle for h in _IME_BUNDLE_HINTS) and tree.visible_rect(n) and tree.visible_lineage(n):
+            return True
+    return False
+
+
+def _target_clear_to_tap(app, target_ref: str, tree, obs) -> bool:
+    if tree is None or tree.status != "ok" or target_ref not in app.targets:
+        return False
+    _, _, loc = _resolve_target(app, target_ref, tree, obs)
+    if loc.get("status") != "found":
+        return False
+    node = _hit_node(tree, loc)
+    return node is not None and bool(tree.touch_check(*loc["point"], node).get("allowed"))
+
+
 def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] = None,
               password_secret: Optional[str] = None, timeout_s: float = 15.0,
               store: Optional[RunStore] = None, sleep=None, _ctx: Optional[RunContext] = None) -> dict:
-    """原子密码登录能力（默认 qiankun_hm）。返回结构化结果，不含明文凭据。"""
+    """原子密码登录能力（支持 qiankun_hm / motor_hm）。返回结构化结果，不含明文凭据。"""
     t0 = time.monotonic()
     if app.id not in _LOGIN_PROFILES:
         raise ValueError(f"当前原子登录能力仅支持 {sorted(_LOGIN_PROFILES)}，收到 {app.id}")
@@ -115,8 +163,28 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             final_shot=final_shot, fields=fields, event_fields={"method": method}, extra=extra,
         )
 
+    creds: dict[str, Optional[str]] = {"acc": None, "pwd": None}
+
+    def ensure_credentials() -> Optional[dict]:
+        """仅在确认进入未登录流转或密码表单时惰性加载并校验外置凭据，避免已登录态误报凭据缺失/形态错。"""
+        if creds["acc"] is not None and creds["pwd"] is not None:
+            return None
+        try:
+            acc_val = resolve_secret(ws, acc_key)
+            pwd_val = resolve_secret(ws, pwd_key)
+        except SecretFormatError as exc:
+            return finish("invalid_secret", reason=str(exc), action_required=True)
+        missing = [k for k, v in ((acc_key, acc_val), (pwd_key, pwd_val)) if not v]
+        if missing:
+            return finish("missing_secret", reason=f"未配置登录外置凭据键：{', '.join(missing)}",
+                          action_required=True, extra={"missing_secrets": missing})
+        if any(ch.isspace() for ch in acc_val) or any(ch.isspace() for ch in pwd_val):
+            return finish("invalid_secret", reason="登录凭据包含空白字符，真机 input 不支持空白", action_required=False)
+        creds["acc"], creds["pwd"] = acc_val, pwd_val
+        return None
+
     def send_secret_input(step_name: str, target_ref: str, secret_val: str, tree, obs) -> tuple[bool, dict, dict, object]:
-        """输入敏感凭据（绝不记录原文）；若遇 SelectOverlay 遮挡则自动 back 一次并重试一次。"""
+        """输入敏感凭据（绝不记录原文）；若遇 SelectOverlay/SheetWrapper 等遮挡则受控 back 一次并重试一次。"""
         for attempt in range(2):
             tid, target, loc = _resolve_target(app, target_ref, tree, obs)
             if loc.get("status") != "found":
@@ -183,7 +251,31 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
 
     def fill_credential_field(prefix: str, target_ref: str, secret_val: str, focus_err: str,
                               manual_err: str, input_err: str, tree, obs) -> tuple[bool, Optional[dict], dict, object]:
-        ok, rec = rt.send_tap(f"focus_{prefix}", target_ref, tree, obs)
+        # 聚焦前若已有 SelectOverlay / SheetWrapper 盖住输入框，先受控 back 一次解除遮挡
+        pre_overlay = _blocking_input_overlay(app, tree, obs, target_ref)
+        if pre_overlay:
+            rt.send_back(f"{prefix}_dismiss_{pre_overlay.lower()}")
+            rt.sleep(0.25)
+            obs, tree = rt.observe_fast(f"login_after_{prefix}_pre_overlay")
+            halted = rt.check_challenge(obs, tree)
+            if halted is not None:
+                return False, halted, obs, tree
+
+        ok, rec = False, {"status": "failed", "action_required": False}
+        for focus_attempt in range(2):
+            ok, rec = rt.send_tap(f"focus_{prefix}", target_ref, tree, obs)
+            if ok:
+                break
+            blocker_type = (rec.get("blocker") or {}).get("type")
+            if rec.get("status") == "target_obscured" and blocker_type in _DISMISSIBLE_INPUT_OVERLAY_TYPES and focus_attempt == 0:
+                rt.send_back(f"{prefix}_dismiss_{blocker_type.lower()}")
+                rt.sleep(0.25)
+                obs, tree = rt.observe_fast(f"login_after_{prefix}_focus_overlay")
+                halted = rt.check_challenge(obs, tree)
+                if halted is not None:
+                    return False, halted, obs, tree
+                continue
+            break
         if not ok:
             return False, finish("blocked", reason=f"{focus_err}：{rec['status']}",
                                  action_required=needs_human(rec), final_shot=True), obs, tree
@@ -202,8 +294,9 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             halted = rt.check_challenge(obs, tree)
             if halted is not None:
                 return False, halted, obs, tree
-        if _has_select_overlay(app, tree, obs):
-            rt.send_back(f"{prefix}_dismiss_select_overlay")
+        post_overlay = _blocking_input_overlay(app, tree, obs, target_ref)
+        if post_overlay:
+            rt.send_back(f"{prefix}_dismiss_{post_overlay.lower()}")
             rt.sleep(0.25)
             obs, tree = rt.observe_fast(f"login_after_{prefix}_overlay")
             halted = rt.check_challenge(obs, tree)
@@ -228,6 +321,9 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     halted = rt.check_challenge(obs, tree)
     if halted is not None:
         return halted
+    if kind == "anomaly_dialog" and detail:
+        return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
+                      action_required=True, final_shot=True)
     if kind == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
         ok, rec = rt.send_tap("confirm_kick_initial", "motor_kick_confirm_btn", tree, obs)
         if not ok:
@@ -242,25 +338,23 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         if kind == "logged_in":
             return finish("logged_in", method="already", final_shot=True)
 
-    # 3. 读取外置凭据（仅在确实需要登录时强制校验）
-    acc_val = resolve_secret(ws, acc_key)
-    pwd_val = resolve_secret(ws, pwd_key)
-    missing = [k for k, v in ((acc_key, acc_val), (pwd_key, pwd_val)) if not v]
-    if missing:
-        return finish("missing_secret", reason=f"未配置登录外置凭据键：{', '.join(missing)}",
-                      action_required=True, extra={"missing_secrets": missing})
-    if any(ch.isspace() for ch in acc_val) or any(ch.isspace() for ch in pwd_val):
-        return finish("invalid_secret", reason="登录凭据包含空白字符，真机 input 不支持空白", action_required=False)
-
-    # 4. 快速导航到密码表单页（最多 5 跳，处理登录/注册 -> 其他登录方式 -> 密码登录 与良性弹窗/顶号弹窗）
-    for nav_i in range(5):
+    # 3-4. 快速导航到密码表单页（最多 7 跳，处理良性弹窗 / 顶号弹窗 / 发现等落地页切我的 /
+    #      登录注册 / 华为账号选择页 / 一键登录 / 密码登录；凭据仅在确认需登录时惰性校验）
+    navigated_from_landing = False
+    for nav_i in range(7):
         if kind == "password_form":
+            cred_err = ensure_credentials()
+            if cred_err is not None:
+                return cred_err
             break
         if kind == "logged_in":
-            return finish("logged_in", method="already", final_shot=True)
+            return finish("logged_in", method="already", final_shot=(nav_i > 0))
         halted = rt.check_challenge(obs, tree)
         if halted is not None:
             return halted
+        if kind == "anomaly_dialog" and detail:
+            return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
+                          action_required=True, final_shot=True)
         if kind == "benign_dialog" and detail:
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
@@ -271,18 +365,38 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             if not ok:
                 return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec['status']}",
                               action_required=needs_human(rec), final_shot=True)
-        elif kind == "logged_out_my":
-            ok, rec = rt.send_tap("tap_login_register", prof["login_register"], tree, obs)
+        elif kind == "landing_tab" and prof.get("tab_my") and not navigated_from_landing:
+            navigated_from_landing = True
+            ok, rec = rt.send_tap("tap_my_tab", prof["tab_my"], tree, obs)
             if not ok:
-                return finish("blocked", reason=f"点击登录/注册失败：{rec['status']}", action_required=needs_human(rec))
-        elif kind == "one_click":
-            ok, rec = rt.send_tap("tap_other_method", prof["other_method"], tree, obs, allow_fallback_text="其他登录方式")
-            if not ok:
-                return finish("blocked", reason=f"点击其他登录方式失败：{rec['status']}", action_required=needs_human(rec))
-        elif kind == "method_select":
-            ok, rec = rt.send_tap("tap_pwd_login", prof["pwd_login"], tree, obs, allow_fallback_text="密码登录")
-            if not ok:
-                return finish("blocked", reason=f"点击密码登录失败：{rec['status']}", action_required=needs_human(rec))
+                return finish("blocked", reason=f"从落地页切换至「我的」页失败：{rec['status']}",
+                              action_required=needs_human(rec), final_shot=True)
+        elif kind in ("logged_out_my", "account_select", "one_click", "method_select"):
+            cred_err = ensure_credentials()
+            if cred_err is not None:
+                return cred_err
+            if kind == "logged_out_my":
+                ok, rec = rt.send_tap("tap_login_register", prof["login_register"], tree, obs)
+                if not ok:
+                    return finish("blocked", reason=f"点击登录/注册失败：{rec['status']}", action_required=needs_human(rec))
+            elif kind == "account_select":
+                target_ref = prof.get("account_select_other")
+                if not target_ref or target_ref not in app.targets:
+                    return finish("blocked", reason="当前页面为账号选择页，但未登记使用其他账号入口目标",
+                                  action_required=False, final_shot=True)
+                ok, rec = rt.send_tap("tap_account_select_other", target_ref, tree, obs,
+                                      allow_fallback_text="使用其他华为账号")
+                if not ok:
+                    return finish("blocked", reason=f"点击「使用其他华为账号」失败：{rec['status']}",
+                                  action_required=needs_human(rec), final_shot=True)
+            elif kind == "one_click":
+                ok, rec = rt.send_tap("tap_other_method", prof["other_method"], tree, obs, allow_fallback_text="其他登录方式")
+                if not ok:
+                    return finish("blocked", reason=f"点击其他登录方式失败：{rec['status']}", action_required=needs_human(rec))
+            elif kind == "method_select":
+                ok, rec = rt.send_tap("tap_pwd_login", prof["pwd_login"], tree, obs, allow_fallback_text="密码登录")
+                if not ok:
+                    return finish("blocked", reason=f"点击密码登录失败：{rec['status']}", action_required=needs_human(rec))
         else:
             return finish("blocked", reason=f"当前页面无法识别为登录入口或密码表单（{kind}）",
                           action_required=False, final_shot=True)
@@ -296,18 +410,26 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     if kind != "password_form":
         if kind == "logged_in":
             return finish("logged_in", method="already", final_shot=True)
+        if kind == "anomaly_dialog" and detail:
+            return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
+                          action_required=True, final_shot=True)
         return finish("blocked", reason=f"未能进入密码登录表单（当前：{kind}）", action_required=False, final_shot=True)
 
-    # 5. 账号输入：先点输入框 -> 遇密码保险箱先点「手动输入」（防清空账号）-> 遇 SelectOverlay back -> 输入账号
+    cred_err = ensure_credentials()
+    if cred_err is not None:
+        return cred_err
+    acc_val, pwd_val = creds["acc"], creds["pwd"]
+
+    # 5. 账号输入：先解除前置遮挡 -> 点输入框 -> 遇密码保险箱先点「手动输入」（防清空账号）-> 遇覆盖物 back -> 输入账号
     ok, halted, obs, tree = fill_credential_field(
         "phone", prof["number_input"], acc_val,
-        "聚焦手机号输入框失败", "关闭密码保险箱「手动输入」失败", "输入手机号失败",
+        "聚焦手机号/账号输入框失败", "关闭密码保险箱「手动输入」失败", "输入手机号/账号失败",
         tree, obs,
     )
     if not ok:
         return halted
 
-    # 6. 密码输入：聚焦 -> 处理密码保险箱/SelectOverlay -> 输入密码
+    # 6. 密码输入：聚焦 -> 处理密码保险箱/SelectOverlay/SheetWrapper -> 输入密码
     rt.sleep(0.15)
     obs, tree = rt.observe_fast("login_before_pwd")
     ok, halted, obs, tree = fill_credential_field(
@@ -318,11 +440,18 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     if not ok:
         return halted
 
-    # 7. 收起键盘 -> 勾选未勾选的用户协议 -> 点击登录
-    rt.send_back("dismiss_ime")
-    rt.sleep(0.25)
+    # 7. 仅当存在可见输入法窗口或登录/协议按钮被遮挡/不可见时发一次 back 收起键盘（避免误关华为账号 Sheet）
     obs, tree = rt.observe_fast("login_before_submit")
     _, _, proto_loc = _resolve_target(app, prof["protocol_unchecked"], tree, obs)
+    proto_needs_clear = (
+        proto_loc.get("status") == "found"
+        and not _target_clear_to_tap(app, prof["protocol_unchecked"], tree, obs)
+    )
+    if _has_ime_window(tree) or proto_needs_clear or not _target_clear_to_tap(app, prof["login_btn"], tree, obs):
+        rt.send_back("dismiss_ime")
+        rt.sleep(0.25)
+        obs, tree = rt.observe_fast("login_after_dismiss_ime")
+        _, _, proto_loc = _resolve_target(app, prof["protocol_unchecked"], tree, obs)
     if proto_loc.get("status") == "found":
         ok, rec = rt.send_tap("check_protocol", prof["protocol_unchecked"], tree, obs)
         if not ok:
@@ -339,6 +468,9 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     def _eval_login_poll(o, t, k, d, pn):
         if k == "logged_in":
             return finish("logged_in", method="password", final_shot=True)
+        if k == "anomaly_dialog" and d:
+            return finish("blocked", reason=f"登录后命中异常弹窗 {d['name']}（{d.get('desc', '')}），已停止等待人工核查",
+                          action_required=True, final_shot=True)
         if k == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
             ok_k, rec_k = rt.send_tap("confirm_kick", "motor_kick_confirm_btn", t, o)
             if not ok_k:

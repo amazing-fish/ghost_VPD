@@ -8,9 +8,10 @@
 from __future__ import annotations
 
 import copy
-import os
 import re
 from typing import Optional
+
+from .util import resolve_secret_value
 
 _REF = re.compile(r"\$\{(var|param|secret):([A-Za-z0-9_.-]+)\}")
 MIN_FRAGMENT = 6  # 可复用输入分类的密钥片段最短长度
@@ -29,12 +30,12 @@ class Params:
             if isinstance(v, dict) and "secret" in v:
                 name = v["secret"]
                 self.secret_vars.add(k)  # 声明身份不因本次缺值而消失。
-                val = os.environ.get(f"VPD_SECRET_{name}") or (secrets_cfg or {}).get(name)
+                val = resolve_secret_value(secrets_cfg, name)
                 if not val:
                     self.missing.append(name)
                     continue
-                self.vars[k] = str(val)
-                self._secret_values.add(str(val))
+                self.vars[k] = val
+                self._secret_values.add(val)
             elif isinstance(v, dict) and "template" in v:
                 self.vars[k] = v["template"].format(run=short)
             else:

@@ -1,12 +1,11 @@
 """可复用的设备解锁能力；设备到 secret 名由本地配置指定。"""
 from __future__ import annotations
 
-import os
 import re
 
 from .dispatch import Dispatcher
 from .devices.harmony_hdc import unlock_swipe_points
-from .util import now_iso, sha256_obj, write_json
+from .util import SecretFormatError, now_iso, resolve_secret_value, sha256_obj, write_json
 from .outcomes import error_attribution
 
 
@@ -113,7 +112,13 @@ def unlock_device(ws, device, store=None, secret_name=None, dispatcher=None, att
     key = secret_name or mapping.get(device.spec)
     if key is not None and not re.fullmatch(r"LOCK_PIN(_[A-Z0-9]+)?", str(key)):
         raise ValueError("PIN secret 名只接受 LOCK_PIN 或 LOCK_PIN_<名称>，传入值不回显")
-    pin = (os.environ.get(f"VPD_SECRET_{key}") or (ws.config.get("secrets") or {}).get(key)) if key else None
+    pin_format_error = None
+    pin = None
+    if key:
+        try:
+            pin = resolve_secret_value(ws.config.get("secrets"), key)
+        except SecretFormatError as exc:
+            pin_format_error = str(exc)
     guard = ws.runs_dir / f"unlock-guard-{sha256_obj(device.spec)[:12]}.json"
     if store:
         store.event("capability_start", capability="unlock", device=device.spec)
@@ -123,6 +128,8 @@ def unlock_device(ws, device, store=None, secret_name=None, dispatcher=None, att
     elif locked is None:
         res = {"status": "indeterminate", "reason": "查询不到当前屏幕状态，未继续操作",
                "evidence": [{"screen_locked": None}], **_query_failure(device)}
+    elif pin_format_error is not None:
+        res = {"status": "missing_secret", "reason": pin_format_error, "evidence": []}
     elif pin is not None and not re.fullmatch(r"[0-9]{4,16}", str(pin)):
         res = {"status": "missing_secret", "reason": "设备 PIN 配置不是 4-16 位数字，未输入", "evidence": []}
     elif guard.exists():
