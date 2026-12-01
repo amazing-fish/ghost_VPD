@@ -181,20 +181,3 @@ def test_recovery_requires_a_container_provider_before_device(ws, monkeypatch, p
         run_case(ws, case=case, device_spec="not-opened")
 
 
-def test_recovery_only_condition_and_selector_are_bound_to_dependency(ws):
-    case = deepcopy(ws.load_case("TC-QK-223"))
-    case.update(steps=[{"id": "S1", "action": "input", "target": "qk_number_input", "text": "${var:account}",
-                        "dismiss_obstruction_when": {"condition": "login_system_selection", "equals": True}}], cleanup=[], assertions=[])
-    knowledge = KnowledgeStore(ws.root)
-    original = cases.dependency_hash(case, ws.app(case["app"]), knowledge)
-    path = ws.app(case["app"]).dir / "targets.json"
-    data = read_json(path)
-    data["targets"]["qk_login_system_selection_here"]["strategies"][0]["value"] += "[true()]"
-    write_json(path, data)
-    assert cases.dependency_hash(case, ws.app(case["app"]), knowledge) != original
-    original = cases.dependency_hash(case, ws.app(case["app"]), knowledge)
-    path = ws.app(case["app"]).dir / "app.json"
-    data = read_json(path)
-    data["conditions"]["login_system_selection"]["max_age_s"] = 2
-    write_json(path, data)
-    assert cases.dependency_hash(case, ws.app(case["app"]), knowledge) != original

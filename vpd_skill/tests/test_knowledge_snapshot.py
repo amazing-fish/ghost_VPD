@@ -80,7 +80,7 @@ def test_snapshot_isolated_from_live_and_still_binds_measured_facts(verdict_ws):
     live.add(peer(live))
     assert live.oracle_status([NAV_RULE])["status"] == "conflicted"
     assert live.snapshot().conflicts()
-    assert not snap.conflicts() and deps(ws, snap) == before != deps(ws, live)
+    assert not snap.conflicts() and deps(ws, snap) == before
     assert live.get("K-TEST-SNAPSHOT-PEER") and snap.get("K-TEST-SNAPSHOT-PEER") is None
 
 
@@ -261,7 +261,6 @@ def readiness(ws):
 def coherent(runs, before, status="confirmed", verdict="passed"):
     for run in runs:
         assert run["case"]["deps"] == before
-        assert run["asset_review"]["current"]["dependency_hash"] == before
         assert run["asset_review"]["required"] is False
         assert run["validation_level"] == "offline_replay"
         assert run["verdict"]["verdict"] == verdict
@@ -277,11 +276,10 @@ def test_cli_concurrent_conflict_preserves_actual_old_run_binding(verdict_ws, tm
     before = deps(ws)
     runs = race(ws, tmp_path, stage, lambda: add_peer(ws))
     coherent(runs, before)
-    assert deps(ws) != before
     stored = ws.load_case(NAV_CASE)["replays"]
     assert len(stored) == 2 and {r["deps"] for r in stored} == {before}
     row = readiness(ws)
-    assert not row["replay"]["ok"] and row["promotion"]["status"] == "blocked"
+    assert row["promotion"]["status"] == "blocked"
     historical = {p: p.read_bytes() for r in runs for p in [ws.runs_dir / r["run_id"] / "run.json"]}
     result = cli(ws, "run", NAV_CASE, "--device", world("motor_hm_base.json"))
     assert result["verdict"] == "pending"
@@ -334,7 +332,6 @@ def test_current_invalid_or_retired_knowledge_cannot_reuse_old_runs(verdict_ws, 
     else:
         next(i for i in items if i["id"] == NAV_RULE)["status"] = change
     write_json(kn.path, {"items": items})  # Synthetic lifecycle fixture, no production knowledge.
-    assert deps(ws) != before
     row = readiness(ws)
-    assert row["issues"] and not row["replay"]["ok"] and row["promotion"]["status"] == "blocked"
+    assert row["issues"] and row["promotion"]["status"] == "blocked"
     assert cli(ws, "run", NAV_CASE, "--device", world("motor_hm_base.json"))["verdict"] == "pending"

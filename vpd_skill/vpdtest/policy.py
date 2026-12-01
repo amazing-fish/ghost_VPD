@@ -75,6 +75,7 @@ class Policy:
                 raise ValueError("task_action_labels 只能为任务类别登记非空的精确动作标签列表")
             self.task_action_labels[effect] = {label.strip() for label in labels}
         self.authorizable = self.gated_side_effects | self.supervised_side_effects | self.task_side_effects
+        self.reviewed_task_cards = list(data.get("reviewed_task_cards") or [])
         self.supervision = data.get("supervision", {})
         self.max_monitor_s = float(self.supervision.get("max_monitor_s", 600))  # wait/monitor 共用上限
         self.safe_stop_rx = re.compile(data["safe_stop_text"]) if data.get("safe_stop_text") else None
@@ -190,6 +191,52 @@ class Policy:
             return {"allowed": False, "reason": f"目标副作用 {effect} 需要本次运行显式授权（{how}）",
                     "label": None, "deny": {"class": effect, "gated": True, "supervised": sup}}
         return None
+
+    _META_OR_AMBIGUOUS_TASK_WORDS = re.compile(
+        r"帮助|取消|退出|删除|记录|设置|管理|说明|详情|协议|历史|规划中|加载|失败|异常"
+    )
+
+    def _has_verified_task_action(self, effect: str, tree, node, container, foreground,
+                                  receiver_labels: set[str], visible_labels: set[str]) -> bool:
+        allowed = self.task_action_labels.get(effect, set())
+        if not visible_labels:
+            return False
+        if receiver_labels <= allowed:
+            return True
+        # 卡片场景（#321）：容器内存在明确可见的动作标签（如「路线」「去这里」），且其余文本仅为车位/楼层/编号等纯数据
+        # （不含任何动作关键词变体如「算路帮助」「退出泊车代驾」，也不含帮助/取消/设置/记录等控制语义词）
+        if visible_labels & allowed:
+            extra_labels = receiver_labels - allowed
+            action_roots = [lbl for lbl in allowed if len(lbl) >= 2]
+            if extra_labels and not any(
+                self._META_OR_AMBIGUOUS_TASK_WORDS.search(lbl)
+                or any(root in lbl for root in action_roots)
+                for lbl in extra_labels
+            ):
+                return True
+        # 已评审结构化任务卡片（如 2.0.4 首页无「路线」字样的默认车位 GridItem：车位名 + 默认）
+        anc_chain = ([container] if container is not None else []) + (tree.ancestors(container) if container else [])
+        for spec in self.reviewed_task_cards:
+            if spec.get("effect") != effect:
+                continue
+            if spec.get("bundle") and foreground and foreground != spec["bundle"]:
+                continue
+            home_id = spec.get("home_id")
+            if home_id and not any(a.id == home_id and tree.visible_lineage(a) for a in anc_chain):
+                continue
+            ctypes = set(spec.get("container_types") or [])
+            if ctypes and (container is None or container.type not in ctypes):
+                continue
+            badge = spec.get("require_badge")
+            if badge and badge not in visible_labels:
+                continue
+            forbid = set(spec.get("forbid_texts") or [])
+            if receiver_labels & forbid:
+                continue
+            extra = receiver_labels - {badge, ":"}
+            if extra and not any(self._META_OR_AMBIGUOUS_TASK_WORDS.search(x) for x in extra):
+                return True
+        return False
 
     def check_tap(self, tree: Optional[UiTree], point: tuple, basis: str, target: Optional[dict] = None,
                   state_deny: Optional[list] = None, authorized: Optional[set] = None, node=None,
@@ -368,10 +415,12 @@ class Policy:
                 page_sources=page_sources, contexts=context, benign=benign)
         receiver_labels = {text.strip() for text in texts if text.strip()}
         receiver_nodes = [n for n in tree.nodes if tree.is_within(n, container)]
-        visible_labels = {text.strip() for n in receiver_nodes if tree.shown(n)
+        visible_labels = {text.strip() for n in receiver_nodes if tree.shown(n) and tree.visible_lineage(n)
                           for text in (n.text, n.description) if text.strip()}
         receiver_editable = any(n.type in EDITABLE_TYPES for n in receiver_nodes)
-        exact_action = bool(visible_labels) and receiver_labels <= self.task_action_labels.get(effect, set())
+        exact_action = self._has_verified_task_action(
+            effect, tree, node, container, foreground, receiver_labels, visible_labels
+        )
         specific_confirmation = any(s["class"] == effect for s in
                                     (confirmation or {}).get("page_sources", []) +
                                     (confirmation or {}).get("contexts", []))

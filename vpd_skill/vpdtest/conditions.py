@@ -261,11 +261,21 @@ def _identity(spec: dict, obs: dict, tree, app) -> tuple:
             return scope, evidence, f"当前 {key} 身份定位解析失败", error
         if node is None:
             return scope, evidence, f"当前 {key} 身份不能唯一、完整可见地读取", None
-        value = node.text.strip()
-        evidence[key]["value"] = value
-        if not value:
-            return scope, evidence, f"当前 {key} 身份目标没有可核对文本", None
-        scope[key] = value
+        target = app.targets.get(ref) if isinstance(ref, str) else None
+        identity_mode = target.get("identity_mode", "text") if isinstance(target, dict) else "text"
+        if identity_mode == "container_id":
+            value = (node.id or "").strip()
+            evidence[key]["value"] = value
+            evidence[key]["identity_mode"] = "container_id"
+            if not value:
+                return scope, evidence, f"当前 {key} 会话容器目标没有可核对 id", None
+            scope[key] = f"container:{value}"
+        else:
+            value = node.text.strip()
+            evidence[key]["value"] = value
+            if not value:
+                return scope, evidence, f"当前 {key} 身份目标没有可核对文本", None
+            scope[key] = value
     return scope, evidence, None, None
 
 
@@ -353,6 +363,13 @@ def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, t
                 "target_identity": target_identity}
     if reason or scope != target_scope:
         return {**record, "reason": reason or "条件来源与目标的 APP/build/车辆/任务/账户范围不同", "target_identity": target_identity}
+    container_scoped = any(
+        isinstance(item, dict) and item.get("identity_mode") == "container_id"
+        for item in identity.values()
+    )
+    if container_scoped and (not source.get("obs_id") or source.get("obs_id") != obs.get("obs_id")):
+        return {**record, "reason": "会话容器身份目标（container_id）不跨观测沿用历史证据，须在当前观测重新取证",
+                "target_identity": target_identity}
     positive, positive_ev = _check_evidence(spec["true"], source, source_tree, app)
     negative, negative_ev = _check_evidence(spec["false"], source, source_tree, app)
     record["checks"] = {"true": {"holds": positive, "evidence": positive_ev}, "false": {"holds": negative, "evidence": negative_ev}}

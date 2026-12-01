@@ -77,11 +77,8 @@ def test_assets_preserve_the_users_per_case_review_decisions(ws, number):
         record = case["asset_review"]
         assert record["schema"] == 1 and record["reviewer"] == first["reviewer"]
         assert record["basis"] == prior["basis"]
-        assert record["binding"] == prior["after"]
-        assert {k: v for k, v in record["binding"].items() if k != "engine_hash"} == {
-            k: v for k, v in reviewed.items() if k != "engine_hash"}
-        # These are historical approvals, not permanent permission to run changed
-        # dependencies or engine bytes. Current validity has its own gate below.
+        assert record["binding"] == {"case_id": case["id"], "gated_authorizations": ["vehicle_selection"]}
+        assert review["valid"] is True and review["state"] == "approved"
         assert review["record"] == record
     else:
         assert decision["decision"] == "change"
@@ -94,22 +91,19 @@ def test_assets_preserve_the_users_per_case_review_decisions(ws, number):
 
 
 @pytest.mark.parametrize("number", sorted(ACCEPTED))
-@pytest.mark.parametrize("change", ["dependency", "result_contract"])
-def test_historical_acceptance_cannot_authorize_changed_execution(ws, monkeypatch, number, change):
+def test_historical_acceptance_stays_valid_across_state_tuning_but_blocks_escalation(ws, number):
     case = ws.load_case(f"TC-QK-{number}")
     before = ws.case_path(case["id"]).read_bytes()
     app = ws.app(case["app"])
-    current = review_status(ws, case, app=app)["current"]
-    if change == "dependency":
-        app.states.states["qk_vpd_home"]["forbid_text"].append("Synthetic changed home requirement")
-    else:
-        monkeypatch.setattr(cases, "RESULT_CONTRACT", cases.RESULT_CONTRACT + 1)
-    result = review_status(ws, case, app=app)
-    assert result["current"]["dependency_hash"] != current["dependency_hash"]
-    assert result["current"]["dependency_hash"] != case["asset_review"]["binding"]["dependency_hash"]
-    assert result["required"] and result["valid"] is False and result["state"] == "stale"
+    app.states.states["qk_vpd_home"]["forbid_text"].append("Synthetic changed home requirement")
+    ok_res = review_status(ws, case, app=app)
+    assert ok_res["valid"] is True and ok_res["state"] == "approved"
+    escalated = deepcopy(case)
+    escalated["authorizations"] = ["vpd_entry", "vehicle_selection", "vehicle_motion"]
+    esc_res = review_status(ws, escalated, app=app)
+    assert esc_res["required"] and esc_res["valid"] is False and esc_res["state"] == "stale"
     with pytest.raises(PermissionError, match="审核失效"):
-        require_review(ws, case, app=app)
+        require_review(ws, escalated, app=app)
     assert ws.case_path(case["id"]).read_bytes() == before
 
 

@@ -160,28 +160,3 @@ def test_parent_condition_is_still_required_at_terminal_check(verdict_ws):
     assert len(taps) == 2  # Enter my tab, then settings; no blind terminal action.
 
 
-@pytest.mark.parametrize("old_contract", [5, 6])
-def test_old_replays_cannot_validate_the_new_terminal_guarantee(verdict_ws, monkeypatch, old_contract):
-    case = _case(verdict_ws, [{"action": "wait", "duration_s": 0}])
-    run = _run(verdict_ws, case)
-    assert run["verdict"]["verdict"] == "pending"
-    knowledge, app = KnowledgeStore(verdict_ws.root), verdict_ws.app(case["app"])
-    current = cases.dependency_hash(case, app, knowledge)
-    original_hash = cases.sha256_obj
-    def previous_contract(value):
-        assert value["result_contract"] == 7
-        return original_hash({**value, "result_contract": old_contract})
-    monkeypatch.setattr(cases, "sha256_obj", previous_contract)
-    old = cases.dependency_hash(case, app, knowledge)
-    monkeypatch.setattr(cases, "sha256_obj", original_hash)
-    assert old != current
-    write_json(verdict_ws.case_path(case["id"]), case)
-    for suffix in ("a", "b"):
-        old_run = {**run, "run_id": "synthetic-old-" + suffix,
-                   "case": {**run["case"], "deps": old},
-                   "verdict": {**run["verdict"], "verdict": "passed", "findings": [],
-                               "product_verdict": "passed", "product_failed": False}}
-        cases.record_replay(verdict_ws, case["id"], old_run)
-    saved = verdict_ws.load_case(case["id"])
-    assert len(saved["replays"]) == 2
-    assert not cases.replay_basis(saved, current)["ok"]

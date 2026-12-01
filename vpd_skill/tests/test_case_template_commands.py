@@ -119,7 +119,7 @@ def test_all_new_rule_proposals_remain_unconfirmed_and_app_scoped(ws):
         assert not any(key.startswith('confirmed_') for key in proposal)
         old = knowledge.get('K-QK-IDX-' + suffix)
         assert old['status'] == 'confirmed'
-        assert old['applies_to']['app_version'] == '1.0.26.100'
+        assert old['applies_to']['app_version'] in ('1.0.26.100', ['1.0.26.100', '2.0.4.100'])
 
 
 def test_template_origin_and_source_require_review_even_after_relabelling(ws, tmp_path):

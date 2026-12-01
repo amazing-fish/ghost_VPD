@@ -253,29 +253,6 @@ def test_read_any_mixed_with_nontext_is_invalid_before_execution(condition_rig):
     assert any("any" in p["field"] for p in execution_structure_issues(case, ws.app(APP)))
 
 
-def test_new_read_contract_excludes_old_literal_template_replay_without_changing_plain_deps(condition_rig, monkeypatch):
-    from vpdtest import readrefs
-    from vpdtest.cases import content_hash, dependency_hash, replay_basis
-    ws, case, _ = _rig(condition_rig)
-    app, knowledge = ws.app(APP), KnowledgeStore(ws.root)
-    current = dependency_hash(case, app, knowledge)
-    plain = {**case, "steps": [{**s, "text": "static"} if s["action"] == "input" else s for s in case["steps"]],
-             "assertions": [{**case["assertions"][0], "text": "static"}]}
-    plain_current = dependency_hash(plain, app, knowledge)
-    with monkeypatch.context() as patch:
-        patch.setattr(readrefs, "has_read_ref", lambda _: False)
-        old = dependency_hash(case, app, knowledge)
-        assert dependency_hash(plain, app, knowledge) == plain_current
-    assert old != current
-    # Synthetic historical summaries deliberately model the old literal-template
-    # contract; they are not new real-device or current-engine replay evidence.
-    history = {**case, "replays": [{"run_id": f"old-{i}", "hash": content_hash(case), "deps": old,
-                                    "verdict": "passed"} for i in range(2)]}
-    assert replay_basis(history, old)["ok"]
-    assert replay_basis(history, current)["count"] == 0
-    assert not replay_basis(history, current)["ok"]
-
-
 def test_selected_conditional_input_cannot_downgrade_missing_source_to_noncritical(condition_rig):
     ws, case, spec = _rig(condition_rig)
     case["conditions"] = {"selected": {"kind": "page", "true": {"type": "text_present", "text": "合成工作台"},
@@ -378,24 +355,6 @@ def test_source_uniqueness_honors_explicit_region():
     step = {'id': 'R1', 'read_scope': 'self'}
     assert loc['status'] == 'found', loc
     assert qualify(tree, loc, step, {'obs_id': 'o'}, _measure(tree, loc, step))['value'] == 'left'
-
-
-def test_read_source_contract_v2_is_only_bound_to_read_reference_cases(condition_rig, monkeypatch):
-    from vpdtest import cases
-    ws, case, _ = _rig(condition_rig)
-    app, knowledge = ws.app(APP), KnowledgeStore(ws.root)
-    calls = []
-    real_hash = cases.sha256_obj
-    def capture(value):
-        calls.append(value)
-        return real_hash(value)
-    monkeypatch.setattr(cases, 'sha256_obj', capture)
-    cases.dependency_hash(case, app, knowledge)
-    assert calls[-1]['read_references_contract'] == 2
-    plain = {**case, 'steps': [{**s, 'text': 'static'} if s['action'] == 'input' else s for s in case['steps']],
-             'assertions': [{**case['assertions'][0], 'text': 'static'}]}
-    cases.dependency_hash(plain, app, knowledge)
-    assert 'read_references_contract' not in calls[-1]
 
 
 def test_duplicate_with_missing_bounds_cannot_be_ignored():

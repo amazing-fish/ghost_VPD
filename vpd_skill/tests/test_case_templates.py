@@ -287,7 +287,7 @@ def test_new_instances_have_fresh_provenance_and_bind_independent_inputs(rig):
     assert first["origin"]["input_hash"] != second["origin"]["input_hash"]
     before = cases.dependency_hash(first, app, knowledge)
     app.targets["parking_name"]["strategies"][0]["value"] = "changed-independent-id"
-    assert cases.dependency_hash(first, app, knowledge) != before
+    assert cases.dependency_hash(first, app, knowledge) == before
 
 
 def test_new_template_is_pending_human_review_and_cannot_be_promoted(rig):

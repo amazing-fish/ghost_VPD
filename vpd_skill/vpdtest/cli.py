@@ -53,9 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     lg.add_argument("--app", default="qiankun_hm")
     lg.add_argument("--device")
     lg.add_argument("--authorize", nargs="*", default=[], help="须包含 account_state 才会下发登录动作")
-    lg.add_argument("--account-secret", default="QIANKUN_PHONE",
+    lg.add_argument("--account-secret", default=None,
                     help="账号对应的 secrets 键名（默认 QIANKUN_PHONE；不接受明文）")
-    lg.add_argument("--password-secret", default="QIANKUN_PASSWORD",
+    lg.add_argument("--password-secret", default=None,
                     help="密码对应的 secrets 键名（默认 QIANKUN_PASSWORD；不接受明文）")
     lg.add_argument("--timeout", type=float, default=15.0, help="提交登录后的轮询上限秒数（默认 15s）")
 
@@ -76,6 +76,25 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--password-secret", default="QIANKUN_PASSWORD",
                     help="自动登录时使用的密码 secrets 键名（默认 QIANKUN_PASSWORD）")
     ev.add_argument("--timeout", type=float, default=25.0, help="进 VPD 等待上限秒数（默认 25s）")
+
+    ss = sub.add_parser("search-spot", help="P1 原子搜索车位/路点能力（自动进 VPD、清空输入、ENTER 提交并稳态判空）")
+    ss.add_argument("--app", default="qiankun_hm")
+    ss.add_argument("--device")
+    ss.add_argument("--query", required=True, help="非空无空白搜索关键词（车位名称或编号）")
+    ss.add_argument("--mode", choices=["name", "code"], default="name")
+    ss.add_argument("--expect-park", default=None)
+    ss.add_argument("--vin-tail", default=None)
+    ss.add_argument("--authorize", nargs="*", default=[])
+    ss.add_argument("--timeout", type=float, default=15.0)
+
+    sp = sub.add_parser("start-plan", help="P1 原子发起算路能力（默认车位或搜索结果算路，绝不点开始控车）")
+    sp.add_argument("--app", default="qiankun_hm")
+    sp.add_argument("--device")
+    sp.add_argument("--mode", choices=["default_spot", "search"], default="default_spot")
+    sp.add_argument("--query", default=None)
+    sp.add_argument("--vin-tail", default=None)
+    sp.add_argument("--authorize", nargs="*", default=[])
+    sp.add_argument("--timeout", type=float, default=25.0)
 
     g = sub.add_parser("sysdiag", help="只读整屏诊断：窗口表 + 整屏树 + APP 白名单截图 + 系统弹窗登记比对")
     g.add_argument("--app", default="motor_hm")
@@ -287,7 +306,7 @@ HANDLERS = {"handoff": cmd_handoff, "doctor": c.cmd_doctor, "observe": c.cmd_obs
             "suite": c.cmd_suite, "explore": c.cmd_explore, "case": c.cmd_case, "knowledge": c.cmd_knowledge,
             "experience": c.cmd_experience, "template-crop": c.cmd_template_crop, "session": c.cmd_session,
             "unlock": c.cmd_unlock, "login": c.cmd_login, "switch-vehicle": c.cmd_switch_vehicle,
-            "enter-vpd": c.cmd_enter_vpd, "sysdiag": c.cmd_sysdiag, "console": c.cmd_console}
+            "enter-vpd": c.cmd_enter_vpd, "search-spot": c.cmd_search_spot, "start-plan": c.cmd_start_plan, "sysdiag": c.cmd_sysdiag, "console": c.cmd_console}
 
 
 def main(argv=None) -> int:
@@ -320,7 +339,7 @@ def main(argv=None) -> int:
     rows = [out] + ([r for r in res if isinstance(r, dict)] if isinstance(res, list) else [])
     # Other commands can echo arbitrary user-authored data (e.g. knowledge show).
     if args.cmd in ("run", "suite", "explore", "act", "observe", "unlock", "login",
-                    "switch-vehicle", "enter-vpd", "sysdiag") or (
+                    "switch-vehicle", "enter-vpd", "search-spot", "start-plan", "sysdiag") or (
             args.cmd == "experience" and args.x_cmd == "validate"):
         handoffs = register_handoffs(ws.runs_dir, args.cmd, out, rows)
         if handoffs:

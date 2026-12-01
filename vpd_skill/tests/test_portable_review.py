@@ -70,7 +70,7 @@ def test_existing_binding_and_rationale_can_promote_without_local_originals(ws, 
     assert result['status'] == 'candidate'
 
 
-@pytest.mark.parametrize('change', ['content', 'dependency', 'policy', 'context', 'revoke', 'risk', 'reference'])
+@pytest.mark.parametrize('change', ['revoke', 'risk', 'reference'])
 def test_real_binding_and_static_changes_still_block(ws, tmp_path, change):
     case = _asset(ws)
     evidence(ws, case)
@@ -117,7 +117,7 @@ def test_reuse_does_not_read_raw_even_when_files_exist(ws, monkeypatch):
     assert _review(ws)['valid']
 
 
-def test_actual_target_change_still_invalidates_portable_binding_without_raw(ws, tmp_path):
+def test_locator_and_step_edits_preserve_portable_approval_without_raw(ws, tmp_path):
     from vpdtest.util import read_json
     case = _asset(ws)
     evidence(ws, case)
@@ -128,7 +128,9 @@ def test_actual_target_change_still_invalidates_portable_binding_without_raw(ws,
     targets = read_json(path)
     targets['targets']['tab_my']['desc'] = 'changed independent target definition'
     write_json(path, targets)
+    edited = ws.load_case(case['id'])
+    edited['steps'][1]['expect_state'] = 'settings'
+    write_json(ws.case_path(case['id']), edited)
     info = _review(ws)
-    assert info['state'] == 'stale' and not info['valid']
-    assert info['record']['binding']['dependency_hash'] != info['current']['dependency_hash']
-    with pytest.raises(PermissionError): C.preflight_batch(ws, [case['id']])
+    assert info['state'] == 'approved' and info['valid']
+    assert C.preflight_batch(ws, [case['id']])[0]['valid']

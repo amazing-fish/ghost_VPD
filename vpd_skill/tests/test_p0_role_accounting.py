@@ -27,7 +27,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
     assert summary["requested"] == 43
     assert summary["analysis_errors"] == 0
     assert summary["inspection_errors"] == 0
-    assert summary["review"]["approved"] == 2
+    assert summary["review"]["approved"] == 11
     assert summary["maturity"]["regression"] == 2
 
     by_role = summary["by_role"]

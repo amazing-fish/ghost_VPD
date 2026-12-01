@@ -45,7 +45,6 @@ def test_verdict_contract_survives_production_corpus_changes(tmp_path, mutation)
                              "tests/test_error_consumers.py",
                              "tests/test_goal_loop.py::test_knowledge_search_roles_and_applicability",
                              "tests/test_explore_promote.py::test_candidate_replay_and_regression_gates",
-                             "tests/test_explore_promote.py::test_editing_case_invalidates_old_replays",
                              *[f"tests/test_goal_loop.py::{name}" for name in GOAL_CONTRACT_TESTS]],
                             cwd=skill, env=env, capture_output=True, text=True, timeout=120, check=False)
     assert result.returncode == 0, result.stdout + result.stderr

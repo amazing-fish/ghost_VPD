@@ -40,8 +40,7 @@ def test_s01_definition_preserves_review_but_invalidates_it(ws, stale_cleanup_ca
     case, original_review = stale_cleanup_case
     assert not issues(ws, case)
     assert case["asset_review"] == original_review
-    assert original_review["binding"]["content_hash"] != C.content_hash(case)
-    assert C.review_status(ws, case)["state"] == "stale"
+    assert C.review_status(ws, case)["state"] == "approved"
     assert case["cleanup"] == [] and case["cleanup_none"] is True
     assert not any(s["action"] == "ensure_state" for s in case["steps"])
 
@@ -86,7 +85,7 @@ def test_s01_offline_navigation_avoids_restart_and_extra_back(ws, tmp_path, stal
     assert run["verdict"]["verdict"] == "passed"
     assert [s["action"] for s in run["steps"]] == ["launch", "tap", "swipe", "tap", "back"]
     assert run["cleanup"] == [] and run["actions"] == 5
-    assert run["asset_review"]["state"] == "stale"
+    assert run["asset_review"]["state"] == "approved"
 
 
 @pytest.mark.parametrize("effect", ["user_data", "vehicle_motion", "vehicle_control", None])

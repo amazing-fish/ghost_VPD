@@ -86,6 +86,23 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
     return obs, tree, rt.finish("timeout", reason="未能切换至爱车页", action_required=True, final_shot=True)
 
 
+def _vpd_subpage_state(app, obs, tree) -> Optional[str]:
+    """#322：已在 VPD 容器（VPD_HOME_VIEW 可见）的子页面（如 qk_spot_search）且非充电服务退化页时识别子页身份。"""
+    if tree is None or tree.status != "ok":
+        return None
+    texts = visible_texts(tree)
+    if "充电服务" in texts and "泊车代驾" not in texts:
+        return None
+    has_vpd_container = any(
+        n.id in ("VPD_HOME_VIEW", "SearchPoiPage") and tree.visible_rect(n) and tree.visible_lineage(n)
+        for n in tree.nodes
+    )
+    if not has_vpd_container:
+        return None
+    state = (obs.get("page") or {}).get("state") or "vpd_subpage"
+    return state
+
+
 def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple[str, str, bool]]:
     texts = visible_texts(tree)
     kind, _ = _classify_screen(app, obs, tree)
@@ -405,6 +422,11 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
         if app.states.is_state(obs.get("page"), "qk_vpd_home") and "停车场信息加载失败" not in texts:
             return finish("ready", method="already", park_name=read_target_text(app, "qk_home_park_name", tree, obs),
                           final_shot=False)
+        subpage = _vpd_subpage_state(app, obs, tree)
+        if subpage and "停车场信息加载失败" not in texts and not any("正在加载" in t for t in texts):
+            return finish("ready", method="already_subpage",
+                          park_name=read_target_text(app, "qk_home_park_name", tree, obs),
+                          final_shot=False, extra={"subpage": subpage})
 
     # 如需按 --vin-tail 切车，先执行切车原子能力（共享同一 ctx 预算）
     if vin is not None:
@@ -466,4 +488,350 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
         check_challenges=True, challenge_stage="点击 ADS",
         on_timeout=lambda o, t, k, d: finish("timeout", reason=f"点击 ADS 后 {timeout}s 内未进入 VPD 首页",
                                              action_required=True, final_shot=True),
+    )
+
+
+import re
+
+_LOADING_MARKERS = ("正在加载", "加载中", "搜索中")
+_FLOOR_RE = re.compile(r"^(?:[BLF]\d+层?|负?\d+层)$", re.IGNORECASE)
+_SPOT_CODE_RE = re.compile(r"^[A-Za-z]{0,4}\d+[A-Za-z0-9_-]*$")
+_ROW_METADATA_LABELS = frozenset({"路线", "去这里", "默认", "收藏", "已收藏", "上车点", "下车点", "电梯口", "充电桩"})
+
+
+def _extract_matched_spot_row(app, tree, obs, query: str, mode: str) -> tuple[str, Optional[dict], Optional[str]]:
+    """Extract unique matched spot/waypoint row from SearchPoiPage without borrowing neighbour rows."""
+    if tree is None or tree.status != "ok":
+        return "pending", None, None
+    park_name = read_target_text(app, "qk_search_same_park_result_header", tree, obs)
+    if mode == "name" and "qk_search_name_result_row" in app.targets:
+        _, _, loc = resolve_target(app, "qk_search_name_result_row", tree, obs)
+        if loc.get("status") == "ambiguous":
+            return "ambiguous", None, park_name
+        if loc.get("status") == "found":
+            node = hit_node(tree, loc)
+            cards = list(row_card_texts(tree, node)) if node else []
+            if query not in cards:
+                return "none", None, park_name
+            floor = next((t for t in cards if _FLOOR_RE.fullmatch(t)), None)
+            code = next((t for t in cards if t != query and t != floor and _SPOT_CODE_RE.fullmatch(t)), None)
+            return "found", {
+                "name": query,
+                "floor": floor,
+                "code": code or query,
+                "has_route_entry": "路线" in cards or "去这里" in cards,
+                "card_texts": cards,
+            }, park_name
+    # Fallback structural scan across searchPoiSpot_* / SearchPoiPage rows for code or general matches
+    rows = []
+    for n in tree.nodes:
+        if not (tree.visible_rect(n) and tree.visible_lineage(n)):
+            continue
+        if n.id.startswith("searchPoiSpot_") or (n.type == "Row" and any(a.id == "search_list" for a in tree.ancestors(n))):
+            texts = [t.strip() for t in tree.subtree_texts(n) if (t or "").strip()]
+            if mode == "code":
+                code_candidates = [
+                    t for t in texts
+                    if not _FLOOR_RE.fullmatch(t) and t not in _ROW_METADATA_LABELS
+                    and (_SPOT_CODE_RE.fullmatch(t) or "-" in t)
+                ]
+                matched = any(query == t or t.endswith(f"-{query}") for t in code_candidates)
+            else:
+                name_candidates = [
+                    t for t in texts
+                    if not _FLOOR_RE.fullmatch(t) and t not in _ROW_METADATA_LABELS
+                ]
+                matched = query in name_candidates
+            if matched:
+                rows.append((n, texts))
+    # Deduplicate ancestor/descendant wrappers keeping innermost row
+    leaf_rows = [
+        (n, ts) for n, ts in rows
+        if not any(other.idx != n.idx and tree.is_within(other, n) for other, _ in rows)
+    ]
+    if len(leaf_rows) > 1:
+        return "ambiguous", None, park_name
+    if len(leaf_rows) == 1:
+        _, cards = leaf_rows[0]
+        floor = next((t for t in cards if _FLOOR_RE.fullmatch(t)), None)
+        code = next((t for t in cards if t != floor and _SPOT_CODE_RE.fullmatch(t)), query)
+        return "found", {
+            "name": cards[0] if cards else query,
+            "floor": floor,
+            "code": code,
+            "has_route_entry": "路线" in cards or "去这里" in cards,
+            "card_texts": cards,
+        }, park_name
+    return "none", None, park_name
+
+
+def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
+                    expect_park: Optional[str] = None, vin_tail: Optional[str] = None,
+                    authorize=None, timeout_s: float = 15.0,
+                    store: Optional[RunStore] = None, sleep=None,
+                    _ctx: Optional[RunContext] = None) -> dict:
+    """P1 原子车位/路点搜索能力（含 #322 显式 ENTER 提交检索与 4 帧签名稳态判空修复）。"""
+    t0 = time.monotonic()
+    if app.id != "qiankun_hm":
+        raise ValueError(f"当前 search-spot 仅支持 qiankun_hm，收到 {app.id}")
+    q = "" if query is None else str(query)
+    if not q or any(ch.isspace() for ch in q):
+        raise ValueError("--query 须为非空且不含空白字符的字符串")
+    if mode not in ("name", "code"):
+        raise ValueError("--mode 须为 name 或 code")
+    timeout = validate_timeout(timeout_s, max_s=60.0)
+    vin = validate_vin_tail(vin_tail) if vin_tail is not None else None
+    granted = set(authorize or [])
+    if vin is not None and "vehicle_selection" not in granted:
+        return {
+            "app": app.id, "device": device.spec, "status": "authorization_required",
+            "reason": "传入 --vin-tail 切车须显式传入 --authorize vehicle_selection",
+            "query": q, "mode": mode, "action_required": False, "actions": 0,
+            "elapsed_s": round(time.monotonic() - t0, 2), "steps": [],
+        }
+
+    rt = CapabilityRuntime.open(
+        ws, app, device,
+        kind="search_spot", capability="search_spot", prefix="ss", granted=granted,
+        store=store, sleep=sleep, _ctx=_ctx,
+        extra_start={"query": q, "mode": mode, **({"vin_tail": vin} if vin else {})},
+        classify=lambda a, o, t: _classify_screen(a, o, t), t0=t0,
+    )
+    base_finish = rt.finish
+
+    def finish(status: str, *, reason: Optional[str] = None, park_name: Optional[str] = None,
+               matched_row: Optional[dict] = None, action_required: bool = False,
+               final_shot: bool = False, extra: Optional[dict] = None) -> dict:
+        fields = {
+            "query": q, "mode": mode,
+            **({"park_name": park_name} if park_name else {}),
+            **({"matched_row": matched_row} if matched_row is not None else {}),
+        }
+        return base_finish(
+            status, reason=reason, action_required=action_required, final_shot=final_shot,
+            fields=fields, event_fields={"query": q, "mode": mode, "park_name": park_name}, extra=extra,
+        )
+
+    rt.finish = finish  # type: ignore[method-assign]
+
+    ev = enter_vpd_app(ws, app, device, authorize=granted, vin_tail=vin,
+                       timeout_s=min(25.0, max(timeout, 10.0)), store=rt.store, sleep=rt.sleep, _ctx=rt.ctx)
+    rt.steps.append({"step": "ensure_vpd", "status": ev["status"], "method": ev.get("method")})
+    if ev["status"] != "ready":
+        return finish(ev["status"], reason=ev.get("reason", "未能进入 VPD 页面"),
+                      action_required=bool(ev.get("action_required")), final_shot=False)
+
+    obs, tree = rt.observe_fast("ss_before_entry")
+    if not app.states.is_state(obs.get("page"), "qk_spot_search"):
+        ok, rec = rt.send_tap("open_search", "qk_search_entry", tree, obs)
+        if not ok:
+            return finish("blocked", reason=f"点击搜索入口失败：{rec['status']}",
+                          action_required=needs_human(rec), final_shot=True)
+        rt.sleep(0.35)
+        obs, tree = rt.observe_fast("ss_after_open")
+
+    # 聚焦、按需清空并输入查询词（遇 IME 遮挡自动 back 重试一次）
+    input_ok = False
+    for attempt in range(2):
+        tid, target, loc = resolve_target(app, "qk_search_input", tree, obs)
+        if loc.get("status") != "found":
+            return finish("blocked", reason=f"未定位到搜索输入框：{loc.get('status')}", final_shot=True)
+        node = hit_node(tree, loc)
+        hint = (node.attrs.get("hint") or "") if node else ""
+        existing = (node.text or "") if node else ""
+        if existing and existing != hint:
+            c_att = {"action": "input", "step_id": "ss_clear_query"}
+            c_tap = {"tree": tree, "loc": loc, "target": target, "target_ref": "qk_search_input",
+                     "page": obs.get("page"), "layout": obs.get("layout"),
+                     "observed_action_epoch": rt.last_obs_epoch}
+            c_res = rt.dispatcher.send("clear_text", *loc["point"], len(existing) + 4,
+                                       preconditions=rt.dispatcher.app_conditions("input"), att=c_att, tap=c_tap)
+            if not c_res.ok:
+                c_st = c_att.get("status") or c_res.error_class or "clear_failed"
+                if c_st == "target_obscured" and attempt == 0:
+                    rt.send_back("ss_dismiss_ime_clear")
+                    rt.sleep(0.25)
+                    obs, tree = rt.observe_fast("ss_retry_after_clear_back")
+                    continue
+                return finish("blocked", reason=f"清空搜索输入框失败：{c_st}",
+                              action_required=bool(c_att.get("action_required")), final_shot=True)
+            rt.sleep(0.2)
+            obs, tree = rt.observe_fast("ss_after_clear")
+            tid, target, loc = resolve_target(app, "qk_search_input", tree, obs)
+            if loc.get("status") != "found":
+                return finish("blocked", reason="清空后重新定位搜索框失败", final_shot=True)
+
+        i_att = {"action": "input", "step_id": "ss_input_query",
+                 "dispatch_coordinates": {"system": "px", "point": loc["point"]}}
+        i_tap = {"tree": tree, "loc": loc, "target": target, "target_ref": "qk_search_input",
+                 "page": obs.get("page"), "layout": obs.get("layout")}
+        i_res = rt.dispatcher.send("input_text", *loc["point"], q,
+                                   preconditions=rt.dispatcher.app_conditions("input"), att=i_att, tap=i_tap)
+        if i_res.ok:
+            rt.steps.append({"step": "input_query" if attempt == 0 else "input_query_retry",
+                             "target": tid, "status": "ok", "action_required": False})
+            input_ok = True
+            break
+        st = i_att.get("status") or i_res.error_class or "failed"
+        if st == "target_obscured" and attempt == 0:
+            rt.send_back("ss_dismiss_ime_retry")
+            rt.sleep(0.25)
+            obs, tree = rt.observe_fast("ss_after_ime_back")
+            continue
+        return finish("blocked", reason=f"输入搜索关键词失败：{st}",
+                      action_required=bool(i_att.get("action_required")), final_shot=True)
+
+    if not input_ok:
+        return finish("blocked", reason="输入搜索关键词未完成", final_shot=True)
+
+    # #322 缺陷 1 根治：显式发送 ENTER（keyEvent 2054）触发检索提交
+    ok_sub, rec_sub = rt.send_key("submit_search", "enter")
+    if not ok_sub:
+        return finish("blocked", reason=f"提交搜索（ENTER）失败：{rec_sub['status']}",
+                      action_required=needs_human(rec_sub), final_shot=True)
+
+    # #322 缺陷 2 根治：基于可见文本签名连续 >=4 帧稳态（遇加载提示自动清零计数）判定空结果，严禁 poll_n>=3 早判
+    quiescence = {"prev_sig": None, "stable_frames": 0}
+    min_stable = 2 if device.kind == "replay" else 4
+
+    def _eval_search(o, t, k, d, pn):
+        texts = visible_texts(t)
+        if any(m in txt for txt in texts for m in _LOADING_MARKERS):
+            quiescence["prev_sig"] = None
+            quiescence["stable_frames"] = 0
+            return None
+        row_st, row_data, park = _extract_matched_spot_row(app, t, o, q, mode)
+        if row_st == "pending":
+            quiescence["prev_sig"] = None
+            quiescence["stable_frames"] = 0
+            return None
+        if row_st == "ambiguous":
+            return finish("ambiguous", park_name=park, reason=f"关键词 {q!r} 命中多条结果行，拒绝消歧猜测", final_shot=True)
+        if row_st == "found":
+            if expect_park and park and park != expect_park:
+                return finish("park_mismatch", park_name=park, matched_row=row_data,
+                              reason=f"命中结果所属园区 {park!r} 与预期 {expect_park!r} 不符", final_shot=True)
+            return finish("found", park_name=park, matched_row=row_data, final_shot=True)
+        sig = tuple(sorted(texts))
+        if sig == quiescence["prev_sig"]:
+            quiescence["stable_frames"] += 1
+        else:
+            quiescence["prev_sig"] = sig
+            quiescence["stable_frames"] = 1
+        if quiescence["stable_frames"] >= min_stable:
+            return finish("empty_result", reason=f"检索提交后连续 {quiescence['stable_frames']} 帧结果区稳定无匹配项",
+                          final_shot=True)
+        return None
+
+    return rt.poll_until(
+        "ss_poll", timeout, 0.5, _eval_search,
+        replay_max_polls=5, handle_benign_dialogs=True, dismiss_prefix="ss_dismiss",
+        check_challenges=True, challenge_stage="提交搜索",
+        on_timeout=lambda o, t, k, d: finish("timeout", reason=f"搜索 {q!r} 在 {timeout}s 内未收敛到稳定结果",
+                                             action_required=False, final_shot=True),
+    )
+
+
+def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Optional[str] = None,
+                   vin_tail: Optional[str] = None, authorize=None, timeout_s: float = 25.0,
+                   store: Optional[RunStore] = None, sleep=None,
+                   _ctx: Optional[RunContext] = None) -> dict:
+    """P1 原子算路能力（只到算路结果页，绝不触碰「开始」控车；依赖 #321 卡片动作语义解耦）。"""
+    t0 = time.monotonic()
+    if app.id != "qiankun_hm":
+        raise ValueError(f"当前 start-plan 仅支持 qiankun_hm，收到 {app.id}")
+    if mode not in ("default_spot", "search"):
+        raise ValueError("--mode 须为 default_spot 或 search")
+    if mode == "search" and (not query or any(ch.isspace() for ch in str(query))):
+        raise ValueError("mode=search 时须提供非空且无空白的 --query")
+    timeout = validate_timeout(timeout_s, max_s=90.0)
+    vin = validate_vin_tail(vin_tail) if vin_tail is not None else None
+    granted = set(authorize or [])
+    if vin is not None and "vehicle_selection" not in granted:
+        return {
+            "app": app.id, "device": device.spec, "status": "authorization_required",
+            "reason": "传入 --vin-tail 切车须显式传入 --authorize vehicle_selection",
+            "mode": mode, "action_required": False, "actions": 0,
+            "elapsed_s": round(time.monotonic() - t0, 2), "steps": [],
+        }
+
+    rt = CapabilityRuntime.open(
+        ws, app, device,
+        kind="start_plan", capability="start_plan", prefix="sp", granted=granted,
+        store=store, sleep=sleep, _ctx=_ctx,
+        extra_start={"mode": mode, **({"query": query} if query else {}), **({"vin_tail": vin} if vin else {})},
+        classify=lambda a, o, t: _classify_screen(a, o, t), t0=t0,
+    )
+    base_finish = rt.finish
+
+    def finish(status: str, *, reason: Optional[str] = None, start_enabled: Optional[bool] = None,
+               action_required: bool = False, final_shot: bool = False, extra: Optional[dict] = None) -> dict:
+        fields = {
+            "mode": mode,
+            **({"query": query} if query else {}),
+            **({"start_enabled": start_enabled} if start_enabled is not None else {}),
+        }
+        return base_finish(
+            status, reason=reason, action_required=action_required, final_shot=final_shot,
+            fields=fields, event_fields={"mode": mode, "start_enabled": start_enabled}, extra=extra,
+        )
+
+    rt.finish = finish  # type: ignore[method-assign]
+
+    if mode == "default_spot":
+        ev = enter_vpd_app(ws, app, device, authorize=granted, vin_tail=vin,
+                           timeout_s=min(25.0, timeout), store=rt.store, sleep=rt.sleep, _ctx=rt.ctx)
+        rt.steps.append({"step": "ensure_vpd", "status": ev["status"], "method": ev.get("method")})
+        if ev["status"] != "ready":
+            return finish(ev["status"], reason=ev.get("reason", "未能进入 VPD 首页"),
+                          action_required=bool(ev.get("action_required")), final_shot=False)
+        obs, tree = rt.observe_fast("sp_home")
+        if not app.states.is_state(obs.get("page"), "qk_vpd_home"):
+            rt.send_back("sp_back_to_home")
+            rt.sleep(0.35)
+            obs, tree = rt.observe_fast("sp_after_back")
+        ok, rec = rt.send_tap("plan_default", "qk_default_spot", tree, obs)
+        if not ok:
+            return finish("blocked", reason=f"点击默认车位失败：{rec['status']}",
+                          action_required=needs_human(rec), final_shot=True)
+    else:
+        ss = search_spot_app(ws, app, device, query=str(query), mode="name", vin_tail=vin,
+                             authorize=granted, timeout_s=min(20.0, timeout),
+                             store=rt.store, sleep=rt.sleep, _ctx=rt.ctx)
+        rt.steps.append({"step": "search_spot", "status": ss["status"]})
+        if ss["status"] != "found":
+            return finish(ss["status"], reason=ss.get("reason", "未找到目标车位，无法发起算路"),
+                          action_required=bool(ss.get("action_required")), final_shot=False)
+        obs, tree = rt.observe_fast("sp_search_hit")
+        route_target = "qk_spot_route_btn" if "qk_spot_route_btn" in app.targets else {
+            "label": "sp:route_btn", "side_effect": "route_planning",
+            "strategies": [{"kind": "text", "value": "路线"}, {"kind": "text", "value": "去这里"}],
+        }
+        ok, rec = rt.send_tap("tap_route", route_target, tree, obs)
+        if not ok:
+            return finish("blocked", reason=f"点击路线按钮失败：{rec['status']}",
+                          action_required=needs_human(rec), final_shot=True)
+
+    def _eval_plan(o, t, k, d, pn):
+        texts = visible_texts(t)
+        if "路线规划失败" in texts or "算路失败" in texts:
+            return finish("plan_failed", reason="页面显示算路失败提示", final_shot=True)
+        if app.states.is_state(o.get("page"), "qk_route_result") or "开始" in texts:
+            _, _, sloc = resolve_target(app, "qk_start", t, o)
+            snode = hit_node(t, sloc) if sloc.get("status") == "found" else None
+            op_val = None
+            if snode is not None:
+                try:
+                    op_val = bool(snode.enabled) and float(snode.attrs.get("opacity", "1.0")) >= 1.0
+                except (TypeError, ValueError):
+                    op_val = bool(snode.enabled)
+            return finish("planned", start_enabled=op_val, final_shot=True)
+        return None
+
+    return rt.poll_until(
+        "sp_poll", timeout, 0.5, _eval_plan,
+        replay_max_polls=4, handle_benign_dialogs=True, dismiss_prefix="sp_dismiss",
+        check_challenges=True, challenge_stage="等待算路结果",
+        on_timeout=lambda o, t, k, d: finish("timeout", reason=f"发起算路后 {timeout}s 内未到达算路结果页",
+                                             action_required=False, final_shot=True),
     )

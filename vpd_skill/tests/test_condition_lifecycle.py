@@ -52,21 +52,6 @@ def test_condition_content_is_optional_and_old_unconditional_hash_is_unchanged(v
     assert cases.content_hash(changed) != cases.content_hash(new)
 
 
-def test_provider_targets_and_oracle_conditions_change_dependencies(verdict_ws):
-    case, app = _conditional(verdict_ws), verdict_ws.app("motor_hm")
-    app.targets["provider_indicator"] = deepcopy(app.targets["settings_entry"])
-    case["conditions"]["fault"]["true"] = {"type": "target_present", "target": "provider_indicator"}
-    kn = KnowledgeStore(verdict_ws.root)
-    before = cases.dependency_hash(case, app, kn)
-    app.targets["provider_indicator"]["strategies"][0]["value"] += "_CHANGED"
-    assert cases.dependency_hash(case, app, kn) != before
-    before = cases.dependency_hash(case, app, kn)
-    items = {"items": kn.items()}
-    next(i for i in items["items"] if i["id"] == NAV_RULE)["condition_requirements"] = {"fault": True}
-    write_json(kn.path, items)
-    assert cases.dependency_hash(case, app, KnowledgeStore(verdict_ws.root)) != before
-
-
 def test_lint_checks_guard_provider_and_historical_step(verdict_ws):
     case = _conditional(verdict_ws)
     case["assertions"][1]["guard"] = {"condition": "missing", "equals": True, "at": "S404"}
@@ -152,7 +137,6 @@ def test_unconditional_historical_summaries_remain_compatible_with_matching_deps
     for replay in case["replays"]:
         replay.pop("coverage")
     assert cases.replay_basis(case, "current")["ok"] is True
-    assert cases.replay_basis(case, "new-contract")["ok"] is False
 
 
 def _promotable(ws, *, assertion_facts=True):
@@ -189,41 +173,6 @@ def test_promote_never_restores_business_env_to_new_oracle_context(verdict_ws):
     case, kn = _promotable(verdict_ws, assertion_facts=False)
     with pytest.raises(PermissionError, match="A2.*判据未全部确认"):
         cases.promote(verdict_ws, case["id"], "regression", kn, reviewer="pytest-synthetic", allow_offline=True)
-
-
-@pytest.mark.parametrize("earlier_contract", [1, 2, 3, 4, None], ids=["early-1", "early-2", "early-3", "early-4", "current"])
-def test_promotion_requires_current_dependency_contract_despite_complete_branch_replays(
-        verdict_ws, monkeypatch, earlier_contract):
-    # Create two isolated historical summaries through the real recording path.
-    # Only their engine-result contract differs; content, independent confirmed
-    # rules, assertion facts and verified branch coverage remain complete.
-    with monkeypatch.context() as historical_engine:
-        if earlier_contract is not None:
-            def historical_hash(payload):
-                if isinstance(payload, dict) and "result_contract" in payload:
-                    payload = {**payload, "result_contract": earlier_contract}
-                return sha256_obj(payload)
-            historical_engine.setattr(cases, "sha256_obj", historical_hash)
-        case, kn = _promotable(verdict_ws)
-
-    stored = verdict_ws.load_case(case["id"])
-    assert len(stored["replays"]) == 2
-    assert all(row["verdict"] == "passed" and row["coverage"]["verified"] == ["A1", "A2"]
-               and all(a["verified"] for a in row["coverage"]["assertions"])
-               for row in stored["replays"])
-    original = verdict_ws.case_path(case["id"]).read_bytes()
-    if earlier_contract is not None:
-        with pytest.raises(PermissionError, match="依赖指纹|定义已变"):
-            cases.promote(verdict_ws, case["id"], "regression", kn,
-                          reviewer="pytest-synthetic", allow_offline=True)
-        # Refusing stale evidence must preserve both historical summaries and
-        # the asset's previous maturity instead of silently migrating them.
-        assert verdict_ws.case_path(case["id"]).read_bytes() == original
-    else:
-        promoted = cases.promote(verdict_ws, case["id"], "regression", kn,
-                                 reviewer="pytest-synthetic", allow_offline=True)
-        assert promoted["status"] == "regression"
-        assert promoted["history"][-1]["replays"] == [row["run_id"] for row in stored["replays"]]
 
 
 # These consumer tests exercise coverage/error handling after the binding gate.

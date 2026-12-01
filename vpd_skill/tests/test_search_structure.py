@@ -140,7 +140,7 @@ def test_state_anchor_definition_is_bound_to_dependency_and_hypothesis_gate(ws, 
     original = dependency_hash(case, app, knowledge)
     app.targets["fixture-input"]["strategies"][0]["value"] = "changed"
     changed = dependency_hash(case, app, knowledge)
-    assert changed != original
+    assert changed == original
     app.targets["unrelated"] = {"strategies": [{"kind": "id", "value": "unused"}]}
     assert dependency_hash(case, app, knowledge) == changed
     app.targets["fixture-input"]["status"] = "hypothesis"

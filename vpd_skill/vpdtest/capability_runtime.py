@@ -34,7 +34,7 @@ FATAL_DISPATCH_STATUSES = frozenset({"budget_exhausted", "motion_timeout", "safe
 
 CAPABILITY_SPECS: dict[str, dict] = {
     "logged_in": {
-        "apps": ("qiankun_hm",),
+        "apps": ("qiankun_hm", "motor_hm"),
         "required_params": (),
         "allowed_params": ("account_secret", "password_secret", "timeout_s"),
         "max_timeout_s": 60.0,
@@ -66,6 +66,22 @@ CAPABILITY_SPECS: dict[str, dict] = {
         "max_timeout_s": 120.0,
         "success_statuses": frozenset({"ready"}),
         "targets": ("qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_ads", "qk_home_park_name"),
+    },
+    "search_spot": {
+        "apps": ("qiankun_hm",),
+        "required_params": ("query",),
+        "allowed_params": ("query", "mode", "expect_park", "vin_tail", "timeout_s"),
+        "max_timeout_s": 60.0,
+        "success_statuses": frozenset({"found"}),
+        "targets": ("qk_search_entry", "qk_search_input", "qk_search_same_park_result_header", "qk_search_name_result_row"),
+    },
+    "start_plan": {
+        "apps": ("qiankun_hm",),
+        "required_params": (),
+        "allowed_params": ("mode", "query", "vin_tail", "timeout_s"),
+        "max_timeout_s": 90.0,
+        "success_statuses": frozenset({"planned"}),
+        "targets": ("qk_default_spot", "qk_search_entry", "qk_search_input", "qk_spot_route_btn", "qk_start"),
     },
 }
 
@@ -259,6 +275,18 @@ def validate_capability_spec(entry, app_id: str, field: str) -> list[dict]:
             if not isinstance(val, str) or not SECRET_KEY_RE.fullmatch(val):
                 issues.append({"field": f"{field}.{key_field}",
                                "problem": f"{key_field} 只接受大写字母/数字/下划线键名，不接受明文凭据"})
+    if "query" in spec and spec["query"] is not None:
+        q = str(spec["query"])
+        if not q or any(ch.isspace() for ch in q):
+            issues.append({"field": f"{field}.query", "problem": "query 须为非空且不含空白字符的字符串"})
+    if cap == "search_spot" and "mode" in spec and spec["mode"] not in ("name", "code"):
+        issues.append({"field": f"{field}.mode", "problem": "search_spot mode 须为 name 或 code"})
+    if cap == "start_plan":
+        mode_val = spec.get("mode", "default_spot")
+        if mode_val not in ("default_spot", "search"):
+            issues.append({"field": f"{field}.mode", "problem": "start_plan mode 须为 default_spot 或 search"})
+        elif mode_val == "search" and not spec.get("query"):
+            issues.append({"field": f"{field}.query", "problem": "start_plan mode=search 时必须提供 query"})
     if "auto_login" in spec and type(spec["auto_login"]) is not bool:
         issues.append({"field": f"{field}.auto_login", "problem": "auto_login 须为布尔值"})
     if "timeout_s" in spec:
@@ -276,6 +304,16 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
         return ("account_state",)
     if cap == "vehicle_vin":
         return ("vehicle_selection",)
+    if cap == "search_spot":
+        effects = ["vpd_entry"]
+        if spec.get("vin_tail") not in (None, ""):
+            effects.append("vehicle_selection")
+        return tuple(effects)
+    if cap == "start_plan":
+        effects = ["vpd_entry", "route_planning"]
+        if spec.get("vin_tail") not in (None, ""):
+            effects.append("vehicle_selection")
+        return tuple(effects)
     if cap == "vpd_ready":
         effects = ["vpd_entry"]
         if spec.get("vin_tail") not in (None, ""):
@@ -286,14 +324,59 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
     return ()
 
 
+def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
+    if obs.get("foreground") != app.bundle:
+        return "out_of_app", None
+    if tree is None or tree.status != "ok":
+        return "unobservable", None
+    texts = visible_texts(tree)
+    if "请输入安全码" in texts:
+        return "safe_code", None
+    if "需要验证您的身份" in texts or "身份验证" in texts or "输入验证码" in texts or any(t.startswith("验证码已发至") for t in texts):
+        return "sms_verify", None
+    for intr in (obs.get("page") or {}).get("interrupts") or []:
+        iid = intr.get("id") if isinstance(intr, dict) else intr
+        spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
+        if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
+            return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
+    if ("此账号已在其他设备上登录，是否在此设备上登录？" in texts
+            and "motor_kick_confirm_btn" in app.targets
+            and resolve_target(app, "motor_kick_confirm_btn", tree, obs)[2].get("status") == "found"):
+        return "kick_confirm", None
+    if "motor_pwd_input" in app.targets and resolve_target(app, "motor_pwd_input", tree, obs)[2].get("status") == "found":
+        return "password_form", None
+    if "密码登录" in texts:
+        return "method_select", None
+    if "其他登录方式" in texts:
+        return "one_click", None
+    if texts & {"登录/注册", "注册/登录", "点击登录"}:
+        return "logged_out_my", None
+    state = (obs.get("page") or {}).get("state")
+    if state in {"car_tab", "my_tab", "settings"} and not (texts & {"登录/注册", "注册/登录", "点击登录", "本机号码一键登录"}):
+        return "logged_in", None
+    return "unknown", None
+
+
 def capability_target_refs(spec: dict) -> tuple[str, ...]:
     """Return all app.targets IDs resolved by a normalized capability spec."""
     cap = spec.get("capability")
     meta = CAPABILITY_SPECS.get(cap)
     if not meta:
         return ()
+    if cap == "logged_in":
+        return ()  # Validated dynamically per app profile in login.py
     refs: list[str] = list(meta.get("targets", ()))
-    if cap == "vpd_ready":
+    if cap == "search_spot":
+        refs.extend(CAPABILITY_SPECS["vpd_ready"].get("targets", ()))
+        if spec.get("vin_tail") not in (None, ""):
+            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+    elif cap == "start_plan":
+        refs.extend(CAPABILITY_SPECS["vpd_ready"].get("targets", ()))
+        if spec.get("mode") == "search":
+            refs.extend(CAPABILITY_SPECS["search_spot"].get("targets", ()))
+        if spec.get("vin_tail") not in (None, ""):
+            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+    elif cap == "vpd_ready":
         if spec.get("vin_tail") not in (None, ""):
             refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
         if spec.get("auto_login") is True:
@@ -428,6 +511,21 @@ class CapabilityRuntime:
         rec = {
             "step": step_name,
             "target": tid,
+            "status": "ok" if res.ok else (att.get("status") or res.error_class or "failed"),
+            "sent": res.sent,
+            "action_required": bool(att.get("action_required")),
+        }
+        if att.get("execution_error"):
+            rec["execution_error"] = att["execution_error"]
+        self.steps.append(rec)
+        return bool(res.ok), rec
+
+    def send_key(self, step_name: str, key_name: str) -> tuple[bool, dict]:
+        att = {"action": key_name, "step_id": f"{self.prefix}_{step_name}"}
+        res = self.dispatcher.send("key", key_name, preconditions=self.dispatcher.app_conditions("tap"), att=att)
+        rec = {
+            "step": step_name,
+            "action": f"key:{key_name}",
             "status": "ok" if res.ok else (att.get("status") or res.error_class or "failed"),
             "sent": res.sent,
             "action_required": bool(att.get("action_required")),

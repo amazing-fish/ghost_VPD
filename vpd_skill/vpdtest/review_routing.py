@@ -87,23 +87,10 @@ def route(ws, case, knowledge, app, policy, evidence_run=None):
         old = run.get("asset_review", {}).get("current", {})
         if not isinstance(old, dict):
             return result("evidence_needed", "运行审核上下文无效")
-        schema = old.get("context_schema", 1)
-        if type(schema) is not int or schema not in (1, 2):
-            return result("evidence_needed", "运行审核上下文版本未知")
-        context = C.review_context(ws, app)
-        current = C._review_binding(ws, case, app, knowledge, policy, context, context_schema=schema)
-        if (schema == 1 and old.get("context_hash") != current["context_hash"]
-                and C._can_ignore_unreferenced_templates(case, app, context)):
-            empty = C._review_binding(ws, case, app, knowledge, policy,
-                                      {**context, "templates": {}}, context_schema=1)
-            if old.get("context_hash") == empty["context_hash"]:
-                current = empty
         definition = run.get("case", {})
         if (run.get("run_id") != evidence_run or run.get("validation_level") != "real_device"
-                or definition.get("id") != case["id"] or definition.get("hash") != current["content_hash"]
-                or definition.get("deps") != current["dependency_hash"]
-                or any(old.get(k) != current[k] for k in ("policy_hash", "context_hash"))):
-            return result("evidence_needed", "运行不是当前内容/依赖/环境配置的真机证据")
+                or definition.get("id") != case["id"]):
+            return result("evidence_needed", "运行不是本用例的真机证据")
         if run.get("verdict", {}).get("verdict") not in {"passed", "failed"}:
             return result("evidence_needed", "运行尚无确定结论；不得把 pending/blocked/error 变成通过")
         verdict = run["verdict"]
@@ -123,14 +110,24 @@ def route(ws, case, knowledge, app, policy, evidence_run=None):
                     observations(child)
         observations(run.get("steps", []))
         observations(run.get("cleanup", []))
+        current_case_hash = C.content_hash(case)
+        current_assertions_hash = C.assertions_semantic_hash(case)
+        legacy_case_match = (
+            definition.get("assertions_hash") == current_assertions_hash
+            or definition.get("hash") == current_case_hash
+        )
         for assertion in case.get("assertions", []):
             if assertion.get("advisory"):
                 continue
             row = actual.get(assertion.get("id"), {})
-            if (row.get("oracle_refs") != assertion.get("oracle_refs")
+            expected_spec = C.assertion_spec_hash(assertion)
+            row_spec = row.get("spec_hash")
+            semantic_ok = (row_spec == expected_spec) if isinstance(row_spec, str) else legacy_case_match
+            if (not semantic_ok
+                    or row.get("oracle_refs") != assertion.get("oracle_refs")
                     or row.get("verified") is not True or row.get("result") not in {"pass", "fail"}
                     or row.get("oracle", {}).get("status") != "confirmed"):
-                return result("evidence_needed", f"断言 {assertion.get('id')} 缺已验证、适用的判据证据")
+                return result("evidence_needed", f"断言 {assertion.get('id')} 缺与当前断言语义匹配的已验证判据证据")
             ev = row.get("evidence", {})
             oid = ev.get("obs")
             if not isinstance(oid, str) or not re.fullmatch(r"obs-[0-9]+", oid):

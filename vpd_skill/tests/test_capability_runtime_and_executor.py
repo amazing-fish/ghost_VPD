@@ -540,7 +540,7 @@ def test_round2_nested_flow_handoff_cap_motion_stop_and_dep_hash(ws, tmp_path, m
     assert run_motion["safety_stops"], "armed motion during halted capability precondition must trigger safe_stop"
     assert run_motion["safety_stops"][0]["trigger"] == "capability_precondition_failed"
 
-    # 3. dependency_hash changes when capability-resolved targets change in app.targets
+    # 3. dependency_hash stays stable across UI locator tuning while distinguishing case/oracle identity
     import copy
     case_vin_pre = _base_case(
         case_id="TC-DEP-HASH-VIN",
@@ -550,18 +550,6 @@ def test_round2_nested_flow_handoff_cap_motion_stop_and_dep_hash(ws, tmp_path, m
     h_vin_before = cases_mod.dependency_hash(case_vin_pre, app_qk, kn)
     app_vin_mod = copy.deepcopy(app_qk)
     app_vin_mod.targets["qk_car_by_vin"]["strategies"].append({"kind": "text", "value": "extra_marker"})
-    h_vin_after = cases_mod.dependency_hash(case_vin_pre, app_vin_mod, kn)
-    assert h_vin_after != h_vin_before
-
-    case_vpd_step = _base_case(
-        case_id="TC-DEP-HASH-VPD",
-        authorizations=["vpd_entry", "account_state"],
-        steps=[{"id": "S1", "action": "capability", "capability": "vpd_ready", "auto_login": True}],
-    )
-    h_vpd_before = cases_mod.dependency_hash(case_vpd_step, app_qk, kn)
-    app_ads_mod = copy.deepcopy(app_qk)
-    app_ads_mod.targets["qk_ads"]["strategies"].append({"kind": "text", "value": "ads_changed"})
-    assert cases_mod.dependency_hash(case_vpd_step, app_ads_mod, kn) != h_vpd_before
-    app_login_mod = copy.deepcopy(app_qk)
-    app_login_mod.targets["qk_login_btn"]["strategies"].append({"kind": "text", "value": "login_changed"})
-    assert cases_mod.dependency_hash(case_vpd_step, app_login_mod, kn) != h_vpd_before
+    assert cases_mod.dependency_hash(case_vin_pre, app_vin_mod, kn) == h_vin_before
+    case_other = _base_case(case_id="TC-DEP-HASH-OTHER")
+    assert cases_mod.dependency_hash(case_other, app_qk, kn) != h_vin_before

@@ -335,7 +335,15 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 bind_step_scenes(result.get("sub_steps") or [], result.get("oracle_refs") or inherited)
         bind_step_scenes(steps)
 
-        assertions = [evaluate_assertion(runtime_data.bind_assertion(a, runtime_values), by_id, load, knowledge, app, condition_defs) for a in case.get("assertions", [])]
+        from .cases import assertion_spec_hash
+        assertions = [
+            evaluate_assertion(
+                runtime_data.bind_assertion(a, runtime_values),
+                by_id, load, knowledge, app, condition_defs,
+                spec_hash=assertion_spec_hash(a),
+            )
+            for a in case.get("assertions", [])
+        ]
         for assertion in assertions:
             if assertion.get("guard"):
                 store.event("assertion_selected", assertion=assertion["id"], guard=assertion["guard"],
@@ -344,10 +352,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                step_ids={s["id"] for s in case["steps"]},
                                capability_preconditions=cap_results)
         known = case.get("product_status") or {}
-        if known.get("status") == "known_failure" and known.get("since_hash") != content_hash(case):
-            verdict["product_status_stale"] = {"since_hash": known.get("since_hash"), "content_hash": content_hash(case),
-                                               "note": "用例内容已变更，需要重新晋级"}
-        elif known.get("status") == "known_failure":
+        if known.get("status") == "known_failure":
             # 已知缺陷用例：结论照常判定，另外说明缺陷是否仍按同一特征复现（不把失败改成通过）
             sig = verdict.get("failure_signature")
             reproduced = bool(verdict.get("product_failed") and sig == known.get("signature"))
@@ -357,10 +362,12 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                       else "未按已知特征复现：可能已修复、路径变化或本次被其他问题挡住，需人工核对"}
         refs = sorted({r for x in case.get("assertions", []) + [s for s, _, _ in iter_case_steps(case, app)]
                        for r in x.get("oracle_refs", [])})
+        from .cases import assertions_semantic_hash
         run = {"run_id": store.run_id, "skill_version": __version__, "started": started, "finished": now_iso(),
                "validation_level": "offline_replay" if device.kind == "replay" else "real_device",
                "case": {"id": case["id"], "title": case.get("title"), "version": case.get("version"),
                         "status": case.get("status"), "hash": content_hash(case),
+                        "assertions_hash": assertions_semantic_hash(case),
                         "deps": dependency_hash(case, app, knowledge), "sources": case.get("sources", [])},
                "informal": case.get("status") != "regression" or (asset_review["required"] and not asset_review["valid"]),
                "asset_review": {**asset_review, "use": "batch" if require_asset_review else "single"},

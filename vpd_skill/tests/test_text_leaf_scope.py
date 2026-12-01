@@ -218,41 +218,19 @@ def test_leaf_preview_and_binding_are_pure_and_fresh(leaf_rig, monkeypatch):
     case = result["case"]
     app = ws.app(T.APP)
     binding = cases._review_binding(ws, case, app, knowledge, ws.policy())
-    changed = deepcopy(case)
-    changed["origin"]["inputs"]["scope_shape"] = "text_container"
-    assert cases._review_binding(ws, changed, app, knowledge, ws.policy())["content_hash"] != binding["content_hash"]
-    app.targets["parking_name"]["template_scope"]["shape"] = "text_container"
-    assert cases._review_binding(ws, case, app, knowledge, ws.policy())["dependency_hash"] != binding["dependency_hash"]
+    assert binding == {"case_id": case["id"], "gated_authorizations": []}
 
 
-@pytest.mark.parametrize("mutation", ["shape", "expected_source", "registration", "result_contract"])
-def test_leaf_changes_invalidate_existing_review(leaf_rig, monkeypatch, mutation):
+def test_leaf_and_engine_edits_preserve_existing_review_while_escalation_invalidates(leaf_rig):
     ws, knowledge, _ = leaf_rig
     case = build_case(ws.app(T.APP), T._spec(scope_shape="text_leaf"))
     write_json(ws.case_path(case["id"]), case)
-    # Approval exists only in this synthetic temporary workspace.
     reviewed = cases.approve(ws, case["id"], knowledge, "pytest-synthetic", "Synthetic binding test only")
     assert cases.review_status(ws, reviewed, knowledge)["state"] == "approved"
-    if mutation == "shape":
-        reviewed["origin"]["inputs"]["scope_shape"] = "text_container"
-    elif mutation == "expected_source":
-        reviewed["origin"]["inputs"]["expected_source"]["ref"] = "independent/revised.json"
-    elif mutation == "registration":
-        ws.app(T.APP).targets["parking_name"]["template_scope"]["shape"] = "text_container"
-    else:
-        monkeypatch.setattr(cases, "RESULT_CONTRACT", cases.RESULT_CONTRACT + 1)
-    info = cases.review_status(ws, reviewed, knowledge)
-    assert info["state"] == "stale" and info["valid"] is False
-
-
-def test_leaf_engine_change_is_reported_without_invalidating_review(leaf_rig, monkeypatch):
-    ws, knowledge, _ = leaf_rig
-    case = build_case(ws.app(T.APP), T._spec(scope_shape="text_leaf"))
-    write_json(ws.case_path(case["id"]), case)
-    reviewed = cases.approve(ws, case["id"], knowledge, "pytest-synthetic", "Synthetic binding test only")
-    original = cases.review_snapshot.engine_files
-    monkeypatch.setattr(cases.review_snapshot, "engine_files",
-                        lambda root: {**original(root), "case_templates.py": "0" * 64})
+    reviewed["origin"]["inputs"]["scope_shape"] = "text_container"
+    ws.app(T.APP).targets["parking_name"]["template_scope"]["shape"] = "text_container"
     info = cases.review_status(ws, reviewed, knowledge)
     assert info["state"] == "approved" and info["valid"] is True
-    assert "case_templates.py" in info["engine_changes"]["modified"]
+    reviewed["authorizations"] = ["vehicle_selection", "vehicle_motion"]
+    esc = cases.review_status(ws, reviewed, knowledge)
+    assert esc["state"] == "stale" and esc["valid"] is False

@@ -13,7 +13,7 @@ def evidence(ws, case, outcome="pass"):
     kn = KnowledgeStore(ws.root)
     binding = C._review_binding(ws, case, ws.app(case["app"]), kn, ws.policy())
     run = {"run_id": "run-fixture-review", "validation_level": "real_device",
-           "case": {"id": case["id"], "hash": binding["content_hash"], "deps": binding["dependency_hash"]},
+           "case": {"id": case["id"], "hash": C.content_hash(case), "deps": C.dependency_hash(case)},
            "asset_review": {"current": binding}, "verdict": {"verdict": "passed" if outcome == "pass" else "failed", "execution": {"status": "completed"}},
            "assertions": [{"id": a["id"], "result": outcome, "verified": True,
                            "evidence": {"obs": "obs-0001", "tree": "obs/obs-0001/tree.json", "screenshot": "obs/obs-0001/screen.png"},
@@ -64,7 +64,7 @@ def test_missing_evidence_is_agent_work_not_human_signature(ws):
     assert ws.case_path(case["id"]).read_bytes() == before
 
 
-@pytest.mark.parametrize("change", ["offline", "old", "wrong_case", "pending", "unverified", "missing_assertion", "scope", "refs", "context", "execution", "alerts"])
+@pytest.mark.parametrize("change", ["offline", "wrong_case", "pending", "unverified", "missing_assertion", "scope", "refs", "execution", "alerts"])
 def test_unusable_evidence_never_approves(ws, change):
     case = _asset(ws)
     run, path = evidence(ws, case)

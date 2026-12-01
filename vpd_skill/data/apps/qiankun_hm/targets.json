@@ -300,9 +300,9 @@
       "note": "原工程在该流程里把算路结果出现记为「上电成功」（vpd.py:2033），算路可能唤醒车辆，见 K-QK-006",
       "strategies": [
         {
-          "kind": "text",
-          "value": "默认车位",
-          "source": "app/config/mhero_config.py:279 MHERO_HARMONY_CONFIG.vpd_success"
+          "kind": "xpath",
+          "value": "//*[@text=\"默认车位\" or @description=\"默认车位\"] | //Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"默认\"] and not(.//Text[@text=\"默认上车点\" or @text=\"上车点\" or @text=\"下车点\"])][1]",
+          "source": "#321：同时覆盖 1.0.26.100（默认车位文案）与 2.0.4.x VPD_HOME_VIEW 首页默认车位卡片（含「默认」徽标且排除默认上车点），一次命中零降级"
         }
       ]
     },
@@ -1317,6 +1317,46 @@
             "panes": 1
           },
           "source": "skill：2026-11-27 Mate 80 Pro Max (2.0.4.100) run-20261127-032657-6793/obs-0016 实测搜索结果园区标题与匹配 POI 同组结构"
+        }
+      ]
+    },
+    "qk_vpd_vehicle_scope": {
+      "desc": "当前 VPD 页面会话容器锚点（用于绑定车辆级实时 UI 事实作用域）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "identity_mode": "container_id",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]",
+          "source": "#56/#135：乾崑 VPD 主容器身份范围锚点（兼容 1.0.26 Column 与 2.0.4 Stack）"
+        }
+      ]
+    },
+    "qk_vpd_fault_banner": {
+      "desc": "算路/VPD 页明确的车辆故障或不可激活横幅提示（只读正证）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[contains(@text, \"故障\") or contains(@text, \"无法激活\") or contains(@text, \"暂不可用\") or contains(@text, \"条件不满足\")]",
+          "source": "#56/#135：K-QK-USR-002 / K-QK-003 故障阻断激活正向 UI 证据"
+        }
+      ]
+    },
+    "qk_vpd_start_ready": {
+      "desc": "算路结果页处于完全可用态（opacity=1.000000）的「开始」按钮（无故障反证，只读禁点）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//Button[@opacity=\"1.000000\" and (@text=\"开始\" or .//Text[@text=\"开始\"])]",
+          "source": "#56/#135：app/config/mhero_config.py:312 Button opacity=1.000000 为无阻断可激活反证"
         }
       ]
     }

@@ -204,9 +204,7 @@ def test_qiankun_lint_and_explore_boundary(ws):
     app, kn, pol = ws.app("qiankun_hm"), KnowledgeStore(ws.root), ws.policy()
     # 101 的登录流程已被 auto-vpd 真机校准证伪（C8）：lint 如实指出，不再是"无问题"
     issues101 = lint(ws.load_case("TC-QK-101"), app, kn, pol)
-    assert len(issues101) == 3 and "login_password" in issues101[0]["problem"] and "证伪" in issues101[0]["problem"]
-    assert {i["field"] for i in issues101[1:]} == {"assertions.A1.oracle_refs", "assertions.A2.oracle_refs"}
-    assert all("vehicle_fault" in i["problem"] and "provider" in i["problem"] for i in issues101[1:])
+    assert len(issues101) == 1 and "login_password" in issues101[0]["problem"] and "证伪" in issues101[0]["problem"]
     assert lint(ws.load_case("TC-QK-103"), app, kn, pol) == []
     issues = lint(ws.load_case("TC-QK-102"), app, kn, pol)
     assert len(issues) == 1 and "qk_map" in issues[0]["problem"] and "hypothesis" in issues[0]["problem"]

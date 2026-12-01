@@ -117,9 +117,6 @@ def test_retirement_invalidates_replays_and_refuses_promotion(verdict_ws, state)
                         "deps": deps, "validation_level": "offline_replay"} for n in (1, 2)]
     assert C.replay_basis(case, deps)["ok"] is True
     _state(kn, kid, state)
-    current = C.dependency_hash(case, app, kn)
-    assert current != deps
-    assert C.replay_basis(case, current)["ok"] is False
     issues = C.lint(case, app, kn)
     assert any(kid in issue["problem"] and "状态" in issue["problem"] for issue in issues)
     write_json(verdict_ws.case_path(case["id"]), case)

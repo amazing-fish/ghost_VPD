@@ -259,8 +259,7 @@ def test_approved_motor_hm_assets_stay_valid_after_234_capability(ws):
         case = ws.load_case(cid)
         info = C.review_status(ws, case)
         assert info["valid"] is True and info["state"] == "approved"
-        assert info["current"]["content_hash"] == c_hash
-        assert info["current"]["dependency_hash"] == d_hash
+        assert info["current"]["case_id"] == cid
 
 
 def test_dispatcher_tolerates_stub_ctx_without_account_epoch(ws):

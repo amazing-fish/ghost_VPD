@@ -97,6 +97,41 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
     )
 
 
+
+
+def cmd_search_spot(ws: Workspace, a) -> dict:
+    from .vpd_nav import search_spot_app
+    app = ws.app(a.app)
+    store = RunStore(ws.runs_dir, kind="search_spot")
+    dev = ws.device(a.device)
+    return search_spot_app(
+        ws, app, dev,
+        query=a.query,
+        mode=getattr(a, "mode", "name"),
+        expect_park=getattr(a, "expect_park", None),
+        vin_tail=getattr(a, "vin_tail", None),
+        authorize=getattr(a, "authorize", None),
+        timeout_s=getattr(a, "timeout", 15.0),
+        store=store,
+    )
+
+
+def cmd_start_plan(ws: Workspace, a) -> dict:
+    from .vpd_nav import start_plan_app
+    app = ws.app(a.app)
+    store = RunStore(ws.runs_dir, kind="start_plan")
+    dev = ws.device(a.device)
+    return start_plan_app(
+        ws, app, dev,
+        mode=getattr(a, "mode", "default_spot"),
+        query=getattr(a, "query", None),
+        vin_tail=getattr(a, "vin_tail", None),
+        authorize=getattr(a, "authorize", None),
+        timeout_s=getattr(a, "timeout", 25.0),
+        store=store,
+    )
+
+
 def cmd_sysdiag(ws: Workspace, a) -> dict:
     """只读整屏诊断：窗口表 + 整屏布局树 + 截图（APP 白名单） + 已登记系统弹窗比对。
     用途：登记新系统弹窗时取证；排查"preflight 全绿但屏幕被盖住"的现场。

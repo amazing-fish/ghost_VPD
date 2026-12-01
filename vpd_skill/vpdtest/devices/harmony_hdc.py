@@ -19,7 +19,7 @@ from typing import Optional
 
 from . import LAUNCHER, DeviceResult
 
-KEYS = {"back": "Back", "home": "Home", "move_end": "2082", "delete": "2055"}
+KEYS = {"back": "Back", "home": "Home", "enter": "2054", "move_end": "2082", "delete": "2055"}
 _FAIL_MARKERS = ("[fail]", "error:", "error code:")
 _LOCKED_MARKERS = ("10106102", "screen is locked")
 # 2026-09-29 真机运行中出现：hdc 通道重建期间所有命令都返回该错误，几秒后自行恢复
