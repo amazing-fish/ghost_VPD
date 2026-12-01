@@ -24,6 +24,7 @@ FAST_SUITES = (
     "tests/test_login_capability.py",
     "tests/test_vpd_nav_capabilities.py",
     "tests/test_step1_hash_and_p1_blockers.py",
+    "tests/test_workmachine_acceptance_fixes.py",
 )
 
 

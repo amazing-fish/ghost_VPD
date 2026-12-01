@@ -142,15 +142,17 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         if pre.get("ok") and envc["ok"]:
             from .sysdialog import preflight_dialog_check
             pre["system_dialog"] = preflight_dialog_check(ws, device, store, dispatcher=ctx.dispatcher,
-                                                         dialogs=ctx.observer.dialogs)
+                                                         dialogs=ctx.observer.dialogs, app_id=app.id)
             dialog = pre["system_dialog"]
             dispatches = dialog.get("dispatches", [dialog["dismiss"]] if "dismiss" in dialog else [])
-            if dispatches and dialog["status"] != "dismissed":
-                # A failed or uncertain dismissal must not be repeated after launch.
+            dialog_meta = (dialog.get("diagnosis") or {}).get("dialog") or {}
+            is_anomaly_dialog = dialog_meta.get("class") == "anomaly" and dialog.get("status") != "dismissed"
+            if (dispatches and dialog["status"] != "dismissed") or is_anomaly_dialog:
+                # A failed/uncertain dismissal or an anomaly system dialog must block preflight immediately.
                 failure = next((d for d in reversed(dispatches) if not d.get("ok")), {})
                 pre["ok"] = False
                 pre["checks"].append({"check": "system_dialog_capability", "ok": False,
-                                      "error_class": failure.get("error_class") or dialog["status"],
+                                      "error_class": failure.get("error_class") or ("system_dialog_anomaly" if is_anomaly_dialog else dialog["status"]),
                                       "value": dialog.get("reason"),
                                       **({"execution_error": dialog["execution_error"]}
                                          if dialog.get("execution_error") else {})})

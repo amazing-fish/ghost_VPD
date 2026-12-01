@@ -142,7 +142,7 @@ def cmd_sysdiag(ws: Workspace, a) -> dict:
     dev = ws.device(a.device)
     store.event("sysdiag_start", device=dev.spec)
     oid, d = store.next_obs_dir()
-    diag = diagnose_cover(dev, store, d, load_dialogs(ws.root))
+    diag = diagnose_cover(dev, store, d, load_dialogs(ws.root), app_id=app.id)
     out = {"run": store.run_id, "device": dev.spec, "obs": oid,
            **{k: v for k, v in diag.items() if not k.startswith("_")}}
     policy = ws.policy()
@@ -163,7 +163,7 @@ def cmd_sysdiag(ws: Workspace, a) -> dict:
             out["screenshot"] = {"status": "error", "error_class": r.error_class, "error": r.error}
     out.update(foreground=fg, foreground_after=fg_after)
     if a.dismiss and diag.get("matched"):
-        out["dismiss"] = resolve_screen_cover(ws, dev, store)
+        out["dismiss"] = resolve_screen_cover(ws, dev, store, app_id=app.id)
         if out["dismiss"].get("action_required"):
             out.update(action_required=True, effect_unknown=True)
     write_json(d / "observation.json", {k: v for k, v in out.items() if not k.startswith("_")})
@@ -227,18 +227,26 @@ def _open_session(ws, a):
 
 
 def _secret_names(ws) -> set:
+    from .util import SecretFormatError, unwrap_secret_value
     names = {k[len("VPD_SECRET_"):] for k, v in os.environ.items() if k.startswith("VPD_SECRET_") and v}
-    return names | {k for k, v in (ws.config.get("secrets") or {}).items() if v}
+    for k, raw in (ws.config.get("secrets") or {}).items():
+        try:
+            if unwrap_secret_value(raw, key=k):
+                names.add(k)
+        except SecretFormatError:
+            continue
+    return names
 
 
 def _session_params(ws, ctx, store) -> None:
     """加载外置密钥引用，仅用于参数和可复用输入分类；不修改或扣留现场证据。"""
+    from .util import extract_secret_strings
     names = _secret_names(ws)
     if names:
         p = Params({n: {"secret": n} for n in names}, ws.config.get("secrets"), store.run_id)
         # 同名环境值与配置值都参与可复用输入分类，避免将外置参数硬编码进生成用例
         p.add_secret_values([v for k, v in os.environ.items() if k.startswith("VPD_SECRET_") and v]
-                            + [v for v in (ws.config.get("secrets") or {}).values() if v])
+                            + extract_secret_strings(ws.config.get("secrets")))
         ctx.params = p
 
 

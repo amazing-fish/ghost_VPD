@@ -127,6 +127,16 @@
       "review": "pending",
       "review_note": "真机未见过该弹窗；已收紧签名避免误命中车辆资源包弹窗与背景「更新于」时间文案；评审确认其为良性后改为 reviewed，恢复流程才会自动关闭它"
     },
+    "motor_no_handler_dialog": {
+      "desc": "拉起未安装应用时的系统「暂无可用打开方式」弹窗（鸿蒙智行侧按恶性异常中断并提示执行者）",
+      "class": "anomaly",
+      "require_text": [
+        "暂无可用打开方式"
+      ],
+      "source": "#324 工作机 2026-12-01 实测（窗口 SCBSysDialogDefault3 ZOrd 1902；Dialog > Text「暂无可用打开方式」+ Button「知道了」id=advanced_dialog_button_0）",
+      "review": "reviewed",
+      "review_note": "2026-12-01 维护者裁定分应用处理：motor_hm 归属 anomaly，出现即阻断并提示执行者核查应用安装状态"
+    },
     "app_error_dialog": {
       "desc": "应用异常/无响应提示",
       "class": "anomaly",

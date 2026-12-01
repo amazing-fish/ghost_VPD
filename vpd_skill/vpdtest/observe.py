@@ -79,8 +79,10 @@ class RunStore:
 
 class Observer:
     def __init__(self, device, bundle: str, policy, states, store: RunStore, layout_cfg: Optional[dict] = None,
-                 display: Optional[dict] = None, dialogs: Optional[dict] = None, evidence_context=None):
+                 display: Optional[dict] = None, dialogs: Optional[dict] = None, evidence_context=None,
+                 app_id: Optional[str] = None):
         self.device, self.bundle, self.policy, self.states, self.store = device, bundle, policy, states, store
+        self.app_id = app_id
         self.layout_cfg = layout_mod.config(layout_cfg)
         self.display = display          # 显示参数（像素密度、折叠状态）；窗口尺寸变化时重新读取
         self.last_size = None
@@ -107,7 +109,7 @@ class Observer:
     def _cover_evidence(self, d) -> dict:
         """每次空树观测采集当前整屏诊断，避免复用已变化的覆盖物证据。"""
         from .sysdialog import diagnose_cover
-        return diagnose_cover(self.device, self.store, d / "cover", self.dialogs)
+        return diagnose_cover(self.device, self.store, d / "cover", self.dialogs, app_id=self.app_id)
 
     def _capture_screenshot(self, obs: dict, d) -> None:
         r = self.device.screenshot(d / "screen.png")

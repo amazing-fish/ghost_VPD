@@ -11,7 +11,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 _MISSING = object()
@@ -21,6 +21,50 @@ _WINDOWS_RESERVED_NAMES = {
     *(f"COM{i}" for i in range(1, 10)),
     *(f"LPT{i}" for i in range(1, 10)),
 }
+
+
+class SecretFormatError(ValueError):
+    """外置凭据配置形态不合法（绝不回显原始值）。"""
+
+
+def unwrap_secret_value(raw: Any, *, key: Optional[str] = None) -> Optional[str]:
+    """解析外置凭据配置值：兼容标量字符串与 {"value": "..."} 对象，拒绝非法形态。"""
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        if "value" not in raw or not isinstance(raw["value"], str):
+            label = f" {key}" if key else ""
+            raise SecretFormatError(f"外置凭据{label} 配置形态不合法（对象形式须包含字符串字段 value）")
+        val = raw["value"]
+        return val if val else None
+    if isinstance(raw, str):
+        return raw if raw else None
+    label = f" {key}" if key else ""
+    raise SecretFormatError(
+        f"外置凭据{label} 配置形态不合法（须为字符串或 {{\"value\": \"...\"}} 对象，收到 {type(raw).__name__}）"
+    )
+
+
+def resolve_secret_value(secrets_cfg: Optional[dict], key: str) -> Optional[str]:
+    """统一读取单个外置凭据：优先 VPD_SECRET_<key> 环境变量，其次 secrets[key]。"""
+    env_val = os.environ.get(f"VPD_SECRET_{key}")
+    if env_val:
+        return env_val
+    raw = (secrets_cfg or {}).get(key)
+    return unwrap_secret_value(raw, key=key)
+
+
+def extract_secret_strings(secrets_cfg: Optional[dict]) -> list[str]:
+    """安全提取 secrets 配置中所有可用于脱敏/分类的字符串值（兼容 {"value": "..."} 形态）。"""
+    out: list[str] = []
+    for raw in (secrets_cfg or {}).values():
+        try:
+            val = unwrap_secret_value(raw)
+        except SecretFormatError:
+            val = None
+        if val:
+            out.append(val)
+    return out
 
 
 def validate_stable_id(value: str, *, error_message: str = "ID 不能是路径，须为字母/数字开头的稳定 ID") -> None:

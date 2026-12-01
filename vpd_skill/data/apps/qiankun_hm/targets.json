@@ -301,8 +301,8 @@
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//*[@text=\"默认车位\" or @description=\"默认车位\"] | //Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"默认\"] and not(.//Text[@text=\"默认上车点\" or @text=\"上车点\" or @text=\"下车点\"])][1]",
-          "source": "#321：同时覆盖 1.0.26.100（默认车位文案）与 2.0.4.x VPD_HOME_VIEW 首页默认车位卡片（含「默认」徽标且排除默认上车点），一次命中零降级"
+          "value": "//*[@text=\"默认车位\" or @description=\"默认车位\"] | (//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"默认\"] and not(.//Text[@text=\"默认上车点\" or @text=\"上车点\" or @text=\"下车点\" or contains(@text,\"停车点\")])])[1]",
+          "source": "#321/#324：修复并集优先级 (…)[1] 并排除含「停车点」的默认徽标卡片；已在 2SR0225303002019 (2.0.4.102 窄屏) 实测 start_plan status=planned 验证通过"
         }
       ]
     },
@@ -1335,7 +1335,7 @@
       ]
     },
     "qk_vpd_fault_banner": {
-      "desc": "算路/VPD 页明确的车辆故障或不可激活横幅提示（只读正证）",
+      "desc": "算路/VPD 页明确的车辆故障或不可激活横幅提示（只读正证；兼容 VPD_HOME_VIEW 内及同帧兄弟浮层）",
       "side_effect": "read_only",
       "forbid_tap": true,
       "status": "unverified",
@@ -1344,6 +1344,11 @@
           "kind": "xpath",
           "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[contains(@text, \"故障\") or contains(@text, \"无法激活\") or contains(@text, \"暂不可用\") or contains(@text, \"条件不满足\")]",
           "source": "#56/#135：K-QK-USR-002 / K-QK-003 故障阻断激活正向 UI 证据"
+        },
+        {
+          "kind": "xpath",
+          "value": "//root[.//*[@id=\"VPD_HOME_VIEW\"]]//*[contains(@text, \"泊车代驾辅助暂不可用\") or contains(@text, \"系统启动中\") or contains(@text, \"车辆故障\") or contains(@text, \"无法激活\") or contains(@text, \"条件不满足\")]",
+          "source": "#56/#324：兼容渲染在 VPD_HOME_VIEW 外层同帧浮层/Toast 中的「泊车代驾辅助暂不可用 / 系统启动中」提示；若提示仅在画面层渲染则由 vehicle_fault 条件安全回落 unknown"
         }
       ]
     },

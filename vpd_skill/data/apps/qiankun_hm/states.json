@@ -224,6 +224,19 @@
       "review": "reviewed",
       "review_note": "2026-11-23 维护者裁定「影响正常业务的就要关」（Issue #298 comment 7100130646）：仅点「取消」关闭弹窗，严禁触碰「开通」；登记在 qiankun_hm/states.json interrupts 中，不改动全局 system_dialogs.json 以免影响 motor_hm 已批准资产 context_hash"
     },
+    "qk_no_handler_dialog": {
+      "desc": "拉起未安装关联应用时的系统「暂无可用打开方式」提示弹窗（乾崑侧按良性自动点「知道了」关闭）",
+      "class": "benign",
+      "require_text": [
+        "暂无可用打开方式",
+        "知道了"
+      ],
+      "dismiss_text": "知道了",
+      "settle_s": 1.0,
+      "source": "#324 工作机 2026-12-01 实测（窗口 SCBSysDialogDefault3 ZOrd 1902；Dialog > Text「暂无可用打开方式」+ Button「知道了」id=advanced_dialog_button_0）",
+      "review": "reviewed",
+      "review_note": "2026-12-01 维护者裁定分应用处理：qiankun_hm 归属 benign，点「知道了」关闭以解除对乾崑业务树的遮挡"
+    },
     "qk_safe_code": {
       "desc": "安全码输入",
       "class": "blocking",

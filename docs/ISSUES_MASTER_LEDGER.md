@@ -29,17 +29,18 @@
 
 ## 三、保留活跃队列（16 个：按优先级与标签严格分流）
 
-### 队列 A：P1 阻塞攻坚（7 个 —— Step 1 代码已就绪，待合入 + 工作机实机冒烟闭环）
+### 队列 A：P1 阻塞攻坚（含工作机验收新开单 #324 / #325 / #326）
 
-| Issue | 标准化标签 | Step 1 代码交付状态 | 下一步工作机验收闭环动作 |
+| Issue | 标准化标签 | 代码交付与验收闭环状态 | 下一步工作机验收闭环动作 |
 | --- | --- | --- | --- |
-| [#321](https://github.com/amazing-fish/ghost_VPD/issues/321) | `P1-blocker`, `area:policy-review`, `status:code-ready-for-smoke` | **代码已完成**：`policy.py` 解耦动态车位数据与任务动作标签，新增 `reviewed_task_cards` 与 `2.0.4` `qk_default_spot` 双版本 XPath | 在 Mate XT 2.0.4 上跑 `vpdtest start-plan --mode default_spot` 实机冒烟 |
-| [#322](https://github.com/amazing-fish/ghost_VPD/issues/322) | `P1-blocker`, `area:qiankun_hm`, `status:code-ready-for-smoke` | **代码已完成**：补齐 `enter` (`2054`) 提交检索、4 帧非加载签名稳态判空、`enter-vpd` 子页直通就绪，上线 `search-spot` 与 `start-plan` | 在 Mate XT 2.0.4 上跑 `vpdtest search-spot --query 4号车位` 与子页二次 `enter-vpd` 复验 |
-| [#135](https://github.com/amazing-fish/ghost_VPD/issues/135) | `P1-blocker`, `area:asset-corpus`, `status:code-ready-for-smoke` | **9 条过期审核已全部解锁为 `approved` + `eligible`**：仅剩 `TC-QK-242` 待 A207 跨园区口径确认 | 将 9 条 `eligible` K89 资产执行 `case promote` 并在工作机完成 2 次真机重放冲刺 `business_regression > 0` |
-| [#56](https://github.com/amazing-fish/ghost_VPD/issues/56) | `P1-blocker`, `area:qiankun_hm`, `status:code-ready-for-smoke` | **已补齐 `vehicle_fault` UI 提供者**：一次性解除 `TC-QK-101/214/216/219/227` 共 5 条核心资产静态阻断 | 实机校准故障横幅/可用开始按钮正反证，推进剩余 `vehicle_in_vpd_map` 条件提供者 |
-| [#247](https://github.com/amazing-fish/ghost_VPD/issues/247) | `P1-blocker`, `area:motor_hm`, `status:code-ready-for-smoke` | **代码已完成**：泛化 `vpdtest login --app motor_hm` 原子登录并接入跨设备顶号弹窗自动确认（`account_state`） | 在工作机 `6HQ` 实机核验 HMS 密码框 XPath 并标定 `calibrated_on_device` |
-| [#64](https://github.com/amazing-fish/ghost_VPD/issues/64) | `P1-blocker`, `area:qiankun_hm`, `status:code-ready-for-smoke` | `<=10s` 原子登录与双 `SelectOverlay` 已在 [#307](https://github.com/amazing-fish/ghost_VPD/pull/307)/[#317](https://github.com/amazing-fish/ghost_VPD/pull/317) 交付 | 范围收敛为 `qk_protocol_unchecked` 后置核验与 `login_provenance` 真机签收后关单 |
-| [#111](https://github.com/amazing-fish/ghost_VPD/issues/111) | `P1-blocker`, `area:qiankun_hm` | 合并原 [#118](https://github.com/amazing-fish/ghost_VPD/issues/118)，承接 `TC-QK-230` / `TC-QK-230-SPOT-NAME` | 借助 [#322](https://github.com/amazing-fish/ghost_VPD/issues/322) 修复后的 `search-spot` 完成两账号/两园区真机重放晋级 |
+| [#326](https://github.com/amazing-fish/ghost_VPD/issues/326) / [#325](https://github.com/amazing-fish/ghost_VPD/issues/325) / [#247](https://github.com/amazing-fish/ghost_VPD/issues/247) | `P1-blocker`, `area:motor_hm`, `status:code-ready-for-smoke` | **登录能力全链路根治就绪**：修复 `motor_hm` ability=`XCarApp:EntryAbility`；统一 `resolve_secret_value` 解析标量与 `{"value": "..."}` 形态并保护脱敏；惰性校验凭据实现已登录态（含弹窗/落地页后）零凭据读取；补齐 `fx_tab/jx_tab/gc_tab/fw_tab` 切「我的」与华为账号 `account_select` 分类、`motor_account_select_other` / `motor_account_input` / `motor_pwd_input`（精确 `textField[@hint=...]`）；新增 `SheetWrapper` 受控单次 `back` 恢复与条件化 `dismiss_ime`（防误关 Sheet） | 在工作机 `5MT0225B05000904` 实机跑通 `vpdtest login --app motor_hm --authorize account_state` 未登录完整漏斗与顶号确认分支 |
+| [#321](https://github.com/amazing-fish/ghost_VPD/issues/321) | `P1-blocker`, `area:policy-review`, `status:code-ready-for-smoke` | **策略解耦已真机通过，XPath 补修已合入**：修正 `qk_default_spot` 并集优先级 `(…)[1]` 并排除含「停车点」默认徽标卡片（工作机实测 `status=planned` 未点开始） | 合入后复验窄屏/宽屏 `start-plan --mode default_spot` 即可关单 |
+| [#322](https://github.com/amazing-fish/ghost_VPD/issues/322) | `P1-blocker`, `area:qiankun_hm`, `status:code-ready-for-smoke` | **工作机三条验收点全部通过（可关单）**；额外在 `CapabilityRuntime.finish()` 拆分上报 `unlock_actions` 与 `capability_actions`，消除锁屏动作对 0 动作口径的干扰 | 确认关单 [#322](https://github.com/amazing-fish/ghost_VPD/issues/322) |
+| [#324](https://github.com/amazing-fish/ghost_VPD/issues/324) | 验收总记录 | 已落地分应用「暂无可用打开方式」弹窗治理（`qiankun_hm` benign 点「知道了」/`motor_hm` anomaly 阻断，同时覆盖应用内 `states.json` 与整屏 `system_dialogs.json`） | 合入后复跑工作机验收清单并关闭已完成子单 |
+| [#135](https://github.com/amazing-fish/ghost_VPD/issues/135) | `P1-blocker`, `area:asset-corpus`, `status:code-ready-for-smoke` | **9 条已晋级 `candidate`，解除 `000228` 硬编码**：`runtime_data` 扩展受控字母数字 `vin_tail` 槽位，`TC-QK-240..249` 全部改为 `--data vin_tail=<尾号>` 参数化且保持 `review=approved / eligible` | 在工作机用当前在线车执行 `vpdtest run TC-QK-24x --data vin_tail=<尾号> --authorize vehicle_selection --record-replay` 完成 2 次重放冲刺 `replay_verified` |
+| [#56](https://github.com/amazing-fish/ghost_VPD/issues/56) | `P1-blocker`, `area:qiankun_hm`, `status:code-ready-for-smoke` | **实机核对 2/3 命中**：`obs-0004` 为车辆就绪态（`fault_banner=not_found` + `start_ready=found` → 正确判 `vehicle_fault=False`）；已为 `qk_vpd_fault_banner` 补齐 `VPD_HOME_VIEW` 外层兄弟浮层兜底策略，纯画面层瞬态故障保持 fail-closed `unknown` | 故障场景下结合 `--capture-transient` 校准，并推进剩余 `vehicle_in_vpd_map` 条件提供者 |
+| [#64](https://github.com/amazing-fish/ghost_VPD/issues/64) | `P1-blocker`, `area:qiankun_hm`, `status:code-ready-for-smoke` | `<=10s` 原子登录、双 `SelectOverlay`、条件化 `dismiss_ime` 与 `SheetWrapper` 恢复已齐备 | 范围收敛为 `qk_protocol_unchecked` 后置核验与 `login_provenance` 真机签收后关单 |
+| [#111](https://github.com/amazing-fish/ghost_VPD/issues/111) | `P1-blocker`, `area:qiankun_hm` | 合并原 [#118](https://github.com/amazing-fish/ghost_VPD/issues/118)，承接 `TC-QK-230` / `TC-QK-230-SPOT-NAME` | 借助 [#322](https://github.com/amazing-fish/ghost_VPD/issues/322) 已验收的 `search-spot` 完成两账号/两园区真机重放晋级 |
 
 ### 队列 B：P1/P2 人工判据与产品口径裁定（3 个 —— `status:needs-human-ruling`）
 
