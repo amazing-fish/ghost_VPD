@@ -228,6 +228,11 @@
       "pattern": "^(?:重命名|修改名称)(?:（[^）]*）)?$",
       "class": "user_data",
       "basis": "现有用户数据操作语义；只适用于同一Dialog中可见Text标题，字段值与背景文字不能证明确认语义"
+    },
+    {
+      "pattern": "^此账号已在其他设备上登录，是否在此设备上登录？$",
+      "class": "account_state",
+      "basis": "#247：2026-11-14 用户裁定鸿蒙智行跨设备顶号确认弹窗归属 account_state"
     }
   ],
   "reviewed_task_cards": [

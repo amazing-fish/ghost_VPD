@@ -34,7 +34,7 @@ FATAL_DISPATCH_STATUSES = frozenset({"budget_exhausted", "motion_timeout", "safe
 
 CAPABILITY_SPECS: dict[str, dict] = {
     "logged_in": {
-        "apps": ("qiankun_hm",),
+        "apps": ("qiankun_hm", "motor_hm"),
         "required_params": (),
         "allowed_params": ("account_secret", "password_secret", "timeout_s"),
         "max_timeout_s": 60.0,
@@ -324,12 +324,43 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
     return ()
 
 
+def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
+    if obs.get("foreground") != app.bundle:
+        return "out_of_app", None
+    if tree is None or tree.status != "ok":
+        return "unobservable", None
+    texts = visible_texts(tree)
+    if "请输入安全码" in texts:
+        return "safe_code", None
+    if "需要验证您的身份" in texts or "身份验证" in texts or "输入验证码" in texts or any(t.startswith("验证码已发至") for t in texts):
+        return "sms_verify", None
+    for intr in (obs.get("page") or {}).get("interrupts") or []:
+        iid = intr.get("id") if isinstance(intr, dict) else intr
+        spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
+        if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
+            return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
+    if "motor_pwd_input" in app.targets and resolve_target(app, "motor_pwd_input", tree, obs)[2].get("status") == "found":
+        return "password_form", None
+    if "密码登录" in texts:
+        return "method_select", None
+    if "其他登录方式" in texts:
+        return "one_click", None
+    if texts & {"登录/注册", "注册/登录", "点击登录"}:
+        return "logged_out_my", None
+    state = (obs.get("page") or {}).get("state")
+    if state in {"car_tab", "my_tab", "settings"} and not (texts & {"登录/注册", "注册/登录", "点击登录", "本机号码一键登录"}):
+        return "logged_in", None
+    return "unknown", None
+
+
 def capability_target_refs(spec: dict) -> tuple[str, ...]:
     """Return all app.targets IDs resolved by a normalized capability spec."""
     cap = spec.get("capability")
     meta = CAPABILITY_SPECS.get(cap)
     if not meta:
         return ()
+    if cap == "logged_in":
+        return ()  # Validated dynamically per app profile in login.py
     refs: list[str] = list(meta.get("targets", ()))
     if cap == "search_spot":
         effects = ["vpd_entry"]

@@ -15,6 +15,16 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "vpd_skill"
+FAST_SUITES = (
+    "tests/test_policy.py",
+    "tests/test_task_authorization.py",
+    "tests/test_asset_review.py",
+    "tests/test_asset_readiness.py",
+    "tests/test_capability_runtime_and_executor.py",
+    "tests/test_login_capability.py",
+    "tests/test_vpd_nav_capabilities.py",
+    "tests/test_step1_hash_and_p1_blockers.py",
+)
 
 
 def default_state_dir() -> Path:
@@ -72,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--python", default=sys.executable, help="Python 3.12 executable")
     parser.add_argument("--state-dir", type=Path, default=default_state_dir())
+    parser.add_argument("--fast", action="store_true", help="Run fast Tier-0 core gate (<60s)")
     parser.add_argument("--skip-install", action="store_true",
                         help="Use --python unchanged; still verify every pinned version. Installer is NOT tested.")
     args = parser.parse_args(argv)
@@ -131,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
         command = [python, "-m", "pytest", "-q", "-o", "tmp_path_retention_policy=failed",
                    "-o", f"cache_dir={run_dir / 'pytest-cache'}",
                    f"--junitxml={run_dir / 'junit.xml'}"]
+        if args.fast:
+            command.extend(FAST_SUITES)
         evidence["pytest_command"] = command
         exit_code = run_stage("pytest", command, run_dir, env)
         evidence["stages"]["pytest"] = exit_code

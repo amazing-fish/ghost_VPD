@@ -14,6 +14,7 @@ from typing import Optional
 
 from .capability_runtime import (
     CapabilityRuntime,
+    classify_motor_screen,
     classify_qiankun_screen,
     hit_node,
     needs_human,
@@ -26,8 +27,34 @@ from .capability_runtime import (
 from .observe import RunStore
 from .workspace import RunContext
 
-_DEFAULT_ACCOUNT_SECRET = "QIANKUN_PHONE"
-_DEFAULT_PASSWORD_SECRET = "QIANKUN_PASSWORD"
+_LOGIN_PROFILES = {
+    "qiankun_hm": {
+        "account_secret": "QIANKUN_PHONE",
+        "password_secret": "QIANKUN_PASSWORD",
+        "classify": classify_qiankun_screen,
+        "login_register": "qk_login_register",
+        "other_method": "qk_login_other_method",
+        "pwd_login": "qk_pwd_login",
+        "number_input": "qk_number_input",
+        "pwd_input": "qk_pwd_input",
+        "manual_btn": "qk_manual_btn",
+        "protocol_unchecked": "qk_protocol_unchecked",
+        "login_btn": "qk_login_btn",
+    },
+    "motor_hm": {
+        "account_secret": "MOTOR_PHONE",
+        "password_secret": "MOTOR_PASSWORD",
+        "classify": classify_motor_screen,
+        "login_register": "motor_login_register",
+        "other_method": "motor_login_other_method",
+        "pwd_login": "motor_pwd_login",
+        "number_input": "motor_number_input",
+        "pwd_input": "motor_pwd_input",
+        "manual_btn": "motor_manual_btn",
+        "protocol_unchecked": "motor_protocol_unchecked",
+        "login_btn": "motor_login_btn",
+    },
+}
 
 _visible_texts = visible_texts
 _resolve_target = resolve_target
@@ -50,10 +77,12 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
               store: Optional[RunStore] = None, sleep=None, _ctx: Optional[RunContext] = None) -> dict:
     """原子密码登录能力（默认 qiankun_hm）。返回结构化结果，不含明文凭据。"""
     t0 = time.monotonic()
-    acc_key = validate_secret_key(account_secret, _DEFAULT_ACCOUNT_SECRET, "--account-secret")
-    pwd_key = validate_secret_key(password_secret, _DEFAULT_PASSWORD_SECRET, "--password-secret")
-    if app.id != "qiankun_hm":
-        raise ValueError(f"当前原子登录能力仅支持 qiankun_hm，收到 {app.id}")
+    if app.id not in _LOGIN_PROFILES:
+        raise ValueError(f"当前原子登录能力仅支持 {sorted(_LOGIN_PROFILES)}，收到 {app.id}")
+    prof = _LOGIN_PROFILES[app.id]
+    acc_key = validate_secret_key(account_secret, prof["account_secret"], "--account-secret")
+    pwd_key = validate_secret_key(password_secret, prof["password_secret"], "--password-secret")
+    cls_fn = _classify_screen if app.id == "qiankun_hm" else prof["classify"]
     timeout_s = validate_timeout(timeout_s, max_s=60.0)
 
     granted = set(authorize or [])
@@ -74,7 +103,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         kind="login", capability="login", prefix="login", granted=granted,
         store=store, sleep=sleep, _ctx=_ctx,
         extra_start={"account_secret_key": acc_key, "password_secret_key": pwd_key},
-        classify=lambda a, o, t: _classify_screen(a, o, t),
+        classify=lambda a, o, t: cls_fn(a, o, t),
         t0=t0,
     )
 
@@ -164,7 +193,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         if halted is not None:
             return False, halted, obs, tree
         if "手动输入" in _visible_texts(tree):
-            ok, rec = rt.send_tap(f"{prefix}_manual_btn", "qk_manual_btn", tree, obs)
+            ok, rec = rt.send_tap(f"{prefix}_manual_btn", prof["manual_btn"], tree, obs)
             if not ok:
                 return False, finish("blocked", reason=f"{manual_err}：{rec['status']}",
                                      action_required=needs_human(rec), final_shot=True), obs, tree
@@ -193,7 +222,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     if halted is not None:
         return halted
 
-    kind, detail = _classify_screen(app, obs, tree)
+    kind, detail = cls_fn(app, obs, tree)
     if kind == "logged_in":
         return finish("logged_in", method="already", final_shot=False)
     halted = rt.check_challenge(obs, tree)
@@ -225,15 +254,15 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
                 return finish("blocked", reason=f"良性弹窗 {detail['name']} 关闭失败：{rec['status']}",
                               action_required=needs_human(rec), final_shot=True)
         elif kind == "logged_out_my":
-            ok, rec = rt.send_tap("tap_login_register", "qk_login_register", tree, obs)
+            ok, rec = rt.send_tap("tap_login_register", prof["login_register"], tree, obs)
             if not ok:
                 return finish("blocked", reason=f"点击登录/注册失败：{rec['status']}", action_required=needs_human(rec))
         elif kind == "one_click":
-            ok, rec = rt.send_tap("tap_other_method", "qk_login_other_method", tree, obs, allow_fallback_text="其他登录方式")
+            ok, rec = rt.send_tap("tap_other_method", prof["other_method"], tree, obs, allow_fallback_text="其他登录方式")
             if not ok:
                 return finish("blocked", reason=f"点击其他登录方式失败：{rec['status']}", action_required=needs_human(rec))
         elif kind == "method_select":
-            ok, rec = rt.send_tap("tap_pwd_login", "qk_pwd_login", tree, obs, allow_fallback_text="密码登录")
+            ok, rec = rt.send_tap("tap_pwd_login", prof["pwd_login"], tree, obs, allow_fallback_text="密码登录")
             if not ok:
                 return finish("blocked", reason=f"点击密码登录失败：{rec['status']}", action_required=needs_human(rec))
         else:
@@ -244,7 +273,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         halted = rt.check_challenge(obs, tree)
         if halted is not None:
             return halted
-        kind, detail = _classify_screen(app, obs, tree)
+        kind, detail = cls_fn(app, obs, tree)
 
     if kind != "password_form":
         if kind == "logged_in":
@@ -253,7 +282,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
 
     # 5. 账号输入：先点输入框 -> 遇密码保险箱先点「手动输入」（防清空账号）-> 遇 SelectOverlay back -> 输入账号
     ok, halted, obs, tree = fill_credential_field(
-        "phone", "qk_number_input", acc_val,
+        "phone", prof["number_input"], acc_val,
         "聚焦手机号输入框失败", "关闭密码保险箱「手动输入」失败", "输入手机号失败",
         tree, obs,
     )
@@ -264,7 +293,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     rt.sleep(0.15)
     obs, tree = rt.observe_fast("login_before_pwd")
     ok, halted, obs, tree = fill_credential_field(
-        "pwd", "qk_pwd_input", pwd_val,
+        "pwd", prof["pwd_input"], pwd_val,
         "聚焦密码输入框失败", "关闭密码区「手动输入」失败", "输入密码失败",
         tree, obs,
     )
@@ -275,15 +304,15 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     rt.send_back("dismiss_ime")
     rt.sleep(0.25)
     obs, tree = rt.observe_fast("login_before_submit")
-    _, _, proto_loc = _resolve_target(app, "qk_protocol_unchecked", tree, obs)
+    _, _, proto_loc = _resolve_target(app, prof["protocol_unchecked"], tree, obs)
     if proto_loc.get("status") == "found":
-        ok, rec = rt.send_tap("check_protocol", "qk_protocol_unchecked", tree, obs)
+        ok, rec = rt.send_tap("check_protocol", prof["protocol_unchecked"], tree, obs)
         if not ok:
             return finish("blocked", reason=f"勾选用户协议失败：{rec['status']}",
                           action_required=needs_human(rec), final_shot=True)
         rt.sleep(0.15)
         obs, tree = rt.observe_fast("login_after_protocol")
-    ok, rec = rt.send_tap("submit_login", "qk_login_btn", tree, obs)
+    ok, rec = rt.send_tap("submit_login", prof["login_btn"], tree, obs)
     if not ok:
         return finish("blocked", reason=f"点击登录按钮失败：{rec['status']}",
                       action_required=needs_human(rec), final_shot=True)
@@ -291,7 +320,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     # 8. 快速轮询登录结果（不固定长 sleep，命中即返回）
     return rt.poll_until(
         "login_poll", timeout_s, 0.45,
-        lambda o, t, k, d, pn: finish("logged_in", method="password", final_shot=True) if k == "logged_in" else None,
+        lambda o, t, k, d, pn: (finish("logged_in", method="password", final_shot=True) if k == "logged_in" else ((rt.send_tap("confirm_kick", "motor_kick_confirm_btn", t, o), None)[1] if k == "kick_confirm" and "motor_kick_confirm_btn" in app.targets else None)),
         replay_max_polls=3,
         handle_benign_dialogs=True,
         dismiss_prefix="post_dismiss",

@@ -197,6 +197,119 @@
           "source": "#234 真机 3.0.3.200 实测：session-logout-probe-20261113 obs-0023、run-20261121-142708-0443 obs-0012（未登录）"
         }
       ]
+    },
+    "motor_login_register": {
+      "desc": "鸿蒙智行我的页「登录/注册」入口",
+      "side_effect": "account_state",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@text=\"登录/注册\" or @text=\"注册/登录\" or @text=\"点击登录\"]",
+          "source": "#247：鸿蒙智行未登录入口"
+        }
+      ]
+    },
+    "motor_login_other_method": {
+      "desc": "华为账号一键登录页「其他登录方式」",
+      "side_effect": "account_state",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "text",
+          "value": "其他登录方式",
+          "source": "#247：HMS 统一登录组件"
+        }
+      ]
+    },
+    "motor_pwd_login": {
+      "desc": "登录方式选择「密码登录」",
+      "side_effect": "account_state",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "text",
+          "value": "密码登录",
+          "source": "#247：HMS 统一登录组件"
+        }
+      ]
+    },
+    "motor_number_input": {
+      "desc": "鸿蒙智行账号/手机号输入框",
+      "side_effect": "account_state",
+      "allow_input": true,
+      "secret": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//TextInput[1]",
+          "source": "#247：HMS 密码登录首输入框（手机号/账号）"
+        }
+      ]
+    },
+    "motor_pwd_input": {
+      "desc": "鸿蒙智行密码输入框",
+      "side_effect": "account_state",
+      "allow_input": true,
+      "secret": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//TextInput[2]",
+          "source": "#247：HMS 密码登录次输入框（密码）"
+        }
+      ]
+    },
+    "motor_manual_btn": {
+      "desc": "密码保险箱弹窗「手动输入」按钮",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "text",
+          "value": "手动输入",
+          "source": "#247：HarmonyOS 密码保险箱遮挡关闭"
+        }
+      ]
+    },
+    "motor_protocol_unchecked": {
+      "desc": "未勾选的登录协议复选框",
+      "side_effect": "account_state",
+      "allow_node_type": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//Checkbox[@checked=\"false\"]",
+          "source": "#247：HMS 登录协议勾选框"
+        }
+      ]
+    },
+    "motor_login_btn": {
+      "desc": "提交「登录」按钮",
+      "side_effect": "account_state",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//Button[@text=\"登录\" or .//Text[@text=\"登录\"]]",
+          "source": "#247：HMS 登录提交按钮"
+        }
+      ]
+    },
+    "motor_kick_confirm_btn": {
+      "desc": "跨设备顶号确认弹窗「确定」按钮（须在已登记弹窗标题语境与 account_state 授权下点击）",
+      "side_effect": "account_state",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@text=\"确定\" or .//Text[@text=\"确定\"]]",
+          "source": "#247：鸿蒙智行跨设备顶号弹窗确认按钮"
+        }
+      ]
     }
   }
 }
