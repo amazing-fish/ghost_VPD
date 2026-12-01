@@ -186,7 +186,7 @@
       "id": "K-MOT-002",
       "use": "判据：「我的」页（上滑后）有「设置」入口，设置页有「退出登录」",
       "applicability": "applies",
-      "rationale": "confirmed，app_version=3.0.3.200 适用；S3 上滑 1 次后命中（obs-0010），设置页「退出登录」100% 可见（obs-0012）",
+      "rationale": "confirmed，app_version=3.0.3.200 适用；S3 上滑 1 次后命中（frame-0010），设置页「退出登录」100% 可见（frame-0012）",
       "steps": [
         "S3"
       ]
@@ -195,7 +195,7 @@
       "id": "K-MOT-005",
       "use": "判据（预期）：从设置返回后回到「我的」页、选中态保持、无异常提示",
       "applicability": "applies",
-      "rationale": "unconfirmed（test_goal 来源，2026-10-08 本轮登记）；实测行为与描述一致（obs-0014/0015），但判据未确认 → A3/A4 结论只能待确认，不推断为通过",
+      "rationale": "unconfirmed（test_goal 来源，2026-10-08 本轮登记）；实测行为与描述一致（frame-0014/0015），但判据未确认 → A3/A4 结论只能待确认，不推断为通过",
       "steps": [
         "S4"
       ]
@@ -204,7 +204,7 @@
       "id": "target:tab_my / target:settings_entry",
       "use": "操作经验：定位「我的」tab 与「设置」入口（settings_entry 声明上滑查找 max=2）",
       "applicability": "applies",
-      "rationale": "status=unverified 但本轮真机唯一匹配命中：tab_my text 策略命中 TabBar 底部（obs-0007），settings_entry xpath 命中且上滑 1 次后 100% 可见（obs-0010）",
+      "rationale": "status=unverified 但本轮真机唯一匹配命中：tab_my text 策略命中 TabBar 底部（frame-0007），settings_entry xpath 命中且上滑 1 次后 100% 可见（frame-0010）",
       "steps": [
         "S2",
         "S3"
@@ -214,7 +214,7 @@
       "id": "state:my_tab / state:settings",
       "use": "状态签名：S2/S4 的 expect_state=my_tab、S3 的 expect_state=settings",
       "applicability": "applies",
-      "rationale": "my_tab 签名 calibrated_on_device（选中态在 TabBar>Column 上），本轮两次命中（obs-0008/0014/0015）；settings 签名 review=pending，本轮真机命中（obs-0011/0012，sig-4aaae16b4b），建议人工 review 后改 reviewed",
+      "rationale": "my_tab 签名 calibrated_on_device（选中态在 TabBar>Column 上），本轮两次命中（frame-0008/0014/0015）；settings 签名 review=pending，本轮真机命中（frame-0011/0012，sig-4aaae16b4b），建议人工 review 后改 reviewed",
       "steps": [
         "S2",
         "S3",
@@ -225,7 +225,7 @@
       "id": "K-MOT-004",
       "use": "对照：启动后可能出现版本更新弹窗（「下次再说」关闭）",
       "applicability": "unknown",
-      "rationale": "unconfirmed；本轮启动后未出现任何弹窗（obs-0006 无 interrupts），未用到",
+      "rationale": "unconfirmed；本轮启动后未出现任何弹窗（frame-0006 无 interrupts），未用到",
       "steps": []
     }
   ],

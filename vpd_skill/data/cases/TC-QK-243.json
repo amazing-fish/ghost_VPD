@@ -236,12 +236,9 @@
       "ts": "2026-10-26T02:34:28.665+08:00",
       "binding": {
         "case_id": "TC-QK-243",
-        "content_hash": "88156a104f4a",
-        "dependency_hash": "96a1ac925354",
-        "review_hash": "d25a05ff2f05b4b272702c42396abaeaeb6e0e40cffe48be85b34f2811c9b0a2",
-        "policy_hash": "24b6ecd0679d",
-        "engine_hash": "f214975c3d717e48f1da1d2ab0fb4111f57cc3bf7eec923910ab9d328b0a600a",
-        "context_hash": "7f98f76afe7280f1205a4052dd861991010f0de98e1a0b1e1c81e74438558425"
+        "gated_authorizations": [
+          "vehicle_selection"
+        ]
       }
     },
     {
@@ -252,12 +249,9 @@
       "ts": "2026-10-26T03:41:02.237+08:00",
       "binding": {
         "case_id": "TC-QK-243",
-        "content_hash": "88156a104f4a",
-        "dependency_hash": "96a1ac925354",
-        "review_hash": "d25a05ff2f05b4b272702c42396abaeaeb6e0e40cffe48be85b34f2811c9b0a2",
-        "policy_hash": "24b6ecd0679d",
-        "engine_hash": "b22ba350acb04d85128531b1e1516efe55034e4fe40df7f26a0899aa86d51b68",
-        "context_hash": "7f98f76afe7280f1205a4052dd861991010f0de98e1a0b1e1c81e74438558425"
+        "gated_authorizations": [
+          "vehicle_selection"
+        ]
       }
     },
     {
@@ -268,12 +262,9 @@
       "ts": "2026-10-26T04:30:16.788+08:00",
       "binding": {
         "case_id": "TC-QK-243",
-        "content_hash": "88156a104f4a",
-        "dependency_hash": "96a1ac925354",
-        "review_hash": "d25a05ff2f05b4b272702c42396abaeaeb6e0e40cffe48be85b34f2811c9b0a2",
-        "policy_hash": "24b6ecd0679d",
-        "engine_hash": "c9f263f2a0cdcc7008e142adfd8d58ff34c70492e58065c63722afa9c1268d74",
-        "context_hash": "7f98f76afe7280f1205a4052dd861991010f0de98e1a0b1e1c81e74438558425"
+        "gated_authorizations": [
+          "vehicle_selection"
+        ]
       }
     },
     {
@@ -301,12 +292,9 @@
     "ts": "2026-10-26T04:30:16.788+08:00",
     "binding": {
       "case_id": "TC-QK-243",
-      "content_hash": "88156a104f4a",
-      "dependency_hash": "96a1ac925354",
-      "review_hash": "d25a05ff2f05b4b272702c42396abaeaeb6e0e40cffe48be85b34f2811c9b0a2",
-      "policy_hash": "24b6ecd0679d",
-      "engine_hash": "c9f263f2a0cdcc7008e142adfd8d58ff34c70492e58065c63722afa9c1268d74",
-      "context_hash": "7f98f76afe7280f1205a4052dd861991010f0de98e1a0b1e1c81e74438558425"
+      "gated_authorizations": [
+        "vehicle_selection"
+      ]
     }
   }
 }

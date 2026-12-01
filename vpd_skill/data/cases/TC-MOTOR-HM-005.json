@@ -41,7 +41,9 @@
       "timeout_s": 8,
       "retry": 1,
       "critical": true,
-      "oracle_refs": ["K-MOT-001"],
+      "oracle_refs": [
+        "K-MOT-001"
+      ],
       "expect_state": "my_tab",
       "from_session": {
         "session": "session-session-beta2",
@@ -100,7 +102,9 @@
       "timeout_s": 8,
       "retry": 1,
       "critical": true,
-      "oracle_refs": ["K-MOT-006"],
+      "oracle_refs": [
+        "K-MOT-006"
+      ],
       "expect_text": "浏览记录",
       "from_session": {
         "session": "session-session-beta2",
@@ -156,7 +160,9 @@
       "timeout_s": 8,
       "retry": 1,
       "critical": true,
-      "oracle_refs": ["K-MOT-006"],
+      "oracle_refs": [
+        "K-MOT-006"
+      ],
       "expect_state": "my_tab",
       "from_session": {
         "session": "session-session-beta2",
@@ -176,7 +182,9 @@
       "type": "state_is",
       "state": "my_tab",
       "desc": "点击「我的」后进入我的页",
-      "oracle_refs": ["K-MOT-001"]
+      "oracle_refs": [
+        "K-MOT-001"
+      ]
     },
     {
       "id": "A2",
@@ -185,7 +193,9 @@
       "text": "浏览记录",
       "exact": true,
       "desc": "浏览记录页标题「浏览记录」可见（未登记状态页，用标题文本作页面判据）",
-      "oracle_refs": ["K-MOT-006"]
+      "oracle_refs": [
+        "K-MOT-006"
+      ]
     },
     {
       "id": "A3",
@@ -193,7 +203,9 @@
       "type": "state_is",
       "state": "my_tab",
       "desc": "从浏览记录页返回后回到我的页",
-      "oracle_refs": ["K-MOT-006"]
+      "oracle_refs": [
+        "K-MOT-006"
+      ]
     },
     {
       "id": "A4",
@@ -215,14 +227,19 @@
       "use": "判据：底部导航有「爱车」「我的」，点击后切换到对应页面",
       "applicability": "applies",
       "rationale": "confirmed，applies_to app_version=3.0.3.200 与实测一致；现场事实：底部导航实际有 5 个 tab（发现/精选/爱车/服务/我的），判据为存在性要求未受影响",
-      "steps": ["S5"]
+      "steps": [
+        "S5"
+      ]
     },
     {
       "id": "K-MOT-006",
       "use": "候选判据（未确认）：「我的」页有「浏览记录」入口，进入后标题为「浏览记录」，返回后回「我的」页",
       "applicability": "applies",
-      "rationale": "unconfirmed（test_goal 来源，Beta2 探索目标固化），真机行为一致（obs-0014/obs-0018/obs-0021）但产品侧未确认；A2/A3 在确认前判 pending，不得据此判通过/失败",
-      "steps": ["S6", "S7"]
+      "rationale": "unconfirmed（test_goal 来源，Beta2 探索目标固化），真机行为一致（frame-0014/frame-0018/frame-0021）但产品侧未确认；A2/A3 在确认前判 pending，不得据此判通过/失败",
+      "steps": [
+        "S6",
+        "S7"
+      ]
     }
   ],
   "sources": [
