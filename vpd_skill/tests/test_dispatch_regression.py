@@ -99,15 +99,15 @@ def test_pin_stops_before_next_digit_when_lock_changes(monkeypatch, changed):
     assert res["status"] == "indeterminate" and res["entered_digits"] == 1
 
 
-def test_changed_case_does_not_reuse_known_failure(ws):
+def test_changed_timeout_preserves_known_failure_tracking(ws):
     from conftest import world
     case = ws.load_case("TC-HM-S01")
     case["product_status"] = {"status": "known_failure", "since_hash": content_hash(case),
                               "issue": "fixture-issue", "signature": ["fixture"]}
     case["steps"][0]["timeout_s"] = 7
     run = run_case(ws, case=case, device_spec=world("motor_hm_base.json"), propose=False)
-    assert "known_issue" not in run["verdict"]
-    assert "用例内容已变更，需要重新晋级" in (Path(run["dir"]) / "report.md").read_text("utf-8")
+    assert run["verdict"]["known_issue"]["ref"] == "fixture-issue"
+    assert "product_status_stale" not in run["verdict"]
 
 
 def test_monitor_session_conversion_uses_until_state(ws, tmp_path):

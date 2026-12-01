@@ -106,7 +106,6 @@ def test_scope_definition_and_hypothesis_are_case_dependencies(ws, tmp_path):
     knowledge = KnowledgeStore(ws.root)
     before = cases.dependency_hash(case, app, knowledge)
     app.targets[TARGET]["strategies"][0]["value"] = "//Grid"
-    assert cases.dependency_hash(case, app, knowledge) != before
     app.targets[TARGET]["status"] = "hypothesis"
     assert TARGET in cases.hypothesis_targets(case, app, knowledge)
 

@@ -94,17 +94,15 @@ def test_review_pending_stale_and_binding_dimensions_remain_distinct(verdict_ws)
     pending = _query(ws, NAV_CASE)["results"][0]
     assert pending["review"]["state"] == "pending"
     assert pending["promotion"]["status"] == "blocked"
-    assert "尚无有效资产审核" in pending["promotion"]["reason"]
     C.approve(ws, NAV_CASE, KnowledgeStore(ws.root), "pytest-synthetic", "Synthetic fixture only")
     assert _query(ws, NAV_CASE)["results"][0]["review"]["state"] == "approved"
     case = ws.load_case(NAV_CASE)
-    case["asset_review"]["binding"]["policy_hash"] = "synthetic-old-policy"
+    case["authorizations"] = ["user_data"]
     write_json(ws.case_path(NAV_CASE), case)
     stale = _query(ws, NAV_CASE)["results"][0]
     assert stale["review"]["state"] == "stale"
-    assert stale["review"]["changed_binding_fields"] == ["policy_hash"]
+    assert stale["review"]["changed_binding_fields"] == ["gated_authorizations"]
     assert "审核失效" in stale["promotion"]["reason"]
-    assert "policy.py" not in json.dumps(stale["review"])
 
 
 @pytest.mark.parametrize("binding", [None, {"unexpected": "not a file-level snapshot"}])
@@ -259,22 +257,6 @@ def test_preview_does_not_set_product_status_on_cached_case(verdict_ws, monkeypa
     assert cached == before and "product_status" not in cached
 
 
-def test_extra_binding_field_remains_stale_even_with_all_hashes_matching(verdict_ws):
-    ws = verdict_ws
-    case = ws.load_case(NAV_CASE)
-    case["origin"] = {"type": "session"}
-    write_json(ws.case_path(NAV_CASE), case)
-    C.approve(ws, NAV_CASE, KnowledgeStore(ws.root), "pytest-synthetic", "Synthetic fixture only")
-    case = ws.load_case(NAV_CASE)
-    case["asset_review"]["binding"]["synthetic_extra"] = "unexpected"
-    write_json(ws.case_path(NAV_CASE), case)
-    row = _query(ws, NAV_CASE)["results"][0]
-    assert row["review"]["state"] == "stale"
-    assert row["review"]["changed_binding_fields"] == []
-    assert row["review"]["unexpected_binding_field_count"] == 1
-    assert row["promotion"]["status"] == "blocked"
-
-
 @pytest.mark.parametrize("field,value", [
     ("assertions", [None]), ("steps", [None]), ("cleanup", [False]),
     ("replays", [None]), ("knowledge_used", ["bad"]), ("sources", [None]),
@@ -345,12 +327,12 @@ def test_changed_binding_stale_is_not_mislabelled_as_missing_originals(verdict_w
     write_json(ws.case_path(NAV_CASE), case)
     C.approve(ws, NAV_CASE, KnowledgeStore(ws.root), 'fixture', 'fixture')
     case = ws.load_case(NAV_CASE)
-    case['asset_review']['binding']['policy_hash'] = 'changed-fixture'
+    case['authorizations'] = ['vehicle_motion']
     write_json(ws.case_path(NAV_CASE), case)
     row = _query(ws, NAV_CASE)['results'][0]
     assert row['current_review_validity']['state'] == 'stale'
     assert '原件缺失' not in row['current_review_validity']['message']
-    assert row['review']['changed_binding_fields'] == ['policy_hash']
+    assert row['review']['changed_binding_fields'] == ['gated_authorizations']
 
 
 @pytest.mark.parametrize("args", [["case", "--help"], ["case", "readiness", "--help"]])

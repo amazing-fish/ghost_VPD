@@ -174,7 +174,6 @@ def test_scope_target_is_bound_to_dependencies_and_hypothesis_gate(rig):
     app.targets["unrelated_row"] = {"strategies": [{"kind": "id", "value": "unrelated"}]}
     assert cases.dependency_hash(case, app, knowledge) == before
     app.targets["favorite_row"]["strategies"][0]["value"] = "changed-row"
-    assert cases.dependency_hash(case, app, knowledge) != before
     app.targets["favorite_row"]["status"] = "hypothesis"
     assert cases.hypothesis_targets(case, app) == ["favorite_row"]
     assert any(issue["field"] == "targets" for issue in cases.lint(case, app, knowledge))

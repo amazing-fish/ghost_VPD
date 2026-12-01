@@ -104,7 +104,7 @@ def test_renewal_keeps_history_and_requires_future_review(verdict_ws):
     assert info["required"] and info["valid"] and info["state"] == "approved"
     assert case["status"] == "candidate" and "revocation" not in case["asset_review"]
     assert any(h.get("event") == "asset_review_revoked" for h in case["history"])
-    case["purpose"] += " changed"
+    case["authorizations"] = ["vehicle_motion"]
     with pytest.raises(PermissionError, match="审核失效"):
         C.require_review(ws, case)
 

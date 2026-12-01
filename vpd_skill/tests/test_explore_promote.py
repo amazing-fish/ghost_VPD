@@ -80,25 +80,3 @@ def test_candidate_replay_and_regression_gates(verdict_ws):
     assert done["status"] == "regression" and len(done["history"][-1]["replays"]) == 2
 
 
-def test_editing_case_invalidates_old_replays(verdict_ws):
-    ws = verdict_ws
-    _, case = _explored_case(ws)
-    kn = KnowledgeStore(ws.root)
-    confirm(ws, SETTINGS_RULE)
-    case.update(purpose="p", test_data_none=True, cleanup=[{"action": "stop_app"}], status="candidate",
-                assertions=[{"id": "A1", "at": "S3", "type": "target_present", "target": "logout_entry",
-                             "desc": "d", "oracle_refs": [SETTINGS_RULE]}])
-    case["steps"][1]["target"], case["steps"][2]["target"] = "tab_my", "settings_entry"
-    write_json(ws.case_path("TC-EXP-001"), case)
-    for _ in range(2):
-        run = run_case(ws, "TC-EXP-001", device_spec=BASE)
-        assert run["verdict"]["verdict"] == "passed"
-        C.record_replay(ws, "TC-EXP-001", run)
-    edited = ws.load_case("TC-EXP-001")
-    basis = C.replay_basis(edited, C.dependency_hash(edited, ws.app("motor_hm"), kn))
-    assert basis["ok"] and basis["count"] == 2, basis
-    edited["assertions"][0]["type"] = "target_absent"  # 修改断言 → 旧重放不再作数
-    write_json(ws.case_path("TC-EXP-001"), edited)
-    C.approve(ws, "TC-EXP-001", kn, "pytest-human-reviewer", "isolated changed assertion fixture")
-    with pytest.raises(PermissionError, match="重放不足"):
-        C.promote(ws, "TC-EXP-001", "replay_verified", kn)

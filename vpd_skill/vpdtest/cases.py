@@ -14,7 +14,6 @@ from functools import wraps
 from pathlib import Path
 from typing import Optional
 
-from . import review_snapshot
 from .capability_runtime import (
     capability_required_authorizations,
     capability_target_refs,
@@ -143,93 +142,13 @@ def knowledge_references(ws, kid: str) -> dict:
     return out
 
 
-# 结果语义版本：步骤结果、断言或整例结论的判定规则一旦改变，就把它加 1。
-# 它进入 dependency_hash，让旧重放和旧人审显式失效；纯重构、注释和与判定无关的改动不改它。
-RESULT_CONTRACT = 7
+def dependency_hash(case: dict, app=None, knowledge=None) -> str:
+    """轻量诊断摘要（不再参与资产审核或重放失效门禁；代码与目标演进由 Git 审计）。"""
+    oracles = sorted({r for a in case.get("assertions", []) for r in (a.get("oracle_refs") or [])})
+    return sha256_obj({"id": case.get("id"), "app": case.get("app"), "oracles": oracles})[:12]
 
 
-def dependency_hash(case: dict, app, knowledge) -> str:
-    """用例引用的外部定义的指纹：content_hash 只覆盖用例文件本身，但目标选择器、展开后的 flow/recipe 步骤、
-    页面状态/打断定义、判据语义或其直接冲突项、被引用模板字节改了，旧重放不再作数。
-    有效判据的确认状态、历史不计入（确认之后不必重新重放）；废弃/无效使旧重放失效。
-    result_contract 绑定结果语义，旧引擎的阻塞/产品候选不能充当新契约的确定重放。"""
-    from .params import Params
-    from .readrefs import has_read_ref
-
-    steps, targets, templates = [], {}, {}
-    oracles, used_conditions, conditions = _condition_references(case, app, knowledge)
-    # Never load secrets or evaluate run-generated data just to fingerprint files.
-    data = {k: v for k, v in (case.get("test_data") or {}).items()
-            if not (isinstance(v, dict) and ("secret" in v or "template" in v or "runtime" in v))}
-    params = Params(data, {}, "dependency")
-    runtime_contract = ({"runtime_data_contract": 1} if any(
-        isinstance(v, dict) and "runtime" in v for v in (case.get("test_data") or {}).values()) else {})
-
-    def want(t, local=None, substitute=False):
-        if isinstance(t, str) and t in app.targets:
-            targets[t] = app.targets[t]
-            t = app.targets[t]
-        if isinstance(t, dict):
-            if substitute:
-                t = params.subst(t, local)  # same single substitution as Executor._target
-            for strategy in t.get("strategies", []):
-                if substitute and "${" in str(strategy.get("kind", "")):
-                    raise ValueError("模板定位策略无法静态绑定：请使用固定策略类型或普通静态参数")
-                if strategy.get("kind") == "template" and isinstance(strategy.get("file"), str):
-                    file = strategy["file"]
-                    if substitute and "${" in file:
-                        raise ValueError("模板路径无法静态绑定：请使用固定文件名或普通静态参数，不支持 secret/template 生成值")
-                    path = (app.dir / file).resolve()
-                    templates[file] = sha256_file(path) if path.is_file() else None
-
-    has_cap = False
-    for entry in case.get("requires_capabilities") or []:
-        has_cap = True
-        spec = normalize_capability_spec(entry)
-        if spec:
-            for tid in capability_target_refs(spec):
-                want(tid)
-    for s, parent, where in iter_case_steps(case, app):
-        steps.append([where, {k: v for k, v in s.items() if k != "_lint_cycle"}])
-        local = (params.subst(parent.get("params", {})) if parent and parent.get("action") == "flow"
-                 else s.get("_flow_params"))
-        want(s.get("target"), local, substitute=True)
-        want(relative_scope_target(s), local, substitute=True)
-        if s.get("action") == "capability":
-            has_cap = True
-            spec = normalize_capability_spec(s)
-            if spec:
-                for tid in capability_target_refs(spec):
-                    want(tid)
-    for a in case.get("assertions", []):
-        want(a.get("target"))
-        want(a.get("within"))
-    facts = {}
-    for kid, item in sorted(knowledge.dependency_items(oracles).items()):
-        keys = ("expected", "applies_to", "condition_requirements")
-        if kid in oracles:
-            keys += ("statement", "kind", "subject")
-        facts[kid] = {k: item.get(k) for k in keys}
-        if item_status(item) not in ACTIVE:
-            facts[kid]["inactive"] = True
-    for provider in conditions.values() if isinstance(conditions, dict) else []:
-        for ref in _provider_target_refs(provider):
-            want(ref)
-    for state in app.states.states.values():
-        want(state.get("require_target"))
-        want(state.get("navigation_context_target"))
-    for interrupt in app.states.interrupts.values():
-        want(interrupt.get("dismiss_target"))
-        want(interrupt.get("dismiss_target"), substitute=True)  # recovery uses _attempt → _target
-    return sha256_obj({**runtime_contract, "steps": steps, "targets": targets, "states": app.states.states,
-                       "interrupts": app.states.interrupts, "oracles": facts, "conditions": conditions,
-                       **({"templates": templates} if templates else {}), "result_contract": RESULT_CONTRACT,
-                       **({"condition_evidence_contract": 1} if used_conditions else {}),
-                       **({"read_references_contract": 2} if has_read_ref(case) else {}),
-                       **({"capability_contract": 1} if has_cap else {})})[:12]
-
-
-# 审核覆盖审阅语义；成熟度/运行记录不使正常晋级或新重放自失效。
+# 审核仅绑定用例身份与受控副作用范围；定位器适配、策略微调、引擎重构或重放追加均不使既有审核失效。
 REVIEW_METADATA = {"status", "history", "replays", "product_status", "asset_review"}
 EXPLORATION_ORIGINS = {"session", "exploration", "template"}
 
@@ -263,52 +182,27 @@ def exploration_signals(case: dict) -> list:
 
 
 def review_context(ws, app) -> dict:
-    """检查和执行共用配置快照；模板只绑定文件指纹，运行期间须保持源码/模板不变。"""
-    templates_dir = app.dir / "templates"
-    templates = {p.relative_to(app.dir).as_posix(): sha256_file(p) for p in sorted(templates_dir.rglob("*")) if p.is_file()}
+    """运行时布局与系统弹窗配置快照（供 Runner 共用，不再计算模板文件哈希）。"""
     return {"app": app.meta, "layout": ws.layout_config(),
-            "system_dialogs": read_json(ws.root / "system_dialogs.json", {}), "templates": templates}
+            "system_dialogs": read_json(ws.root / "system_dialogs.json", {})}
 
 
-def _may_use_template(value):
-    """Conservatively detect known or dynamic template strategies in declarations."""
-    if isinstance(value, str):
-        return "${" in value
-    if isinstance(value, dict):
-        return value.get("kind") == "template" or any(_may_use_template(v) for v in value.values())
-    if isinstance(value, (list, tuple)):
-        return any(_may_use_template(v) for v in value)
-    return False
+def _requested_gated_effects(case: dict, app=None, policy=None) -> list[str]:
+    raw = {a["effect"] if isinstance(a, dict) else a for a in (case.get("authorizations") or []) if a}
+    if app is not None:
+        raw.update(case_capability_authorizations(case, app))
+    else:
+        raw.update(case_capability_authorizations(case))
+    task_effects = set(getattr(policy, "task_side_effects", None) or ("vpd_entry", "route_planning"))
+    return sorted(e for e in raw if isinstance(e, str) and e not in task_effects)
 
 
-def _can_ignore_unreferenced_templates(case, app, context):
-    declarations = ({k: v for k, v in case.items() if k not in REVIEW_METADATA},
-                    app.meta, app.targets, app.flows, app.states.states,
-                    app.states.interrupts, app.states.recipes, context.get("layout"),
-                    context.get("system_dialogs"))
-    return not _may_use_template(declarations)
-
-
-def _review_binding(ws, case: dict, app, knowledge, policy, context=None, *, context_schema=2) -> dict:
-    """Bind new reviews narrowly only when no template strategy can be declared.
-
-    Legacy bindings keep their original full-context algorithm: their digest alone
-    cannot prove which historical files were unused. Unknown schemas fail closed.
-    """
-    context = review_context(ws, app) if context is None else context
-    if context_schema not in (1, 2) or type(context_schema) is not int:
-        raise ValueError("unsupported review context schema")
-    bound_context = context
-    if context_schema == 2:
-        if _can_ignore_unreferenced_templates(case, app, context):
-            bound_context = {**context, "templates": {}}
-    result = {"case_id": case["id"], "content_hash": content_hash(case),
-              "dependency_hash": dependency_hash(case, app, knowledge),
-              "review_hash": sha256_obj({k: v for k, v in case.items() if k not in REVIEW_METADATA}),
-              "policy_hash": policy.hash, "context_hash": sha256_obj(bound_context)}
-    if context_schema == 2:
-        result["context_schema"] = 2
-    return result
+def _review_binding(ws, case: dict, app=None, knowledge=None, policy=None, context=None, **_kwargs) -> dict:
+    """精简语义绑定：仅锚定 case_id 与非任务类受控副作用授权，彻底废除五维文件哈希连坐失效。"""
+    return {
+        "case_id": case["id"],
+        "gated_authorizations": _requested_gated_effects(case, app, policy),
+    }
 
 
 def _complete_review(record) -> bool:
@@ -323,11 +217,7 @@ def _complete_review(record) -> bool:
 
 
 def _withdrawal(case: dict, record) -> tuple:
-    """Withdrawal persists through relabelling or removal/restoration of an old review.
-
-    A later matching approval event can renew it; this is local audit history, not
-    authentication or protection against deliberately rewriting both record and history.
-    """
+    """Withdrawal persists through relabelling or removal/restoration of an old review."""
     history = case.get("history") or []
     events = [(i, h) for i, h in enumerate(history)
               if isinstance(h, dict) and h.get("event") == "asset_review_revoked"]
@@ -343,42 +233,46 @@ def _withdrawal(case: dict, record) -> tuple:
     return True, revoked, ({k: event.get(k) for k in ("reviewer", "basis", "ts")} if revoked else None)
 
 
-def review_status(ws, case: dict, knowledge=None, app=None, policy=None, context=None, *, engine_files=None) -> dict:
+def _binding_compatible(recorded_binding, current_binding: dict) -> tuple[bool, list[str]]:
+    """Verify identity and ensure gated/supervised authorizations did not silently escalate."""
+    if not isinstance(recorded_binding, dict) or not recorded_binding:
+        return False, ["binding_missing"]
+    if recorded_binding.get("case_id") != current_binding["case_id"]:
+        return False, ["case_id"]
+    current_auth = set(current_binding.get("gated_authorizations") or [])
+    if "gated_authorizations" in recorded_binding:
+        approved_auth = set(recorded_binding.get("gated_authorizations") or [])
+    else:
+        # 兼容旧版多维哈希绑定记录：保留常规切车/登录前置，仅拦截向高风险控车或用户数据改写的静默提权
+        approved_auth = {"vehicle_selection", "account_state"}
+    if not (current_auth <= approved_auth):
+        return False, ["gated_authorizations"]
+    return True, []
+
+
+def review_status(ws, case: dict, knowledge=None, app=None, policy=None, context=None, **_kwargs) -> dict:
     from .knowledge import KnowledgeStore
     app = app or ws.app(case["app"])
     knowledge = knowledge or KnowledgeStore(ws.root)
     policy = policy or ws.policy()
     signals = exploration_signals(case)
-    files = review_snapshot.engine_files(Path(__file__).parent) if engine_files is None else engine_files
     record = case.get("asset_review")
     recorded_binding = record.get("binding") if isinstance(record, dict) else None
-    schema = recorded_binding.get("context_schema", 1) if isinstance(recorded_binding, dict) else 2
-    # Unknown or malformed schema cannot confer an approval; compare against the
-    # current format without silently downgrading it to the legacy algorithm.
-    schema_valid = type(schema) is int and schema in (1, 2)
-    schema = schema if schema_valid else 2
-    context = review_context(ws, app) if context is None else context
-    binding = _review_binding(ws, case, app, knowledge, policy, context, context_schema=schema)
-    if (schema == 1 and schema_valid and isinstance(recorded_binding, dict)
-            and binding != recorded_binding and _can_ignore_unreferenced_templates(case, app, context)):
-        # A legacy digest can prove the original context had an empty template
-        # manifest only if the complete original binding matches this alternate.
-        # Do not infer or reconstruct any nonempty historical manifest.
-        empty_context = {**context, "templates": {}}
-        prior_empty = _review_binding(ws, case, app, knowledge, policy, empty_context, context_schema=1)
-        if prior_empty == recorded_binding:
-            binding = prior_empty
+    binding = _review_binding(ws, case, app, knowledge, policy, context)
     complete = _complete_review(record)
     withdrawal_required, revoked, revocation = _withdrawal(case, record)
     lineage_issues = oracle_lineage_issues(case, knowledge)
-    required = bool(signals) or withdrawal_required or bool(lineage_issues)
-    valid = bool(complete and schema_valid and not revoked and record.get("binding") == binding and not lineage_issues)
+    refs, _, _ = _condition_references(case, app, knowledge)
+    conflicted = {kid for ids in knowledge.conflicts().values() for kid in ids}
+    oracle_conflicted = bool(refs & conflicted)
+    binding_ok, changed_fields = _binding_compatible(recorded_binding, binding) if complete else (False, [])
+    if oracle_conflicted:
+        changed_fields = sorted(set(changed_fields) | {"oracle_conflict"})
+    required = bool(signals) or withdrawal_required or bool(lineage_issues) or oracle_conflicted
+    valid = bool(complete and not revoked and binding_ok and not lineage_issues and not oracle_conflicted)
     evidence_verification = None
     if complete and record.get("review_kind") == "agent":
         from .review_routing import definition_blocker
-        # Approval is portable: recheck its binding and static rules, not the
-        # availability of the original workstation's files. New approval still
-        # verifies evidence in approve(); explicit review-route diagnoses raw.
         valid = bool(valid and definition_blocker(ws, case, knowledge, app, policy) is None
                      and isinstance(record.get("independent_ref"), str) and record["independent_ref"].strip()
                      and isinstance(record.get("evidence_run"), str)
@@ -386,26 +280,21 @@ def review_status(ws, case: dict, knowledge=None, app=None, policy=None, context
                      and isinstance(record.get("evidence_sha256"), str)
                      and re.fullmatch(r"[0-9a-f]{64}", record["evidence_sha256"]))
         evidence_verification = {"status": "not_checked", "affects_review_validity": False,
-                                 "reason": "复用既有审核只核绑定与静态规则，不要求本机原件；review-route可单独诊断原件"}
+                                 "reason": "复用既有审核只核身份与静态规则，不要求本机原件；review-route可单独诊断原件"}
     state = ("revoked" if revoked else "approved" if valid else
              "stale" if complete else "pending" if required else "not_required")
-    # Keep the potentially large manifest in the asset, not every run/suite brief.
     record_view = {k: v for k, v in record.items() if k != "engine_snapshot"} if isinstance(record, dict) else None
     return {"required": required, "valid": valid, "state": state, "origin_signals": signals,
-            "current": binding, "record": record_view,
-            "engine_changes": review_snapshot.engine_changes(record, files),
+            "current": binding, "changed_binding_fields": changed_fields, "record": record_view,
             **({"evidence_verification": evidence_verification} if evidence_verification else {}),
             **({"lineage_issues": lineage_issues} if lineage_issues else {}),
             **({"revocation": revocation} if revoked else {})}
 
 
-def require_review(ws, case: dict, knowledge=None, app=None, policy=None, context=None, *, engine_files=None) -> dict:
+def require_review(ws, case: dict, knowledge=None, app=None, policy=None, context=None, **_kwargs) -> dict:
     if case.get("status", "draft") not in {*NEXT, "regression"}:
         raise PermissionError(f"用例 {case.get('id')} 状态无效，不能晋级或批量执行")
-    info = review_status(ws, case, knowledge, app, policy, context,
-                         **({"engine_files": engine_files} if engine_files is not None else {}))
-    # Provenance metadata is not a replay/review hash input. Recheck current known
-    # self-origin even when a previous approval still has a matching binding.
+    info = review_status(ws, case, knowledge, app, policy, context)
     issues = info.get("lineage_issues")
     if issues:
         raise PermissionError(f"用例判据不独立，不能晋级或批量执行：{issues}")
@@ -413,7 +302,7 @@ def require_review(ws, case: dict, knowledge=None, app=None, policy=None, contex
         if info["state"] == "revoked":
             raise PermissionError(f"用例 {case['id']} 的资产审核已撤销；请由人重新审查后执行 case approve "
                                   f"{case['id']} --reviewer <人> --basis <依据>。撤销不改写历史结论或授予动作权限")
-        why = "审核失效：内容、审阅语义或执行依赖已变" if info["state"] == "stale" else "尚无有效资产审核"
+        why = "审核失效：用例身份不匹配、受控副作用扩大或判据冲突" if info["state"] == "stale" else "尚无有效资产审核"
         origin = " 来自探索/会话" if info["origin_signals"] else ""
         raise PermissionError(f"用例 {case['id']}{origin}，{why}；先用 case review-route 分流，再经相应评审执行 case approve "
                               f"{case['id']} --reviewer <评审人> --basis <依据>。审核不代替 Oracle 确认或动作授权")
@@ -497,10 +386,8 @@ def approve(ws, case_id: str, knowledge, reviewer: str, basis: str, *, review_ki
                         and origin["type"] in EXPLORATION_ORIGINS):
         session_origin = "source:session" in signals or "step:from_session" in signals
         case["origin"] = {"type": "session" if session_origin else "exploration", "inferred_from": signals}
-    files = review_snapshot.engine_files(Path(__file__).parent)
     binding = _review_binding(ws, case, app, knowledge, policy)
-    record = {"schema": 1, "reviewer": reviewer.strip(), "basis": basis.strip(), "ts": now_iso(), "binding": binding,
-              "engine_snapshot": review_snapshot.capture(files)}
+    record = {"schema": 1, "reviewer": reviewer.strip(), "basis": basis.strip(), "ts": now_iso(), "binding": binding}
     if routing is not None:
         record.update(review_kind="agent", independent_ref=independent_ref.strip(),
                       evidence_run=routing["evidence_run"], evidence_sha256=routing["evidence_sha256"])
@@ -1237,23 +1124,15 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
 
 
 def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
-    """用例成熟度（能否稳定复测）与产品状态（是否符合要求）分开判断。
-    当前内容版本下，最近一次待确认/阻塞的重放之后至少 2 次来自不同运行、结论确定的重放，
-    且该版本下所有确定结论一致：全部通过 → conforming；全部失败且失败特征相同 → known_failure（需登记缺陷单）。
-    混合说明不稳定；后续运行须在全部不确定运行完成后开始，不能靠录入顺序推断。
-    显式证明零执行/零下发/无产品观测的前置阻塞仅留历史，不计覆盖也不重置。"""
+    """用例成熟度与产品状态分开判断（废除 content_hash / dependency_hash 对历史有效重放的连坐清空）。
+    最近一次待确认/阻塞的重放之后至少 2 次来自不同运行、结论确定的重放，且所有确定结论一致：
+    全部通过 → conforming；全部失败且失败特征相同 → known_failure（需登记缺陷单）。"""
     h = content_hash(case)
     history = case.get("replays", [])
-    cur = [r for r in history if r["hash"] == h]
-    # deps 给定时，重放也要在同一份依赖定义（目标/状态/判据）下跑的；没记依赖指纹的旧重放无法证明，不计入
-    stale = [r for r in cur if deps is not None and r.get("deps") != deps]
-    cur = [r for r in cur if r not in stale]
-    relevant = {r["run_id"] for r in cur}
+    stale = []
     runs, differences = {}, {}
     for row in history:
         run_id = row["run_id"]
-        if run_id not in relevant:
-            continue
         if run_id not in runs:
             runs[run_id] = row
         else:

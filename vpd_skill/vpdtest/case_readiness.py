@@ -5,7 +5,6 @@ from pathlib import Path
 import traceback
 
 from . import cases as C
-from . import review_snapshot
 from .knowledge import KnowledgeStore, item_status
 
 
@@ -138,7 +137,7 @@ def _one(ws, cid, knowledge, policy, to, reviewer, allow_offline, known_issue,
         stage = "definition"
         row["issues"] = C.lint(case, app, knowledge, policy)
         stage = "replay"
-        basis = C.replay_basis(case, review["current"]["dependency_hash"])
+        basis = C.replay_basis(case)
         row["replay"] = {k: basis[k] for k in
                          ("ok", "why", "hash", "count", "replays", "ignored", "coverage", "product", "signature", "conflicts")
                          if k in basis}
@@ -201,11 +200,9 @@ def readiness(ws, case_ids=None, *, to=None, reviewer=None, allow_offline=False,
     except Exception:
         knowledge = live_knowledge
     policy = ws.policy()
-    files = review_snapshot.engine_files(Path(C.__file__).parent)
     apps, contexts = {}, {}
     rows = [_one(ws, cid, knowledge, policy, to, reviewer, allow_offline, known_issue,
-                 apps=apps, contexts=contexts, engine_files=files,
-                 role_defs=role_defs, case_roles=case_roles) for cid in ids]
+                 apps=apps, contexts=contexts, role_defs=role_defs, case_roles=case_roles) for cid in ids]
     source = Counter(r["source"] for r in rows)
     errors = sum("error" in r for r in rows)
     present_rows = [r for r in rows if r.get("source") == "present" and "asset_role" in r]

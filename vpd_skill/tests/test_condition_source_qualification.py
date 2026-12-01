@@ -251,36 +251,3 @@ def test_actual_runner_never_dispatches_from_hidden_or_erroneous_condition_sourc
         assert result["execution_error"]["attribution"] == "tool"
 
 
-@pytest.mark.parametrize("consumer", ["assertion_guard", "step_when", "oracle_guard"])
-def test_only_used_condition_contract_invalidates_old_replays(condition_rig, monkeypatch, consumer):
-    from vpdtest import cases
-    ws, case, _ = condition_rig
-    app, kn = ws.app(APP), KnowledgeStore(ws.root)
-    if consumer != "assertion_guard":
-        case["assertions"][1].pop("guard")
-        if consumer == "step_when":
-            case["steps"].append({"id": "S2", "action": "wait", "when": {"condition": "fault", "equals": True}})
-        else:
-            items = {"items": kn.items()}
-            rule = case["assertions"][1]["oracle_refs"][0]
-            next(item for item in items["items"] if item["id"] == rule)["condition_requirements"] = {"fault": True}
-            write_json(kn.path, items)
-    current = dependency_hash(case, app, kn)
-    plain = deepcopy(case)
-    plain.pop("conditions")
-    plain["steps"] = plain["steps"][:1]
-    plain["assertions"] = [plain["assertions"][0]]
-    plain_current = dependency_hash(plain, app, kn)
-    original = cases.sha256_obj
-    def without_new_contract(value):
-        return original({k: v for k, v in value.items() if k != "condition_evidence_contract"})
-    monkeypatch.setattr(cases, "sha256_obj", without_new_contract)
-    old = dependency_hash(case, app, kn)
-    assert old != current
-    assert dependency_hash(plain, app, kn) == plain_current
-    coverage = {"assertions": [{"id": a["id"], "result": "pass", "verified": True, "applicable": True}
-                               for a in case["assertions"]]}
-    history = {**case, "replays": [{"run_id": f"old-{i}", "hash": cases.content_hash(case), "deps": old,
-                                    "verdict": "passed", "coverage": coverage} for i in range(2)]}
-    assert replay_basis(history, old)["ok"]
-    assert not replay_basis(history, current)["ok"]

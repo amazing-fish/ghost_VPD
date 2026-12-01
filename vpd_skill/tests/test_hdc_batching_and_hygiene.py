@@ -447,19 +447,19 @@ def test_experience_upsert_deduplicates_wait_timeout_by_key(ws):
     assert xs.get(first["id"])["change"]["timeout_s"] == 13.5
 
 
-def test_case_readiness_reuses_single_engine_snapshot_and_knowledge_snapshot(ws, monkeypatch):
-    from vpdtest import case_readiness, review_snapshot
-    orig_engine = review_snapshot.engine_files
+def test_case_readiness_reuses_single_knowledge_snapshot_without_engine_hashing(ws, monkeypatch):
+    from vpdtest import case_readiness
+    orig_snap = KnowledgeStore.snapshot
     calls = []
 
-    def counting_engine(engine_dir):
-        calls.append(engine_dir)
-        return orig_engine(engine_dir)
+    def counting_snap(self):
+        calls.append(1)
+        return orig_snap(self)
 
-    monkeypatch.setattr(review_snapshot, "engine_files", counting_engine)
+    monkeypatch.setattr(KnowledgeStore, "snapshot", counting_snap)
     out = case_readiness.readiness(ws, ["TC-HM-S01", "TC-MOTOR-HM-002", "TC-MOTOR-HM-003"])
     assert out["summary"]["requested"] == 3 and out["summary"]["analysis_errors"] == 0
-    assert len(calls) == 1  # 单次批量盘点只哈希引擎源码一次，而非每例重复读取
+    assert len(calls) == 1
 
 
 def test_knowledge_snapshot_indexed_get_and_oracle_status_remain_immutable(ws):

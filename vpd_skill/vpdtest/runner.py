@@ -344,10 +344,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                step_ids={s["id"] for s in case["steps"]},
                                capability_preconditions=cap_results)
         known = case.get("product_status") or {}
-        if known.get("status") == "known_failure" and known.get("since_hash") != content_hash(case):
-            verdict["product_status_stale"] = {"since_hash": known.get("since_hash"), "content_hash": content_hash(case),
-                                               "note": "用例内容已变更，需要重新晋级"}
-        elif known.get("status") == "known_failure":
+        if known.get("status") == "known_failure":
             # 已知缺陷用例：结论照常判定，另外说明缺陷是否仍按同一特征复现（不把失败改成通过）
             sig = verdict.get("failure_signature")
             reproduced = bool(verdict.get("product_failed") and sig == known.get("signature"))

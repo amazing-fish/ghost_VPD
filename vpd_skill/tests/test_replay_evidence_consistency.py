@@ -74,15 +74,6 @@ def test_exact_and_timestamp_duplicates_count_once_without_moving_first_position
     assert [r["run_id"] for r in basis["ignored"]] == ["r1", "blocked"]
 
 
-@pytest.mark.parametrize("old", [{"hash": "old"}, {"deps": "old"}])
-def test_unrelated_old_id_conflicts_do_not_block_current_runs(old):
-    case = asset()
-    case["replays"] = [replay(case, "old", **old), replay(case, "old", alerts=1, **old),
-                       replay(case, "r1"), replay(case, "r2")]
-    basis = C.replay_basis(case, "current")
-    assert basis["ok"] and basis["replays"] == ["r1", "r2"]
-
-
 @pytest.mark.parametrize("signature,expected", [(["A"], False), (["B"], True), ([], False), (None, False)])
 def test_all_current_decisive_failure_signatures_must_match(signature, expected):
     case = asset()
@@ -98,8 +89,6 @@ def test_all_current_decisive_failure_signatures_must_match(signature, expected)
         assert basis["signature"] == ["B"] and basis["replays"] == ["r1", "r2"]
     else:
         assert "失败特征不一致" in basis["why"]
-    early["hash"] = "old"
-    assert C.replay_basis(case, "current")["ok"]
 
 
 def recorded_run(case, **changes):
