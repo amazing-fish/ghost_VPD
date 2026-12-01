@@ -267,7 +267,9 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             if ok:
                 break
             blocker_type = (rec.get("blocker") or {}).get("type")
-            if rec.get("status") == "target_obscured" and blocker_type in _DISMISSIBLE_INPUT_OVERLAY_TYPES and focus_attempt == 0:
+            if (rec.get("status") == "target_obscured"
+                    and blocker_type in _DISMISSIBLE_INPUT_OVERLAY_TYPES
+                    and focus_attempt == 0 and not pre_overlay):
                 rt.send_back(f"{prefix}_dismiss_{blocker_type.lower()}")
                 rt.sleep(0.25)
                 obs, tree = rt.observe_fast(f"login_after_{prefix}_focus_overlay")

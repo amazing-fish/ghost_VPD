@@ -315,7 +315,7 @@ def test_issue326_sheetwrapper_fails_closed_if_persistent_and_unknown_blocker_no
     dev1.launch(dev1.bundle, "XCarApp:EntryAbility")
     res1 = login_app(ws, ws.app("motor_hm"), dev1, authorize=["account_state"])
     assert res1["status"] == "blocked" and "target_obscured" in res1["reason"]
-    assert back_count[0] <= 2  # strictly bounded, never loops
+    assert back_count[0] == 1  # strictly one controlled back for blocked focus
 
     back_count[0] = 0
     dev2 = ReplayDevice(world_path)
@@ -495,11 +495,23 @@ def test_issue322_unlock_actions_reported_separately_from_capability_actions(ws,
 
 def test_issue135_runtime_vin_tail_validation_rejects_injection_and_preserves_k89_readiness(ws):
     case = ws.load_case("TC-QK-240")
+    assert runtime_data.prepare(case, {"vin_tail": "0228"}) == {"vin_tail": "0228"}
     assert runtime_data.prepare(case, {"vin_tail": "002685"}) == {"vin_tail": "002685"}
     assert runtime_data.prepare(case, {"vin_tail": "S01395"}) == {"vin_tail": "S01395"}
-    for bad in ("000228' or '1'='1", "000 228", "VIN/../../x", "0" * 18):
-        with pytest.raises(ValueError, match="vin_tail"):
+    # switch_vehicle only matches (后6位)/(后六位) -> reject >6 chars before device creation
+    for bad in ("1000228", "000228' or '1'='1", "000 228", "VIN/../../x", "0" * 18):
+        with pytest.raises(ValueError, match="vin_tail|switch_vehicle"):
             runtime_data.prepare(case, {"vin_tail": bad})
+    # Capability vin_tail slots preserve 1-17 char alphanumeric support
+    cap_case = {
+        "test_data": {"target_vin": {"runtime": True}},
+        "requires_capabilities": [{"capability": "vehicle_vin", "vin_tail": "${var:target_vin}"}],
+        "steps": [],
+    }
+    assert runtime_data.prepare(cap_case, {"target_vin": "1000228"}) == {"target_vin": "1000228"}
+    assert runtime_data.prepare(cap_case, {"target_vin": "ABCDEFGH123456789"}) == {"target_vin": "ABCDEFGH123456789"}
+    with pytest.raises(ValueError, match="1-17"):
+        runtime_data.prepare(cap_case, {"target_vin": "A" * 18})
 
     report = readiness(ws)
     assert report["summary"]["analysis_errors"] == 0
@@ -510,3 +522,41 @@ def test_issue135_runtime_vin_tail_validation_rejects_injection_and_preserves_k8
         row = next(r for r in report["results"] if r["case"] == cid)
         assert row["review"]["state"] == "approved" and row["review"]["valid"] is True
         assert row["promotion"]["status"] == "eligible"
+
+
+def test_coderabbit_preflight_blocks_on_anomaly_system_dialog_without_running_steps(ws, tmp_path):
+    from vpdtest.runner import run_case
+    world_path = tmp_path / "motor_anomaly_preflight.json"
+    write_json(world_path, {
+        "bundle": "app.huawei.hmos.motor",
+        "app_version": "3.0.3.200",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar"},
+        "initial": {"installed": True, "foreground": "app.huawei.hmos.motor", "system_dialog": "no_handler"},
+        "launch_screen": "car_tab",
+        "screens": {
+            "car_tab": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "TabBar", "b": [0, 2600, 1320, 2848], "children": [
+                    {"t": "Column", "b": [480, 2620, 780, 2820], "click": True, "sel": True, "children": [
+                        {"t": "Text", "text": "爱车", "b": [520, 2660, 720, 2760]}
+                    ]},
+                ]},
+            ]}},
+            "no_handler": {
+                "kind": "system_dialog",
+                "window_name": "SCBSysDialogDefault3",
+                "root": {"t": "Dialog", "b": [120, 900, 1200, 1500], "children": [
+                    {"t": "Text", "text": "暂无可用打开方式", "b": [200, 980, 1100, 1080]},
+                    {"t": "Button", "id": "advanced_dialog_button_0", "text": "知道了",
+                     "b": [400, 1300, 920, 1420], "click": True, "dismiss_system_dialog": True},
+                ]},
+            },
+        },
+    })
+    run = run_case(ws, "TC-MOTOR-HM-001", device_spec="replay:" + str(world_path), propose=False)
+    assert run["preflight"]["ok"] is False
+    assert any(c.get("check") == "system_dialog_capability" and c.get("error_class") == "system_dialog_anomaly"
+               for c in run["preflight"]["checks"])
+    assert run["actions"] == 0
+    assert all(s["outcome"] == "not_run" for s in run["steps"])
+    assert run["verdict"]["verdict"] == "blocked"
