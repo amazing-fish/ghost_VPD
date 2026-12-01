@@ -67,6 +67,22 @@ CAPABILITY_SPECS: dict[str, dict] = {
         "success_statuses": frozenset({"ready"}),
         "targets": ("qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_ads", "qk_home_park_name"),
     },
+    "search_spot": {
+        "apps": ("qiankun_hm",),
+        "required_params": ("query",),
+        "allowed_params": ("query", "mode", "expect_park", "vin_tail", "timeout_s"),
+        "max_timeout_s": 60.0,
+        "success_statuses": frozenset({"found"}),
+        "targets": ("qk_search_entry", "qk_search_input", "qk_search_same_park_result_header", "qk_search_name_result_row"),
+    },
+    "start_plan": {
+        "apps": ("qiankun_hm",),
+        "required_params": (),
+        "allowed_params": ("mode", "query", "vin_tail", "timeout_s"),
+        "max_timeout_s": 90.0,
+        "success_statuses": frozenset({"planned"}),
+        "targets": ("qk_default_spot", "qk_search_entry", "qk_search_input", "qk_spot_route_btn", "qk_start"),
+    },
 }
 
 _STEP_META_KEYS = frozenset({
@@ -259,6 +275,18 @@ def validate_capability_spec(entry, app_id: str, field: str) -> list[dict]:
             if not isinstance(val, str) or not SECRET_KEY_RE.fullmatch(val):
                 issues.append({"field": f"{field}.{key_field}",
                                "problem": f"{key_field} 只接受大写字母/数字/下划线键名，不接受明文凭据"})
+    if "query" in spec and spec["query"] is not None:
+        q = str(spec["query"])
+        if not q or any(ch.isspace() for ch in q):
+            issues.append({"field": f"{field}.query", "problem": "query 须为非空且不含空白字符的字符串"})
+    if cap == "search_spot" and "mode" in spec and spec["mode"] not in ("name", "code"):
+        issues.append({"field": f"{field}.mode", "problem": "search_spot mode 须为 name 或 code"})
+    if cap == "start_plan":
+        mode_val = spec.get("mode", "default_spot")
+        if mode_val not in ("default_spot", "search"):
+            issues.append({"field": f"{field}.mode", "problem": "start_plan mode 须为 default_spot 或 search"})
+        elif mode_val == "search" and not spec.get("query"):
+            issues.append({"field": f"{field}.query", "problem": "start_plan mode=search 时必须提供 query"})
     if "auto_login" in spec and type(spec["auto_login"]) is not bool:
         issues.append({"field": f"{field}.auto_login", "problem": "auto_login 须为布尔值"})
     if "timeout_s" in spec:
@@ -276,6 +304,16 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
         return ("account_state",)
     if cap == "vehicle_vin":
         return ("vehicle_selection",)
+    if cap == "search_spot":
+        effects = ["vpd_entry"]
+        if spec.get("vin_tail") not in (None, ""):
+            effects.append("vehicle_selection")
+        return tuple(effects)
+    if cap == "start_plan":
+        effects = ["vpd_entry", "route_planning"]
+        if spec.get("vin_tail") not in (None, ""):
+            effects.append("vehicle_selection")
+        return tuple(effects)
     if cap == "vpd_ready":
         effects = ["vpd_entry"]
         if spec.get("vin_tail") not in (None, ""):
@@ -293,6 +331,16 @@ def capability_target_refs(spec: dict) -> tuple[str, ...]:
     if not meta:
         return ()
     refs: list[str] = list(meta.get("targets", ()))
+    if cap == "search_spot":
+        effects = ["vpd_entry"]
+        if spec.get("vin_tail") not in (None, ""):
+            effects.append("vehicle_selection")
+        return tuple(effects)
+    if cap == "start_plan":
+        effects = ["vpd_entry", "route_planning"]
+        if spec.get("vin_tail") not in (None, ""):
+            effects.append("vehicle_selection")
+        return tuple(effects)
     if cap == "vpd_ready":
         if spec.get("vin_tail") not in (None, ""):
             refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
@@ -428,6 +476,21 @@ class CapabilityRuntime:
         rec = {
             "step": step_name,
             "target": tid,
+            "status": "ok" if res.ok else (att.get("status") or res.error_class or "failed"),
+            "sent": res.sent,
+            "action_required": bool(att.get("action_required")),
+        }
+        if att.get("execution_error"):
+            rec["execution_error"] = att["execution_error"]
+        self.steps.append(rec)
+        return bool(res.ok), rec
+
+    def send_key(self, step_name: str, key_name: str) -> tuple[bool, dict]:
+        att = {"action": key_name, "step_id": f"{self.prefix}_{step_name}"}
+        res = self.dispatcher.send("key", key_name, preconditions=self.dispatcher.app_conditions("tap"), att=att)
+        rec = {
+            "step": step_name,
+            "action": f"key:{key_name}",
             "status": "ok" if res.ok else (att.get("status") or res.error_class or "failed"),
             "sent": res.sent,
             "action_required": bool(att.get("action_required")),

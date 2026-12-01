@@ -13,7 +13,7 @@ def _preserves_account_session(op, args, tap, att, result) -> bool:
         return False
     if op == "swipe":
         return True
-    if op == "key" and args == ("back",) and att.get("action") == "back":
+    if op == "key" and args in (("back",), ("enter",)) and att.get("action") in ("back", "enter"):
         return True
     if op == "tap" and tap is not None:
         return (tap.get("target") or {}).get("side_effect") in _SESSION_SAFE_EFFECTS

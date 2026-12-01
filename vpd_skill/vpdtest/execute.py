@@ -2019,6 +2019,34 @@ class Executor:
                     sleep=ctx.sleep,
                     _ctx=ctx,
                 )
+            elif cap_name == "search_spot":
+                from .vpd_nav import search_spot_app
+                q_val = ctx.params.subst(spec["query"], params_local) if ctx.params else spec["query"]
+                timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 15.0
+                cap_res = search_spot_app(
+                    ctx.ws, ctx.app, ctx.device,
+                    query=str(q_val),
+                    mode=spec.get("mode", "name"),
+                    expect_park=spec.get("expect_park"),
+                    vin_tail=vin_tail,
+                    authorize=ctx.authorized,
+                    timeout_s=timeout_val,
+                    store=ctx.store, sleep=ctx.sleep, _ctx=ctx,
+                )
+            elif cap_name == "start_plan":
+                from .vpd_nav import start_plan_app
+                q_raw = spec.get("query")
+                q_val = (ctx.params.subst(q_raw, params_local) if (ctx.params and q_raw) else q_raw)
+                timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 25.0
+                cap_res = start_plan_app(
+                    ctx.ws, ctx.app, ctx.device,
+                    mode=spec.get("mode", "default_spot"),
+                    query=str(q_val) if q_val is not None else None,
+                    vin_tail=vin_tail,
+                    authorize=ctx.authorized,
+                    timeout_s=timeout_val,
+                    store=ctx.store, sleep=ctx.sleep, _ctx=ctx,
+                )
             elif cap_name == "vpd_ready":
                 from .vpd_nav import enter_vpd_app
                 auto_login = bool(spec.get("auto_login", False))

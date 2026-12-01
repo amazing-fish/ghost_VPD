@@ -470,6 +470,9 @@ class ReplayDevice:
             self._clear_bind = None
 
     def key(self, name: str) -> DeviceResult:
+        if name == "enter":
+            self.state.setdefault("flags", {})["search_submitted"] = True
+            return self._res("key_enter", raw="keyEvent 2054")
         if name in ("move_end", "delete"):
             # 清空能力的逐键回放：中途预算耗尽时保留已删除的部分。
             bind = getattr(self, "_clear_bind", None)
