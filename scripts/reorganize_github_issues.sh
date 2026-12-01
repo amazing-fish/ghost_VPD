@@ -48,7 +48,7 @@ close_if_open() {
     return
   fi
   local state
-  state="$(gh issue view "$num" --repo "$REPO" --json state --jq '.state' 2>/dev/null || true)"
+  state="$(gh issue view "$num" --repo "$REPO" --json state --jq '.state')"
   if [[ "$state" == "CLOSED" ]]; then
     echo "[SKIP] #$num is already CLOSED"
     return
@@ -64,7 +64,9 @@ sync_progress_comment() {
     run_gh "Sync Step 1 progress to P1 #$num (marker: $marker)" issue comment "$num" --repo "$REPO" --body "$full_body"
     return
   fi
-  if gh api "repos/${REPO}/issues/${num}/comments" --paginate --jq '.[].body' 2>/dev/null | grep -Fq "$marker"; then
+  local existing
+  existing="$(gh api "repos/${REPO}/issues/${num}/comments" --paginate --jq '.[].body')"
+  if grep -Fq "$marker" <<<"$existing"; then
     echo "[SKIP] Progress comment marker ${marker} already present on #${num}"
     return
   fi

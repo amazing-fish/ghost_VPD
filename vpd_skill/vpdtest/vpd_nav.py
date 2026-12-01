@@ -496,6 +496,7 @@ import re
 _LOADING_MARKERS = ("正在加载", "加载中", "搜索中")
 _FLOOR_RE = re.compile(r"^(?:[BLF]\d+层?|负?\d+层)$", re.IGNORECASE)
 _SPOT_CODE_RE = re.compile(r"^[A-Za-z]{0,4}\d+[A-Za-z0-9_-]*$")
+_ROW_METADATA_LABELS = frozenset({"路线", "去这里", "默认", "收藏", "已收藏", "上车点", "下车点", "电梯口", "充电桩"})
 
 
 def _extract_matched_spot_row(app, tree, obs, query: str, mode: str) -> tuple[str, Optional[dict], Optional[str]]:
@@ -528,7 +529,20 @@ def _extract_matched_spot_row(app, tree, obs, query: str, mode: str) -> tuple[st
             continue
         if n.id.startswith("searchPoiSpot_") or (n.type == "Row" and any(a.id == "search_list" for a in tree.ancestors(n))):
             texts = [t.strip() for t in tree.subtree_texts(n) if (t or "").strip()]
-            if query in texts or (mode == "code" and any(query == t or t.endswith(f"-{query}") for t in texts)):
+            if mode == "code":
+                code_candidates = [
+                    t for t in texts
+                    if not _FLOOR_RE.fullmatch(t) and t not in _ROW_METADATA_LABELS
+                    and (_SPOT_CODE_RE.fullmatch(t) or "-" in t)
+                ]
+                matched = any(query == t or t.endswith(f"-{query}") for t in code_candidates)
+            else:
+                name_candidates = [
+                    t for t in texts
+                    if not _FLOOR_RE.fullmatch(t) and t not in _ROW_METADATA_LABELS
+                ]
+                matched = query in name_candidates
+            if matched:
                 rows.append((n, texts))
     # Deduplicate ancestor/descendant wrappers keeping innermost row
     leaf_rows = [

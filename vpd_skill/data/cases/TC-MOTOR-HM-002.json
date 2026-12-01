@@ -296,7 +296,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "9103c676d031dff6"
           },
           {
             "id": "A2",
@@ -329,7 +330,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "2afab704e4731f11"
           }
         ],
         "verified": [
@@ -474,7 +476,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "9103c676d031dff6"
           },
           {
             "id": "A2",
@@ -507,7 +510,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "2afab704e4731f11"
           }
         ],
         "verified": [
@@ -653,7 +657,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "9103c676d031dff6"
           },
           {
             "id": "A2",
@@ -686,7 +691,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "2afab704e4731f11"
           }
         ],
         "verified": [
@@ -832,7 +838,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "9103c676d031dff6"
           },
           {
             "id": "A2",
@@ -865,7 +872,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "2afab704e4731f11"
           }
         ],
         "verified": [
@@ -1011,7 +1019,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "9103c676d031dff6"
           },
           {
             "id": "A2",
@@ -1044,7 +1053,8 @@
               "app": "motor_hm",
               "app_version": "3.0.3.200",
               "device_form": "bar"
-            }
+            },
+            "spec_hash": "2afab704e4731f11"
           }
         ],
         "verified": [

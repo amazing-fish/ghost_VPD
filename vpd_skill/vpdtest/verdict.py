@@ -395,12 +395,13 @@ def _cancelled_applicability(a, step, steps, load, app, definitions, guards):
             "reason": "前置步骤的明确不适用原因在取消本步骤时仍成立；未执行且不计通过"}
 
 
-def evaluate_assertion(a: dict, steps: dict, load: Callable, knowledge, app, conditions=None) -> dict:
+def evaluate_assertion(a: dict, steps: dict, load: Callable, knowledge, app, conditions=None,
+                       *, spec_hash: Optional[str] = None) -> dict:
     """先选择适用断言，再评价预先声明的响应；不从响应反推前置。"""
     from .cases import assertion_spec_hash
     definitions = conditions if conditions is not None else getattr(app, "meta", {}).get("conditions", {})
     out = {"id": a["id"], "type": a["type"], "desc": a.get("desc", ""),
-           "spec_hash": assertion_spec_hash(a),
+           "spec_hash": spec_hash or assertion_spec_hash(a),
            "advisory": bool(a.get("advisory")), "oracle_refs": a.get("oracle_refs", []),
            "severity": a.get("severity", "major"), "at": a.get("at"), "verified": False,
            "applicable": None, "facts": dict(knowledge.facts or {})}

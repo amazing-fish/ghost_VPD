@@ -2042,12 +2042,14 @@ class Executor:
             elif cap_name == "search_spot":
                 from .vpd_nav import search_spot_app
                 q_val = ctx.params.subst(spec["query"], params_local) if ctx.params else spec["query"]
+                ep_raw = spec.get("expect_park")
+                ep_val = (ctx.params.subst(ep_raw, params_local) if (ctx.params and ep_raw is not None) else ep_raw)
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 15.0
                 cap_res = search_spot_app(
                     ctx.ws, ctx.app, ctx.device,
                     query=str(q_val),
                     mode=spec.get("mode", "name"),
-                    expect_park=spec.get("expect_park"),
+                    expect_park=str(ep_val) if ep_val is not None else None,
                     vin_tail=vin_tail,
                     authorize=ctx.authorized,
                     timeout_s=timeout_val,

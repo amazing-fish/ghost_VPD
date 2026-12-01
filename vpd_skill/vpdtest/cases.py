@@ -1125,7 +1125,9 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
             coverage = row.get("coverage") or {}
             actual = next((a for a in coverage.get("assertions") or [] if a.get("id") == aid), None)
             spec_ok = (actual is not None and (
-                "spec_hash" not in actual or actual.get("spec_hash") == expected_spec_hash
+                actual.get("spec_hash") == expected_spec_hash
+                if "spec_hash" in actual
+                else row.get("hash") == current_hash
             ))
             if (spec_ok and actual.get("verified") is True and actual.get("applicable") is True
                     and actual.get("result") in ("pass", "fail") and not has_execution_error(row)):

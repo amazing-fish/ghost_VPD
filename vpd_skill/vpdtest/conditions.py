@@ -265,11 +265,15 @@ def _identity(spec: dict, obs: dict, tree, app) -> tuple:
         identity_mode = target.get("identity_mode", "text") if isinstance(target, dict) else "text"
         if identity_mode == "container_id":
             value = (node.id or "").strip()
+            obs_id = (obs.get("obs_id") or "").strip() if isinstance(obs, dict) else ""
             evidence[key]["value"] = value
             evidence[key]["identity_mode"] = "container_id"
             if not value:
                 return scope, evidence, f"当前 {key} 会话容器目标没有可核对 id", None
-            scope[key] = f"container:{value}"
+            if not obs_id:
+                return scope, evidence, f"当前 {key} 会话容器缺少 obs_id，无法限定单次观测范围", None
+            # 会话容器本身不携带独立车辆标识，因此强制绑定 obs_id，仅允许同次观测即时取证、禁止跨观测沿用
+            scope[key] = f"container:{value}@{obs_id}"
         else:
             value = node.text.strip()
             evidence[key]["value"] = value

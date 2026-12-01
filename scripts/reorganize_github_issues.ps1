@@ -69,8 +69,11 @@ function Invoke-GhIdempotentClose {
         Write-Host "[DRY-RUN] Close #$Num (idempotent: skip if already CLOSED)`n  -> gh issue close $Num --repo $Repo --reason $Reason --comment <body...>" -ForegroundColor Cyan
         return
     }
-    $state = (& gh issue view "$Num" --repo $Repo --json state --jq ".state" 2>$null)
-    if ($LASTEXITCODE -eq 0 -and "$state".Trim() -eq "CLOSED") {
+    $state = (& gh issue view "$Num" --repo $Repo --json state --jq ".state")
+    if ($LASTEXITCODE -ne 0) {
+        throw "gh issue view failed for #$Num; refusing to close without verifying state"
+    }
+    if ("$state".Trim() -eq "CLOSED") {
         Write-Host "[SKIP] #$Num is already CLOSED" -ForegroundColor DarkGray
         return
     }
@@ -87,8 +90,11 @@ function Invoke-GhIdempotentComment {
         Write-Host "[DRY-RUN] Sync Step 1 code status to P1 #$Num (idempotent marker: $Marker)`n  -> gh issue comment $Num --repo $Repo --body <body+marker>" -ForegroundColor Cyan
         return
     }
-    $existing = (& gh api "repos/$Repo/issues/$Num/comments" --paginate --jq ".[].body" 2>$null)
-    if ($LASTEXITCODE -eq 0 -and ($existing -join "`n").Contains($Marker)) {
+    $existing = (& gh api "repos/$Repo/issues/$Num/comments" --paginate --jq ".[].body")
+    if ($LASTEXITCODE -ne 0) {
+        throw "gh comment query failed for #$Num; refusing to post duplicate progress comment"
+    }
+    if (($existing -join "`n").Contains($Marker)) {
         Write-Host "[SKIP] Progress comment marker $Marker already present on #$Num" -ForegroundColor DarkGray
         return
     }

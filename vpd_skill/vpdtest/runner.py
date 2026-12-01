@@ -335,7 +335,15 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 bind_step_scenes(result.get("sub_steps") or [], result.get("oracle_refs") or inherited)
         bind_step_scenes(steps)
 
-        assertions = [evaluate_assertion(runtime_data.bind_assertion(a, runtime_values), by_id, load, knowledge, app, condition_defs) for a in case.get("assertions", [])]
+        from .cases import assertion_spec_hash
+        assertions = [
+            evaluate_assertion(
+                runtime_data.bind_assertion(a, runtime_values),
+                by_id, load, knowledge, app, condition_defs,
+                spec_hash=assertion_spec_hash(a),
+            )
+            for a in case.get("assertions", [])
+        ]
         for assertion in assertions:
             if assertion.get("guard"):
                 store.event("assertion_selected", assertion=assertion["id"], guard=assertion["guard"],

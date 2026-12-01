@@ -137,7 +137,7 @@ def test_issue322_enter_key_subpage_ready_and_search_quiescence(ws, tmp_path):
     assert ev["status"] == "ready" and ev["method"] == "already_subpage" and ev["actions"] == 0
 
     # 2) search-spot explicitly submits ENTER (setting search_submitted flag) and finds 4号车位!
-    ss = search_spot_app(ws, app, dev, query="4号车位", mode="code")
+    ss = search_spot_app(ws, app, dev, query="4号车位", mode="name")
     assert ss["status"] == "found"
     assert any(s.get("step") == "submit_search" and s.get("status") == "ok" for s in ss["steps"])
     assert ss["matched_row"]["floor"] == "L1层"
@@ -262,9 +262,19 @@ def test_coderabbit_fixes_vehicle_fault_runtime_evaluation(ws):
     })
     guard = {"condition": "vehicle_fault", "equals": True}
     r_fault = evaluate_guard(guard, app.meta["conditions"], {}, None, app, obs, fault_tree)
-    assert r_fault["status"] == "true" and r_fault["scope"]["vehicle"] == "container:VPD_HOME_VIEW"
+    assert r_fault["status"] == "true" and r_fault["scope"]["vehicle"] == "container:VPD_HOME_VIEW@obs-vf-1"
     r_ok = evaluate_guard(guard, app.meta["conditions"], {}, None, app, obs, healthy_tree)
-    assert r_ok["status"] == "false" and r_ok["scope"]["vehicle"] == "container:VPD_HOME_VIEW"
+    assert r_ok["status"] == "false" and r_ok["scope"]["vehicle"] == "container:VPD_HOME_VIEW@obs-vf-1"
+    # Cross-observation carry must be rejected even at same action_epoch (protects against external vehicle switch)
+    obs2 = {**obs, "obs_id": "obs-vf-2", "clock_s": 11.0}
+    r_cross = evaluate_guard(
+        {"condition": "vehicle_fault", "equals": True, "at": "S1"},
+        app.meta["conditions"],
+        {"S1": {"outcome": "passed", "final_obs": "obs-vf-1"}},
+        lambda _oid: (obs, fault_tree),
+        app, obs2, fault_tree,
+    )
+    assert r_cross["status"] == "unknown"
 
 
 def test_coderabbit_fixes_legacy_binding_and_replay_coverage():
@@ -499,5 +509,97 @@ def test_coderabbit_fixes_clear_text_failure_and_pending_tree_not_empty_result(w
     monkeypatch.setattr(dev2, "dump_tree", _flaky_dump)
     res2 = search_spot_app(ws, app, dev2, query="4号车位", mode="name", timeout_s=3.0)
     assert res2["status"] != "empty_result"
+
+
+def test_coderabbit_round2_fixes(ws, tmp_path):
+    from vpdtest.vpd_nav import _extract_matched_spot_row
+    from vpdtest import runtime_data
+    from vpdtest.verdict import evaluate_assertion
+
+    # 1) Legacy coverage rows lacking spec_hash must NOT qualify a changed assertion
+    case = {
+        "id": "TC-LEGACY-COV", "app": "qiankun_hm", "steps": [{"id": "S1", "action": "wait", "seconds": 0.1}],
+        "assertions": [{"id": "A1", "type": "text_present", "at": "S1", "text": "OLD", "oracle_refs": ["K1"]}],
+    }
+    old_h = C.content_hash(case)
+    case["replays"] = [
+        {"run_id": "r1", "verdict": "passed", "hash": old_h,
+         "started": "2026-12-01T00:00:00+00:00", "finished": "2026-12-01T00:00:01+00:00",
+         "coverage": {"assertions": [{"id": "A1", "result": "pass", "applicable": True, "verified": True}]}},
+        {"run_id": "r2", "verdict": "passed", "hash": old_h,
+         "started": "2026-12-01T00:00:02+00:00", "finished": "2026-12-01T00:00:03+00:00",
+         "coverage": {"assertions": [{"id": "A1", "result": "pass", "applicable": True, "verified": True}]}},
+    ]
+    assert C.replay_basis(case)["ok"] is True
+    case["assertions"][0]["text"] = "CHANGED"
+    assert C.replay_basis(case)["ok"] is False
+
+    # 2) Code-mode matching must reject floor labels like "B1" and accept spot code "D015"
+    app = ws.app("qiankun_hm")
+    obs = {"layout": {"panes": 1}, "page": {"state": "qk_spot_search"}}
+    row_tree = UiTree({
+        "attributes": {"type": "RelativeContainer", "id": "SearchPoiPage", "bounds": "[0,0][1264,1848]"},
+        "children": [
+            {"attributes": {"type": "Column", "id": "search_list", "bounds": "[40,220][1200,1600]"}, "children": [
+                {"attributes": {"type": "Row", "id": "searchPoiSpot_1", "clickable": "true", "bounds": "[50,260][1180,420]"}, "children": [
+                    {"attributes": {"type": "Text", "text": "24号车位", "bounds": "[80,270][300,330]"}},
+                    {"attributes": {"type": "Text", "text": "B1", "bounds": "[80,340][180,400]"}},
+                    {"attributes": {"type": "Text", "text": "D015", "bounds": "[200,340][340,400]"}},
+                    {"attributes": {"type": "Text", "text": "路线", "bounds": "[980,290][1120,370]"}},
+                ]}
+            ]},
+        ],
+    })
+    assert _extract_matched_spot_row(app, row_tree, obs, "B1", "code")[0] == "none"
+    assert _extract_matched_spot_row(app, row_tree, obs, "路线", "code")[0] == "none"
+    st_code, matched_code, _ = _extract_matched_spot_row(app, row_tree, obs, "D015", "code")
+    assert st_code == "found" and matched_code["code"] == "D015" and matched_code["floor"] == "B1"
+
+    # 3) Runtime-bound assertion retains declared (unbound) spec_hash when passed from runner
+    declared = {"id": "A1", "type": "text_present", "at": "S1", "text": "${var:spot_name}", "oracle_refs": ["K1"]}
+    bound = runtime_data.bind_assertion(declared, {"spot_name": "4号车位"})
+    kn = __import__("vpdtest.knowledge", fromlist=["KnowledgeStore"]).KnowledgeStore(ws.root)
+    evaluated = evaluate_assertion(bound, {}, lambda _oid: ({}, None), kn, app, spec_hash=C.assertion_spec_hash(declared))
+    assert evaluated["spec_hash"] == C.assertion_spec_hash(declared)
+    assert evaluated["spec_hash"] != C.assertion_spec_hash(bound)
+
+    # 4) Pending motor kick_confirm dialog already open at start of login_app resolves without needing credentials
+    kick_start_world = tmp_path / "motor_kick_start_world.json"
+    write_json(kick_start_world, {
+        "bundle": "app.huawei.hmos.motor",
+        "app_version": "3.0.3.200",
+        "screen": [1264, 1848],
+        "display": {"density": 2.75, "device_form": "foldable"},
+        "initial": {"foreground": "app.huawei.hmos.motor"},
+        "launch_screen": "kick_dialog",
+        "screens": {
+            "kick_dialog": {
+                "root": {"t": "Column", "b": [0, 0, 1264, 1848], "children": [
+                    {"t": "Dialog", "b": [120, 600, 1144, 1240], "children": [
+                        {"t": "Text", "text": "此账号已在其他设备上登录，是否在此设备上登录？", "b": [180, 680, 1080, 820]},
+                        {"t": "Button", "text": "确定", "b": [640, 1020, 1040, 1160], "click": True, "go": "car_ready"},
+                    ]}
+                ]}
+            },
+            "car_ready": {
+                "root": {"t": "Column", "b": [0, 0, 1264, 1848], "children": [
+                    {"t": "Text", "text": "示例车辆", "b": [80, 120, 400, 200]},
+                    {"t": "TabBar", "b": [0, 1680, 1264, 1848], "children": [
+                        {"t": "Column", "b": [200, 1690, 500, 1840], "click": True, "sel": True, "children": [
+                            {"t": "Text", "text": "爱车", "b": [240, 1710, 460, 1800]}
+                        ]},
+                        {"t": "Column", "b": [700, 1690, 1000, 1840], "click": True, "children": [
+                            {"t": "Text", "text": "我的", "b": [740, 1710, 960, 1800]}
+                        ]},
+                    ]},
+                ]}
+            },
+        },
+    })
+    dev_k = ReplayDevice(kick_start_world)
+    dev_k.launch(dev_k.bundle, "EntryAbility")
+    res_k = login_app(ws, ws.app("motor_hm"), dev_k, authorize=["account_state"])
+    assert res_k["status"] == "logged_in" and any(s.get("step") == "confirm_kick_initial" for s in res_k["steps"])
+
 
 

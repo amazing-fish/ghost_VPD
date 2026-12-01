@@ -228,6 +228,19 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     halted = rt.check_challenge(obs, tree)
     if halted is not None:
         return halted
+    if kind == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
+        ok, rec = rt.send_tap("confirm_kick_initial", "motor_kick_confirm_btn", tree, obs)
+        if not ok:
+            return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec['status']}",
+                          action_required=needs_human(rec), final_shot=True)
+        rt.sleep(0.35)
+        obs, tree = rt.observe_fast("login_after_initial_kick")
+        halted = rt.check_challenge(obs, tree)
+        if halted is not None:
+            return halted
+        kind, detail = cls_fn(app, obs, tree)
+        if kind == "logged_in":
+            return finish("logged_in", method="already", final_shot=True)
 
     # 3. 读取外置凭据（仅在确实需要登录时强制校验）
     acc_val = resolve_secret(ws, acc_key)
@@ -239,7 +252,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     if any(ch.isspace() for ch in acc_val) or any(ch.isspace() for ch in pwd_val):
         return finish("invalid_secret", reason="登录凭据包含空白字符，真机 input 不支持空白", action_required=False)
 
-    # 4. 快速导航到密码表单页（最多 5 跳，处理登录/注册 -> 其他登录方式 -> 密码登录 与良性弹窗）
+    # 4. 快速导航到密码表单页（最多 5 跳，处理登录/注册 -> 其他登录方式 -> 密码登录 与良性弹窗/顶号弹窗）
     for nav_i in range(5):
         if kind == "password_form":
             break
@@ -252,6 +265,11 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
                 return finish("blocked", reason=f"良性弹窗 {detail['name']} 关闭失败：{rec['status']}",
+                              action_required=needs_human(rec), final_shot=True)
+        elif kind == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
+            ok, rec = rt.send_tap("confirm_kick_nav", "motor_kick_confirm_btn", tree, obs)
+            if not ok:
+                return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec['status']}",
                               action_required=needs_human(rec), final_shot=True)
         elif kind == "logged_out_my":
             ok, rec = rt.send_tap("tap_login_register", prof["login_register"], tree, obs)
