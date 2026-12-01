@@ -262,10 +262,10 @@ def test_coderabbit_fixes_vehicle_fault_runtime_evaluation(ws):
     })
     guard = {"condition": "vehicle_fault", "equals": True}
     r_fault = evaluate_guard(guard, app.meta["conditions"], {}, None, app, obs, fault_tree)
-    assert r_fault["status"] == "true" and r_fault["scope"]["vehicle"] == "container:VPD_HOME_VIEW@obs-vf-1"
+    assert r_fault["status"] == "true" and r_fault["scope"]["vehicle"] == "container:VPD_HOME_VIEW"
     r_ok = evaluate_guard(guard, app.meta["conditions"], {}, None, app, obs, healthy_tree)
-    assert r_ok["status"] == "false" and r_ok["scope"]["vehicle"] == "container:VPD_HOME_VIEW@obs-vf-1"
-    # Cross-observation carry must be rejected even at same action_epoch (protects against external vehicle switch)
+    assert r_ok["status"] == "false" and r_ok["scope"]["vehicle"] == "container:VPD_HOME_VIEW"
+    # Historical cross-observation carry ("at") must still be rejected even at same action_epoch
     obs2 = {**obs, "obs_id": "obs-vf-2", "clock_s": 11.0}
     r_cross = evaluate_guard(
         {"condition": "vehicle_fault", "equals": True, "at": "S1"},
@@ -275,6 +275,23 @@ def test_coderabbit_fixes_vehicle_fault_runtime_evaluation(ws):
         app, obs2, fault_tree,
     )
     assert r_cross["status"] == "unknown"
+    # Fresh re-evaluation by Executor._operation_condition across obs A (selection) -> obs B (execution) MUST succeed
+    from types import SimpleNamespace
+    from vpdtest.execute import Executor
+    ex_ctx = SimpleNamespace(
+        app=app, conditions=app.meta["conditions"], step_results={},
+        store=SimpleNamespace(dir=ws.runs_dir),
+    )
+    ex = Executor(ex_ctx)
+    step = {"id": "S-guarded", "when": {"condition": "vehicle_fault", "equals": False}}
+    sel = ex._operation_condition(step, obs, healthy_tree)
+    assert sel["status"] == "true"
+    step_selected = {**step, "_selected_condition": sel}
+    rechecked = ex._operation_condition(step_selected, obs2, healthy_tree)
+    assert rechecked["status"] == "true"
+    # And if obs B now shows a vehicle fault, fresh re-evaluation immediately catches it!
+    rechecked_fault = ex._operation_condition(step_selected, obs2, fault_tree)
+    assert rechecked_fault["status"] == "false"
 
 
 def test_coderabbit_fixes_legacy_binding_and_replay_coverage():
@@ -533,6 +550,28 @@ def test_coderabbit_round2_fixes(ws, tmp_path):
     assert C.replay_basis(case)["ok"] is True
     case["assertions"][0]["text"] = "CHANGED"
     assert C.replay_basis(case)["ok"] is False
+
+    # 1b) Obsolete real-device replay + 2 new offline replays with new spec_hash must exclude obsolete real-device row
+    new_spec = C.assertion_spec_hash(case["assertions"][0])
+    old_spec = C.assertion_spec_hash({**case["assertions"][0], "text": "OLD"})
+    case["replays"] = [
+        {"run_id": "real-old", "verdict": "passed", "validation_level": "real_device", "hash": old_h,
+         "ts": "2026-12-01T00:00:01+00:00",
+         "started": "2026-12-01T00:00:00+00:00", "finished": "2026-12-01T00:00:01+00:00",
+         "coverage": {"assertions": [{"id": "A1", "result": "pass", "applicable": True, "verified": True, "spec_hash": old_spec}]}},
+        {"run_id": "off-1", "verdict": "passed", "validation_level": "offline_replay", "hash": C.content_hash(case),
+         "ts": "2026-12-01T00:00:03+00:00",
+         "started": "2026-12-01T00:00:02+00:00", "finished": "2026-12-01T00:00:03+00:00",
+         "coverage": {"assertions": [{"id": "A1", "result": "pass", "applicable": True, "verified": True, "spec_hash": new_spec}]}},
+        {"run_id": "off-2", "verdict": "passed", "validation_level": "offline_replay", "hash": C.content_hash(case),
+         "ts": "2026-12-01T00:00:05+00:00",
+         "started": "2026-12-01T00:00:04+00:00", "finished": "2026-12-01T00:00:05+00:00",
+         "coverage": {"assertions": [{"id": "A1", "result": "pass", "applicable": True, "verified": True, "spec_hash": new_spec}]}},
+    ]
+    basis_new = C.replay_basis(case)
+    assert basis_new["ok"] is True
+    assert basis_new["replays"] == ["off-1", "off-2"]
+    assert all(r["validation_level"] != "real_device" for r in basis_new["rows"])
 
     # 2) Code-mode matching must reject floor labels like "B1" and accept spot code "D015"
     app = ws.app("qiankun_hm")

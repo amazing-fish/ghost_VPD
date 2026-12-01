@@ -1206,13 +1206,19 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
     out["coverage"] = coverage["coverage"]
     if not coverage["ok"]:
         return {**out, "ok": False, "why": "断言分支重放不足或不一致：" + coverage["why"]}
+    if coverage["coverage"]:
+        qualified_ids = {rid for ev in coverage["coverage"].values() for rid in ev.get("runs") or []}
+        qualifying_rows = [r for r in rows if r["run_id"] in qualified_ids]
+    else:
+        qualifying_rows = rows
+    out["replays"] = [r["run_id"] for r in qualifying_rows]
     verdicts = {r["verdict"] for r in decisive}  # 早于不确定运行的确定结论也要一致，否则说明不稳定
     if verdicts == {"passed"}:
-        return {**out, "ok": True, "product": "conforming", "rows": rows}
+        return {**out, "ok": True, "product": "conforming", "rows": qualifying_rows}
     if verdicts == {"failed"}:
         sigs = {tuple(r.get("failure_signature") or []) for r in decisive}
         if len(sigs) == 1 and next(iter(sigs)):
-            return {**out, "ok": True, "product": "known_failure", "signature": list(next(iter(sigs))), "rows": rows}
+            return {**out, "ok": True, "product": "known_failure", "signature": list(next(iter(sigs))), "rows": qualifying_rows}
         return {**out, "ok": False, "why": f"失败重放的失败特征不一致 {sorted(sigs)}：还不能稳定复现"}
     return {**out, "ok": False, "why": f"重放结论不一致或不确定 {sorted(verdicts)}：还不能稳定复测"}
 

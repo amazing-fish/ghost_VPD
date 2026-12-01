@@ -265,15 +265,11 @@ def _identity(spec: dict, obs: dict, tree, app) -> tuple:
         identity_mode = target.get("identity_mode", "text") if isinstance(target, dict) else "text"
         if identity_mode == "container_id":
             value = (node.id or "").strip()
-            obs_id = (obs.get("obs_id") or "").strip() if isinstance(obs, dict) else ""
             evidence[key]["value"] = value
             evidence[key]["identity_mode"] = "container_id"
             if not value:
                 return scope, evidence, f"当前 {key} 会话容器目标没有可核对 id", None
-            if not obs_id:
-                return scope, evidence, f"当前 {key} 会话容器缺少 obs_id，无法限定单次观测范围", None
-            # 会话容器本身不携带独立车辆标识，因此强制绑定 obs_id，仅允许同次观测即时取证、禁止跨观测沿用
-            scope[key] = f"container:{value}@{obs_id}"
+            scope[key] = f"container:{value}"
         else:
             value = node.text.strip()
             evidence[key]["value"] = value
@@ -367,6 +363,13 @@ def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, t
                 "target_identity": target_identity}
     if reason or scope != target_scope:
         return {**record, "reason": reason or "条件来源与目标的 APP/build/车辆/任务/账户范围不同", "target_identity": target_identity}
+    container_scoped = any(
+        isinstance(item, dict) and item.get("identity_mode") == "container_id"
+        for item in identity.values()
+    )
+    if container_scoped and (not source.get("obs_id") or source.get("obs_id") != obs.get("obs_id")):
+        return {**record, "reason": "会话容器身份目标（container_id）不跨观测沿用历史证据，须在当前观测重新取证",
+                "target_identity": target_identity}
     positive, positive_ev = _check_evidence(spec["true"], source, source_tree, app)
     negative, negative_ev = _check_evidence(spec["false"], source, source_tree, app)
     record["checks"] = {"true": {"holds": positive, "evidence": positive_ev}, "false": {"holds": negative, "evidence": negative_ev}}
