@@ -198,6 +198,24 @@ def swipe_points(tree, observer, direction: str = "up") -> Optional[tuple[int, i
     return x, y1, x, y2
 
 
+CHALLENGE_HALT_STATUSES = (
+    "sms_required",
+    "safe_code_required",
+    "login_authorize_required",
+    "verification_code_required",
+)
+
+
+def _redact_cover_clue(raw_texts: list[str]) -> str:
+    """Summarize overlay texts while redacting verification codes, phone numbers, and emails."""
+    cleaned = []
+    for t in raw_texts[:4]:
+        s = re.sub(r"\S+@\S+", "<redacted>", t)
+        s = re.sub(r"\d{4,}", "***", s)
+        cleaned.append(s)
+    return " / ".join(cleaned)[:120]
+
+
 def classify_challenge_texts(texts: set[str]) -> Optional[str]:
     """Identify human-intervention login/security challenges from bundle or system-dialog texts."""
     if not texts:
@@ -658,10 +676,11 @@ class CapabilityRuntime:
         diag = diagnose_cover(self.device, self.store, diag_dir, dialogs, app_id=self.app.id)
         raw_texts = [str(t).strip() for t in (diag.get("texts") or []) if str(t).strip()]
         if raw_texts:
-            self.last_cover_clue = " / ".join(raw_texts[:4])[:120]
+            self.last_cover_clue = _redact_cover_clue(raw_texts)
         challenge = classify_challenge_texts(set(raw_texts))
         if challenge is not None:
-            return False, self._challenge_response(challenge, stage=stage, clue=self.last_cover_clue)
+            win_label = str(diag.get("window") or "system_overlay")
+            return False, self._challenge_response(challenge, stage=stage, clue=f"系统窗 {win_label}")
         matched = diag.get("matched")
         dialog_meta = diag.get("dialog") or {}
         if matched and dialog_meta.get("dismissable"):

@@ -108,6 +108,10 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
     kind, _ = _classify_screen(app, obs, tree)
     if kind == "safe_code":
         return "safe_code_required", "命中安全码输入页，已原地保留现场等待人工接管", True
+    if kind == "login_authorize":
+        return "login_authorize_required", "命中华为账号设备登录授权弹窗，已原地保留现场等待人工接管", True
+    if kind == "code_confirm":
+        return "verification_code_required", "命中华为账号验证码确认页，已原地保留现场等待人工接管", True
     if kind == "sms_verify":
         return "sms_required", "命中短信验证码页，已原地保留现场等待人工接管", True
     if "停车场信息加载失败" in texts:

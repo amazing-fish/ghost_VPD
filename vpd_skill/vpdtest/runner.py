@@ -290,9 +290,10 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 if ctx.motion.locked() or (ctx.motion.armed and (case.get("safety") or {}).get("stop_at_end", True)):
                     safety_stops.append(safety_mod.safe_stop(ex, "motion_timeout" if ctx.motion.locked()
                                                              else "case_end_still_moving"))
+                from .capability_runtime import CHALLENGE_HALT_STATUSES
                 cap_challenge_halt = (
                     halted is not None
-                    and halted.get("capability_status") in ("sms_required", "safe_code_required")
+                    and halted.get("capability_status") in CHALLENGE_HALT_STATUSES
                 )
                 if not cap_challenge_halt:
                     for i, c in enumerate(case.get("cleanup", [])):

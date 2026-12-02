@@ -977,8 +977,13 @@ def test_issue332_login_detects_system_dialog_verification_challenges_immediatel
         assert res["status"] == expected_status, res
         assert res["action_required"] is True
         assert res["unlock_actions"] == 0 and res["capability_actions"] == res["actions"]
+        # Redaction guard: raw on-screen verification codes or account text must NOT echo into result/handoff reason
+        reason_text = str(res.get("reason") or "")
+        assert "123456" not in reason_text and "138****" not in reason_text, reason_text
         notices = register_handoffs(ws.runs_dir, "login", res, [res])
         assert notices and notices[0].get("event_id"), notices
+        from vpdtest.capability_runtime import CHALLENGE_HALT_STATUSES
+        assert expected_status in CHALLENGE_HALT_STATUSES
 
 
 def test_issue333_motor_location_permission_privacy_update_and_always_present_action_split(ws, tmp_path, monkeypatch):
