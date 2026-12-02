@@ -106,3 +106,31 @@ def test_picker_matches_204_stack_column_row_row_layout_without_bg_img(ws):
     found = resolve("qk_car_select", app.targets["qk_car_select"], UiTree(tree_root), None, app.dir)
     assert found["status"] == "found"
     assert found["bounds"] == [54, 186, 508, 265]
+
+
+@pytest.mark.parametrize("wrap_column", [False, True])
+def test_picker_matches_oh7_container_modal_204_layout(ws, wrap_column):
+    """Issue #339/#340: OH-7 GRL-AL10 wraps Navigation inside root/ContainerModal/Column/Stack."""
+    app = ws.app("qiankun_hm")
+    inner = _node("Stack", [
+        _node("Column", [
+            _node("Row", [
+                _node("Row", [
+                    _node("Text", text="问界 F3", clickable="true", bounds="[46,141][243,208]"),
+                    _node("Image", clickable="true"),
+                ]),
+            ]),
+        ]),
+    ])
+    if wrap_column:
+        inner = _node("Column", [inner])
+    tree_root = inner
+    for kind in reversed([
+        "root", "ContainerModal", "Column", "Stack",
+        "Navigation", "NavigationContent", "NavDestination", "NavDestinationContent",
+        "Navigation", "NavBar", "NavBarContent", "Tabs", "Swiper", "TabContent",
+    ]):
+        tree_root = _node(kind, [tree_root])
+    found = resolve("qk_car_select", app.targets["qk_car_select"], UiTree(tree_root), None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [46, 141, 243, 208]

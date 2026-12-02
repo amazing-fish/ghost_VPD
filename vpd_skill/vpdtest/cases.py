@@ -1115,7 +1115,9 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
         return {"ok": True, "coverage": {}}
     evidence, gaps = {}, []
     for assertion in required:
-        aid, candidates, resets = assertion["id"], [], []
+        aid, candidates, na_candidates, resets = assertion["id"], [], [], []
+        optional_na = assertion.get("optional_if_read_absent") is True
+        has_assertion_guard = bool(assertion.get("guard"))
         expected_spec_hash = assertion_spec_hash(assertion)
         eligible = {row["run_id"] for row in rows}
         all_results = set()
@@ -1134,11 +1136,39 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
                 if row["run_id"] in eligible:
                     candidates.append(row)
                     all_results.add(actual["result"])
-            elif spec_ok and actual.get("result") == "not_applicable" and actual.get("applicable") is False:
+            elif (spec_ok and actual.get("result") == "not_applicable"
+                  and actual.get("applicable") is False and not has_execution_error(row)):
+                guard_info = actual.get("guard")
+                guard_passed = (
+                    isinstance(guard_info, dict) and guard_info.get("status") == "true"
+                    if has_assertion_guard
+                    else (guard_info is None or (isinstance(guard_info, dict) and guard_info.get("status") == "true"))
+                )
+                if optional_na and guard_passed and row["run_id"] in eligible:
+                    na_candidates.append(row)
                 continue
             else:
                 resets.append(row)
         verified, timing = _replays_after_resets(candidates, resets)
+        if optional_na:
+            stable_optional, opt_timing = _replays_after_resets(candidates + na_candidates, resets)
+            na_ids = {r["run_id"] for r in na_candidates}
+            evidence[aid] = {
+                "count": len(verified),
+                "not_applicable_count": sum(1 for r in stable_optional if r["run_id"] in na_ids),
+                "optional_if_read_absent": True,
+                "runs": [r["run_id"] for r in stable_optional],
+                "results": sorted(all_results),
+            }
+            if opt_timing:
+                evidence[aid]["timing"] = opt_timing
+            if len(stable_optional) < 2:
+                gaps.append(f"{aid}（可选读取断言）仅 {len(stable_optional)} 次稳定确定重放（需至少 2 次适用或一致不适用；未知/异常/未执行不计覆盖）")
+                if opt_timing:
+                    gaps.append(_replay_time_reason(opt_timing))
+            elif len(all_results) > 1:
+                gaps.append(f"{aid} 的确定断言结果不一致 {sorted(all_results)}")
+            continue
         evidence[aid] = {"count": len(verified), "runs": [a["run_id"] for a in verified],
                          "results": sorted(all_results)}
         if timing:
@@ -1149,6 +1179,8 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
                 gaps.append(_replay_time_reason(timing))
         elif len(all_results) != 1:
             gaps.append(f"{aid} 的确定断言结果不一致 {sorted(all_results)}")
+    if required and not gaps and not any(ev["count"] >= 2 for ev in evidence.values()):
+        gaps.append("至少须有 1 条必选断言完成 ≥2 次适用且 verified 的确定重放，不能仅凭全部不适用晋级")
     return {"ok": not gaps, "coverage": evidence, "why": "；".join(gaps)}
 
 
@@ -1158,7 +1190,6 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
     全部通过 → conforming；全部失败且失败特征相同 → known_failure（需登记缺陷单）。"""
     h = content_hash(case)
     history = case.get("replays", [])
-    stale = []
     runs, differences = {}, {}
     for row in history:
         run_id = row["run_id"]
@@ -1178,10 +1209,7 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
         return {**out, "ok": False, "timing_issues": timing_issues,
                 "why": "重放运行时间无效：" + "；".join(f"{i['run_id']} ({i['reason']})" for i in timing_issues)}
     if len(runs) < 2:
-        why = f"当前内容版本 {h} 下的重放不足 2 次（现有 {len(runs)}）"
-        if stale:
-            why += f"；另有 {len(stale)} 次重放后目标/状态/判据定义已变（或旧记录没有依赖指纹），不计入，需重新重放"
-        return {**out, "ok": False, "why": why}
+        return {**out, "ok": False, "why": f"当前内容版本 {h} 下的重放不足 2 次（现有 {len(runs)}）"}
     if any(r.get("alerts") for r in runs.values()):
         return {**out, "ok": False, "why": "有重放出现人工接管信号（安全停止未确认），不能作为晋级依据"}
     # 待确认/阻塞后重新计独立重放次数；之前的确定结论仍参与全版本一致性核对。
@@ -1274,6 +1302,12 @@ def promote(ws, case_id: str, to: str, knowledge, reviewer: Optional[str] = None
                     facts = row.get("facts")
                 candidates.append((row, snapshot, facts or {}))
             if not candidates:
+                if assertion.get("optional_if_read_absent") is True:
+                    fallback_facts = rows[-1].get("oracle_facts") or {}
+                    st = knowledge.oracle_status(assertion["oracle_refs"], facts=fallback_facts)
+                    if st["status"] != "confirmed":
+                        raise PermissionError(f"断言 {aid} 判据未全部确认：{st['reason']}")
+                    continue
                 raise PermissionError(f"断言 {aid} 没有适用且已验证的判据上下文")
             _, snapshot, facts = candidates[-1]
             st = knowledge.oracle_status(assertion["oracle_refs"], facts=facts)
