@@ -826,3 +826,407 @@ def test_issue324_sysdialog_pick_dismiss_prefers_exact_button_over_outer_clickab
     assert btn["text"] == "知道了"
     assert btn["bounds"] == [400, 1300, 920, 1420]
     assert btn["point"] == (660, 1360)
+
+
+def test_issue335_k89_knowledge_items_version_free_and_pass_on_204102(ws, tmp_path):
+    from vpdtest.knowledge import KnowledgeStore
+    from vpdtest.runner import run_case
+    from tests.test_k89_cross_park_cases import _k89_world
+
+    ks = KnowledgeStore(ws.root)
+    idx_items = [it for it in ks.items() if it["id"].startswith("K-QK-IDX-24")]
+    assert len(idx_items) == 10
+    for it in idx_items:
+        assert it.get("applies_to") == {"app": "qiankun_hm"}, it["id"]
+        assert "ui_styles" not in it, it["id"]
+    states_doc = json.loads((ws.app("qiankun_hm").dir / "states.json").read_text(encoding="utf-8"))
+    assert set((states_doc.get("ui_styles") or {}).keys()) == {"style_a", "style_b"}
+
+    # TC-QK-240 on 2.0.4.102 (and future 2.0.5.999) MUST pass A1 without version-bound pending
+    for ver in ("2.0.4.102", "2.0.5.999"):
+        spec = _k89_world(tmp_path, home_park="金桥出口加工区", support_parks=["金桥出口加工区"],
+                          app_version=ver, vin_tail="S00133")
+        run = run_case(ws, "TC-QK-240", device_spec=spec, authorize=["vehicle_selection"],
+                       runtime_values={"vin_tail": "S00133"}, propose=False)
+        assert run["verdict"]["verdict"] == "passed", (ver, run["verdict"], run["assertions"])
+        assert run["verdict"]["product_verdict"] == "passed"
+        assert all(a["result"] == "pass" and a["verified"] for a in run["assertions"])
+
+
+def test_issue336_qk230_spot_name_handles_unnumbered_placeholder_and_floor_with_ceng(ws, tmp_path):
+    from vpdtest.runner import run_case
+    from tests.test_qk_spot_name_case import _world
+
+    # 1) Real-device 2.0.4.102 unnumbered custom spot: R_FLOOR='L1层', R_CODE='L1层-车位'
+    (tmp_path / "unnumbered").mkdir(exist_ok=True)
+    spec_unnumbered = _world(
+        tmp_path / "unnumbered",
+        park_home="金桥出口加工区", park_search="金桥出口加工区",
+        spot="4号车位", floor="L1层", code_full="L1层-车位",
+        result_floor="L1层", result_code="",
+    )
+    run = run_case(ws, "TC-QK-230-SPOT-NAME", device_spec=spec_unnumbered, propose=False)
+    steps = {s["step_id"]: s for s in run["steps"]}
+    assert steps["R_FLOOR"]["measurement"]["value"] == "L1"
+    assert steps["R_CODE"]["outcome"] == "passed"
+    assert steps["R_CODE"]["read_binding"]["status"] == "absent"
+    by_id = {a["id"]: a for a in run["assertions"]}
+    assert by_id["first-row-floor"]["result"] == "pass"
+    assert by_id["second-row-floor"]["result"] == "pass"
+    assert by_id["first-row-code"]["result"] == "not_applicable" and by_id["first-row-code"]["applicable"] is False
+    assert by_id["second-row-code"]["result"] == "not_applicable" and by_id["second-row-code"]["applicable"] is False
+    assert run["verdict"]["verdict"] == "passed", run["verdict"]
+    assert run["verdict"]["product_verdict"] == "passed"
+
+    # 2) Numbered spot with '层' and space (e.g., 'B1层-A176 车位') extracts code and strictly verifies all 14 assertions
+    (tmp_path / "numbered").mkdir(exist_ok=True)
+    spec_numbered = _world(
+        tmp_path / "numbered",
+        park_home="金桥出口加工区", park_search="金桥出口加工区",
+        spot="4号车位", floor="B1层", code_full="B1层-A176 车位",
+        result_floor="B1层", result_code="A176",
+    )
+    run_num = run_case(ws, "TC-QK-230-SPOT-NAME", device_spec=spec_numbered, propose=False)
+    assert run_num["verdict"]["verdict"] == "passed", run_num["verdict"]
+    assert all(a["result"] == "pass" and a["verified"] for a in run_num["assertions"])
+
+    # 3) Fail-closed guard: unexpected garbage text matching neither pattern nor absent_pattern MUST NOT pass
+    (tmp_path / "garbage").mkdir(exist_ok=True)
+    spec_garbage = _world(
+        tmp_path / "garbage",
+        park_home="金桥出口加工区", park_search="金桥出口加工区",
+        spot="4号车位", floor="L1层", code_full="未知异常格式",
+        result_floor="L1层", result_code="",
+    )
+    run_bad = run_case(ws, "TC-QK-230-SPOT-NAME", device_spec=spec_garbage, propose=False)
+    bad_steps = {s["step_id"]: s for s in run_bad["steps"]}
+    assert bad_steps["R_CODE"]["outcome"] != "passed", bad_steps["R_CODE"]
+    bad_by_id = {a["id"]: a for a in run_bad["assertions"]}
+    assert bad_by_id["first-row-code"]["result"] != "not_applicable"
+    assert run_bad["verdict"]["verdict"] != "passed", run_bad["verdict"]
+
+
+def test_issue332_login_detects_system_dialog_verification_challenges_immediately(ws, tmp_path, monkeypatch):
+    from vpdtest.human_handoff import register_handoffs
+
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PHONE", raising=False)
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PASSWORD", raising=False)
+    ws.config["secrets"] = {
+        "MOTOR_PHONE": {"value": "13900007777"},
+        "MOTOR_PASSWORD": {"value": "MotorPass#332"},
+    }
+    app = ws.app("motor_hm")
+
+    for name, dialog_children, expected_status in (
+        (
+            "login_auth",
+            [
+                {"t": "Text", "text": '是否允许华为账号 139******77 在"GRL-AL10"上登录？', "b": [120, 960, 1200, 1100]},
+                {"t": "Button", "text": "不允许", "b": [160, 1300, 580, 1420], "click": True},
+                {"t": "Button", "text": "允许", "b": [700, 1300, 1120, 1420], "click": True},
+            ],
+            "login_authorize_required",
+        ),
+        (
+            "code_confirm",
+            [
+                {"t": "Text", "text": "在您的设备上输入此验证码以登录。", "b": [120, 960, 1200, 1100]},
+                {"t": "Text", "text": "803394", "b": [400, 1120, 900, 1220]},
+                {"t": "Button", "text": "知道了", "b": [400, 1300, 920, 1420], "click": True},
+            ],
+            "verification_code_required",
+        ),
+    ):
+        spec = tmp_path / f"motor_{name}.json"
+        write_json(spec, {
+            "bundle": "app.huawei.hmos.motor",
+            "app_version": "3.0.4.241",
+            "screen": [1320, 2848],
+            "display": {"density": 3.0, "device_form": "bar"},
+            "initial": {"installed": True, "foreground": "app.huawei.hmos.motor"},
+            "launch_screen": "pwd_form",
+            "screens": {
+                "pwd_form": {"root": {"t": "Web", "b": [0, 0, 1320, 2848], "children": [
+                    {"t": "textField", "b": [81, 886, 1242, 1022], "click": True, "bind": "acc", "text_bound": "acc",
+                     "attrs": {"hint": "手机号/邮件地址/账号名"}},
+                    {"t": "textField", "b": [81, 1052, 999, 1188], "click": True, "bind": "pwd", "text_bound": "pwd",
+                     "attrs": {"hint": "密码"}},
+                    {"t": "Button", "text": "登录", "b": [100, 1400, 1220, 1520], "click": True, "go": "after_submit"},
+                ]}},
+                "after_submit": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": []}},
+                "sys_challenge": {
+                    "kind": "system_dialog",
+                    "window_name": "SCBSysDialogDefault3",
+                    "root": {"t": "Dialog", "b": [120, 900, 1200, 1500], "children": dialog_children},
+                },
+            },
+        })
+        dev = ws.device(f"replay:{spec}")
+        dev.state["alive"] = True
+        dev.state["stack"] = ["pwd_form"]
+        orig_tap = dev.tap
+
+        def tap_and_cover(*args, _orig=orig_tap, _dev=dev, **kwargs):
+            r = _orig(*args, **kwargs)
+            if _dev.state["stack"][-1] == "after_submit":
+                _dev.state["system_dialog"] = "sys_challenge"
+            return r
+
+        monkeypatch.setattr(dev, "tap", tap_and_cover)
+        res = login_app(ws, app, dev, authorize=["account_state"], timeout_s=30.0)
+        assert res["status"] == expected_status, res
+        assert res["action_required"] is True
+        assert res["unlock_actions"] == 0 and res["capability_actions"] == res["actions"]
+        # Redaction guard: raw on-screen verification codes or account text must NOT echo into result/handoff reason
+        reason_text = str(res.get("reason") or "")
+        assert "123456" not in reason_text and "138****" not in reason_text, reason_text
+        notices = register_handoffs(ws.runs_dir, "login", res, [res])
+        assert notices and notices[0].get("event_id"), notices
+        from vpdtest.capability_runtime import CHALLENGE_HALT_STATUSES
+        assert expected_status in CHALLENGE_HALT_STATUSES
+
+
+def test_issue333_motor_location_permission_privacy_update_and_always_present_action_split(ws, tmp_path, monkeypatch):
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PHONE", raising=False)
+    monkeypatch.delenv("VPD_SECRET_MOTOR_PASSWORD", raising=False)
+    ws.config["secrets"] = {
+        "MOTOR_PHONE": {"value": "13900006666"},
+        "MOTOR_PASSWORD": {"value": "MotorPass#333"},
+    }
+    app = ws.app("motor_hm")
+
+    # 1) Already logged-in cold start covered by permissionSubWindowF -> auto-dismiss '仅使用期间允许' -> logged_in
+    spec_loc = tmp_path / "motor_loc_perm.json"
+    write_json(spec_loc, {
+        "bundle": "app.huawei.hmos.motor",
+        "app_version": "3.0.4.241",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar"},
+        "initial": {"installed": True, "foreground": "app.huawei.hmos.motor", "system_dialog": "loc_perm"},
+        "launch_screen": "my_logged_in",
+        "screens": {
+            "my_logged_in": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "我的车辆", "b": [80, 400, 400, 480]},
+                {"t": "TabBar", "b": [0, 2600, 1320, 2848], "children": [
+                    {"t": "Column", "b": [920, 2620, 1220, 2820], "click": True, "sel": True, "children": [
+                        {"t": "Text", "text": "我的", "b": [960, 2660, 1160, 2760]},
+                    ]},
+                ]},
+            ]}},
+            "loc_perm": {
+                "kind": "system_dialog",
+                "window_name": "permissionSubWindowF",
+                "root": {"t": "Dialog", "b": [100, 1100, 1220, 1900], "children": [
+                    {"t": "Text", "text": '允许"鸿蒙智行"访问你的位置？', "b": [150, 1180, 1150, 1260]},
+                    {"t": "Column", "b": [200, 1470, 1000, 1560], "click": True, "dismiss_system_dialog": True,
+                     "children": [{"t": "Text", "text": "本次使用允许", "b": [366, 1491, 642, 1545]}]},
+                    {"t": "Column", "b": [200, 1600, 1000, 1690], "click": True, "dismiss_system_dialog": True,
+                     "children": [{"t": "Text", "text": "仅使用期间允许", "b": [343, 1617, 665, 1671]}]},
+                    {"t": "Column", "b": [200, 1730, 1000, 1820], "click": True, "dismiss_system_dialog": True,
+                     "children": [{"t": "Text", "text": "不允许", "b": [435, 1743, 573, 1797]}]},
+                ]},
+            },
+        },
+    })
+    dev_loc = ws.device(f"replay:{spec_loc}")
+    dev_loc.state["alive"] = True
+    dev_loc.state["stack"] = ["my_logged_in"]
+    res_loc = login_app(ws, app, dev_loc, authorize=["account_state"], timeout_s=30.0)
+    assert res_loc["status"] == "logged_in", res_loc
+    assert res_loc["unlock_actions"] == 0
+    assert res_loc["capability_actions"] == res_loc["actions"] == 1
+    assert any(s["step"] == "sysdialog_location_permission_dialog" and s["status"] == "dismissed"
+               for s in res_loc["steps"]), res_loc["steps"]
+
+    # 2) Post-submit privacy update dialog ('隐私声明/用户协议变更通知' -> '同意') auto-dismissed -> logged_in
+    spec_priv = tmp_path / "motor_privacy_update.json"
+    write_json(spec_priv, {
+        "bundle": "app.huawei.hmos.motor",
+        "app_version": "3.0.4.241",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar"},
+        "initial": {"installed": True, "foreground": "app.huawei.hmos.motor"},
+        "launch_screen": "pwd_form",
+        "screens": {
+            "pwd_form": {"root": {"t": "Web", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "textField", "b": [81, 886, 1242, 1022], "click": True, "bind": "acc", "text_bound": "acc",
+                 "attrs": {"hint": "手机号/邮件地址/账号名"}},
+                {"t": "textField", "b": [81, 1052, 999, 1188], "click": True, "bind": "pwd", "text_bound": "pwd",
+                 "attrs": {"hint": "密码"}},
+                {"t": "Button", "text": "登录", "b": [100, 1400, 1220, 1520], "click": True, "go": "privacy_dialog"},
+            ]}},
+            "privacy_dialog": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Dialog", "b": [40, 1500, 1280, 2200], "children": [
+                    {"t": "Text", "text": "隐私声明/用户协议变更通知", "b": [100, 1600, 1200, 1700]},
+                    {"t": "Text", "id": "dialogBtn_0", "text": "取消", "b": [68, 1996, 503, 2118], "click": True},
+                    {"t": "Text", "id": "dialogBtn_1", "text": "同意", "b": [505, 1996, 940, 2118], "click": True,
+                     "go": "my_logged_in"},
+                ]},
+            ]}},
+            "my_logged_in": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "我的车辆", "b": [80, 400, 400, 480]},
+                {"t": "TabBar", "b": [0, 2600, 1320, 2848], "children": [
+                    {"t": "Column", "b": [920, 2620, 1220, 2820], "click": True, "sel": True, "children": [
+                        {"t": "Text", "text": "我的", "b": [960, 2660, 1160, 2760]},
+                    ]},
+                ]},
+            ]}},
+        },
+    })
+    dev_priv = ws.device(f"replay:{spec_priv}")
+    dev_priv.state["alive"] = True
+    dev_priv.state["stack"] = ["pwd_form"]
+    res_priv = login_app(ws, app, dev_priv, authorize=["account_state"], timeout_s=30.0)
+    assert res_priv["status"] == "logged_in", res_priv
+    assert res_priv["unlock_actions"] == 0
+    assert res_priv["capability_actions"] == res_priv["actions"]
+    assert any(s["step"] == "post_dismiss_motor_privacy_update" and s["status"] == "ok"
+               for s in res_priv["steps"]), res_priv["steps"]
+
+
+def test_issue334_qiankun_protocol_reread_and_privacy_terms_consent_dialog(ws, tmp_path, monkeypatch):
+    monkeypatch.delenv("VPD_SECRET_QIANKUN_PHONE", raising=False)
+    monkeypatch.delenv("VPD_SECRET_QIANKUN_PASSWORD", raising=False)
+    ws.config["secrets"] = {
+        "QIANKUN_PHONE": {"value": "13900005555"},
+        "QIANKUN_PASSWORD": {"value": "QkPass#334"},
+    }
+    app = ws.app("qiankun_hm")
+    spec = tmp_path / "qk_privacy_consent.json"
+    write_json(spec, {
+        "bundle": "com.yinwang.qiankunapp.hm",
+        "app_version": "2.0.4.102",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar"},
+        "initial": {"installed": True, "foreground": "com.yinwang.qiankunapp.hm"},
+        "launch_screen": "pwd_form",
+        "screens": {
+            "pwd_form": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "欢迎登录华为乾崑", "b": [80, 260, 900, 340]},
+                {"t": "TextInput", "b": [229, 589, 962, 681], "click": True, "bind": "phone", "text_bound": "phone",
+                 "attrs": {"hint": "请输入手机号"}},
+                {"t": "TextInput", "b": [46, 727, 962, 842], "click": True, "bind": "pwd", "text_bound": "pwd",
+                 "attrs": {"hint": "请输入密码"}},
+                # Checkbox stays checked=false even after tap (matching real device behavior in #334)
+                {"t": "Checkbox", "text": "userProtocol", "b": [46, 1300, 120, 1376], "click": True, "attrs": {"checked": "false"}},
+                {"t": "Button", "text": "登录", "b": [46, 957, 962, 1084], "click": True, "go": "privacy_terms"},
+            ]}},
+            "privacy_terms": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Dialog", "b": [60, 1200, 1260, 1900], "children": [
+                    {"t": "Text", "text": "用户协议和隐私条款", "b": [120, 1300, 900, 1380]},
+                    {"t": "Button", "text": "取消", "b": [120, 1700, 560, 1820], "click": True},
+                    {"t": "Button", "text": "同意", "b": [640, 1700, 1140, 1820], "click": True, "go": "home_logged_in"},
+                ]},
+            ]}},
+            "home_logged_in": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+                {"t": "Text", "text": "我的车辆", "b": [80, 400, 400, 480]},
+                {"t": "TabBar", "b": [0, 2600, 1320, 2848], "children": [
+                    {"t": "Column", "b": [480, 2620, 780, 2820], "click": True, "sel": True, "children": [
+                        {"t": "Text", "text": "爱车", "b": [520, 2660, 720, 2760]},
+                    ]},
+                ]},
+            ]}},
+        },
+    })
+    dev = ws.device(f"replay:{spec}")
+    dev.state["alive"] = True
+    dev.state["stack"] = ["pwd_form"]
+    res = login_app(ws, app, dev, authorize=["account_state"], timeout_s=30.0)
+    assert res["status"] == "logged_in", res
+    proto_step = next(s for s in res["steps"] if s["step"] == "check_protocol")
+    assert proto_step["checked_verified"] is False and proto_step["status"] == "unchecked_after_tap"
+    assert any(s["step"] == "post_dismiss_qk_privacy_terms_dialog" and s["status"] == "ok"
+               for s in res["steps"]), res["steps"]
+
+
+def test_coderabbit_poll_until_detects_cover_after_three_empty_polls(ws, tmp_path, monkeypatch):
+    from vpdtest.capability_runtime import CapabilityRuntime, classify_motor_screen
+    import vpdtest.capability_runtime as cr_mod
+
+    app = ws.app("motor_hm")
+    spec = tmp_path / "late_cover.json"
+    write_json(spec, {
+        "bundle": "com.huawei.car.motor.hm",
+        "screen": [1320, 2848],
+        "initial": {"installed": True, "foreground": "com.huawei.car.motor.hm"},
+        "launch_screen": "empty",
+        "screens": {"empty": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": []}}},
+    })
+    dev = ws.device(f"replay:{spec}")
+    # Simulate non-replay timing semantics to verify time-based rate-limiting keeps cover detection active past 3 polls
+    dev.kind = "hdc"
+    fake_now = [100.0]
+    monkeypatch.setattr(cr_mod.time, "monotonic", lambda: fake_now[0])
+
+    rt = CapabilityRuntime.open(
+        ws, app, dev, kind="login", capability="login", prefix="login",
+        granted={"account_state"}, classify=classify_motor_screen,
+        sleep=lambda dt: fake_now.__setitem__(0, fake_now[0] + dt),
+    )
+    monkeypatch.setattr(
+        rt, "observe_fast",
+        lambda label: ({"obs_id": label, "foreground": app.bundle, "page": {"observation_error": "empty"}}, None),
+    )
+
+    probe_calls = []
+
+    def fake_probe(stage=None):
+        probe_calls.append(fake_now[0])
+        if len(probe_calls) < 4:
+            return False, None
+        return False, rt.finish("login_authorize_required", reason="检测到华为账号登录授权弹窗", action_required=True)
+
+    monkeypatch.setattr(rt, "probe_unobservable_cover", fake_probe)
+    res = rt.poll_until(
+        "post", timeout_s=30.0, interval_s=1.0,
+        evaluator=lambda obs, tree, kind, detail, n: None,
+        challenge_stage="post_submit",
+    )
+    assert len(probe_calls) == 4, probe_calls
+    assert res["status"] == "login_authorize_required" and res["action_required"] is True
+
+
+def test_coderabbit_absent_never_masks_failed_or_missing_sibling_reads(ws):
+    from vpdtest.readrefs import resolve_text
+    from vpdtest.verdict import _evaluate_applicable
+
+    steps_missing = {
+        "R_CODE": {
+            "action": "read", "outcome": "passed", "final_obs": "obs-1",
+            "read_binding": {"status": "absent", "obs": "obs-1", "reason": "无编号占位符"},
+        },
+        "R_EXTRA": {
+            "action": "read", "outcome": "failed", "final_obs": "obs-2",
+            "read_binding": {"status": "failed", "obs": "obs-2"},
+        },
+        "S_CHECK": {"action": "wait", "outcome": "passed", "final_obs": "obs-3"},
+    }
+    # 1) Multi-ref template in resolve_text must NOT return absent when a later ref failed
+    res_multi = resolve_text("${read:R_CODE} ${read:R_EXTRA}", steps_missing)
+    assert res_multi["status"] == "unknown", res_multi
+
+    steps_error = {
+        **steps_missing,
+        "R_EXTRA": {
+            "action": "read", "outcome": "error", "final_obs": "obs-2",
+            "error_class": "read_source_error", "attribution": "tool",
+            "read_binding": {"status": "unavailable", "obs": "obs-2"},
+        },
+    }
+    res_err = resolve_text("${read:R_CODE} ${read:R_EXTRA}", steps_error)
+    assert res_err["status"] == "error", res_err
+
+    # 2) text_present_any with optional_if_read_absent=True must validate ALL alternatives before exempting
+    assertion = {
+        "id": "any-code-or-extra",
+        "type": "text_present_any",
+        "at": "S_CHECK",
+        "any": ["${read:R_CODE}", "${read:R_EXTRA}"],
+        "optional_if_read_absent": True,
+        "oracle_refs": [],
+    }
+    ev_missing = _evaluate_applicable(assertion, steps_missing, lambda obs_id: None, None, None)
+    assert ev_missing["result"] == "pending", ev_missing
+
+    ev_error = _evaluate_applicable(assertion, steps_error, lambda obs_id: None, None, None)
+    assert ev_error["result"] == "error", ev_error

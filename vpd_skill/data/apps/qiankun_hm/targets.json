@@ -235,6 +235,11 @@
       "strategies": [
         {
           "kind": "xpath",
+          "value": "//Button[@text=\"登录\" or .//Text[@text=\"登录\"]]",
+          "source": "#334 工作机复验建议：优先匹配 Button 控件，避免命中非按钮同名文本"
+        },
+        {
+          "kind": "xpath",
           "value": "//*[@text=\"登录\"]",
           "source": "app/config/mhero_config.py:494 MHERO_HARMONY_CONFIG.login_btn"
         }

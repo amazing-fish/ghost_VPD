@@ -430,6 +430,9 @@ class Executor:
             from .readrefs import qualify, used_sources
             att["read_binding"] = qualify(tree, loc, step, obs, att["measurement"])
             ctx.store.event("measure", step=step["id"], **{k: v for k, v in att["measurement"].items() if k != "raw"})
+            if att["read_binding"]["status"] == "absent":
+                att.update(status="ok", obs_after=obs["obs_id"], reason=att["read_binding"]["reason"])
+                return att
             att.update(status="ok" if att["measurement"]["value"] is not None else "postcondition_not_met",
                        obs_after=obs["obs_id"])
             if (step["id"] in used_sources(getattr(ctx, "read_case", None) or {})

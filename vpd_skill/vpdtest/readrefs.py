@@ -71,6 +71,11 @@ def structure_issues(case, app, *, sources=True):
                             re.compile(source["pattern"])
                         except (TypeError, re.error):
                             issues.append({"field": field, "problem": f"read:{ref} 的 pattern 无效"})
+                    if "absent_pattern" in source:
+                        try:
+                            re.compile(source["absent_pattern"])
+                        except (TypeError, re.error):
+                            issues.append({"field": field, "problem": f"read:{ref} 的 absent_pattern 无效"})
         allowed.add(field)
 
     def scan(value, field):
@@ -122,6 +127,7 @@ def resolve_text(template, steps, *, subst=None):
     if not valid:
         return {"status": "unknown", "reason": "read 引用格式无效", "sources": []}
     sources, values = [], {}
+    absent = None
     for ref in dict.fromkeys(refs):
         step = steps.get(ref) or {}
         binding = step.get("read_binding") or {}
@@ -133,6 +139,10 @@ def resolve_text(template, steps, *, subst=None):
             error = execution_error(step, "read_source")
             return {"status": "error", "reason": f"读取来源 {ref} 执行或采集失败", "sources": sources,
                     "execution_error": {**error, "attribution": step.get("attribution", "tool")}}
+        if (step.get("action") == "read" and step.get("outcome") in PASSED
+                and binding.get("status") == "absent" and binding.get("obs") == step.get("final_obs")):
+            absent = absent or binding.get("reason") or f"读取来源 {ref} 实测为空缺占位"
+            continue
         if (step.get("action") != "read" or step.get("outcome") not in PASSED
                 or binding.get("status") != "available" or binding.get("obs") != step.get("final_obs")):
             return {"status": "unknown", "reason": f"读取来源 {ref} 缺失、未成功或不具备可信绑定资格", "sources": sources}
@@ -140,6 +150,8 @@ def resolve_text(template, steps, *, subst=None):
         if not isinstance(value, str) or not value.strip() or binding.get("value") != value:
             return {"status": "unknown", "reason": f"读取来源 {ref} 不是非空文本值", "sources": sources}
         values[ref] = value
+    if absent is not None:
+        return {"status": "absent", "reason": absent, "sources": sources}
     parts, start = [], 0
     for match in READ_REF.finditer(template):
         literal = template[start:match.start()]
@@ -176,7 +188,13 @@ def qualify(tree, loc, step, obs, measurement):
         return {**out, "reason": "读取子树含隐藏或不完整可见的文案"}
     raw = " ".join(tree.subtree_texts(node))
     pattern = step.get("pattern")
+    absent_pattern = step.get("absent_pattern")
     matches = list(re.finditer(pattern, raw)) if pattern else None
+    if (matches is not None and len(matches) == 0
+            and isinstance(absent_pattern, str) and absent_pattern
+            and re.fullmatch(absent_pattern, raw) is not None):
+        return {"status": "absent", "obs": obs.get("obs_id"), "value": None, "raw": raw[:200], "node": node.brief(),
+                "reason": f"实测文本符合声明的空缺占位格式（{raw[:60]}）"}
     if matches is not None and len(matches) != 1:
         return {**out, "reason": "读取 pattern 未唯一命中", "matches": len(matches)}
     match = matches[0] if matches else None

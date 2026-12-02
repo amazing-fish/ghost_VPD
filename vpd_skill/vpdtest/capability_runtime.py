@@ -198,16 +198,49 @@ def swipe_points(tree, observer, direction: str = "up") -> Optional[tuple[int, i
     return x, y1, x, y2
 
 
+CHALLENGE_HALT_STATUSES = (
+    "sms_required",
+    "safe_code_required",
+    "login_authorize_required",
+    "verification_code_required",
+)
+
+
+def _redact_cover_clue(raw_texts: list[str]) -> str:
+    """Summarize overlay texts while redacting verification codes, phone numbers, and emails."""
+    cleaned = []
+    for t in raw_texts[:4]:
+        s = re.sub(r"\S+@\S+", "<redacted>", t)
+        s = re.sub(r"\d{4,}", "***", s)
+        cleaned.append(s)
+    return " / ".join(cleaned)[:120]
+
+
+def classify_challenge_texts(texts: set[str]) -> Optional[str]:
+    """Identify human-intervention login/security challenges from bundle or system-dialog texts."""
+    if not texts:
+        return None
+    if "请输入安全码" in texts:
+        return "safe_code"
+    if "在您的设备上输入此验证码以登录。" in texts:
+        return "code_confirm"
+    if any("是否允许华为账号" in t for t in texts) and {"不允许", "允许"} <= texts:
+        return "login_authorize"
+    if ("需要验证您的身份" in texts or "身份验证" in texts or "输入验证码" in texts
+            or any(t.startswith(("验证码已发至", "验证码已发送至")) for t in texts)):
+        return "sms_verify"
+    return None
+
+
 def classify_qiankun_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
     if obs.get("foreground") != app.bundle:
         return "out_of_app", None
     if tree is None or tree.status != "ok":
         return "unobservable", None
     texts = visible_texts(tree)
-    if "请输入安全码" in texts:
-        return "safe_code", None
-    if "身份验证" in texts or "输入验证码" in texts or any(t.startswith("验证码已发至") for t in texts):
-        return "sms_verify", None
+    challenge = classify_challenge_texts(texts)
+    if challenge is not None:
+        return challenge, None
     for intr in (obs.get("page") or {}).get("interrupts") or []:
         iid = intr.get("id") if isinstance(intr, dict) else intr
         if not isinstance(iid, str):
@@ -329,10 +362,9 @@ def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
     if tree is None or tree.status != "ok":
         return "unobservable", None
     texts = visible_texts(tree)
-    if "请输入安全码" in texts:
-        return "safe_code", None
-    if "需要验证您的身份" in texts or "身份验证" in texts or "输入验证码" in texts or any(t.startswith("验证码已发至") for t in texts):
-        return "sms_verify", None
+    challenge = classify_challenge_texts(texts)
+    if challenge is not None:
+        return challenge, None
     for intr in (obs.get("page") or {}).get("interrupts") or []:
         iid = intr.get("id") if isinstance(intr, dict) else intr
         spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
@@ -410,6 +442,8 @@ class CapabilityRuntime:
         self.unlock_actions = 0
         self.last_obs_epoch = ctx.actions
         self.last_obs_id: Optional[str] = None
+        self.last_cover_clue: Optional[str] = None
+        self.cover_probes = 0
         self.steps: list[dict] = []
 
     @classmethod
@@ -458,10 +492,10 @@ class CapabilityRuntime:
             final_obs = shot_obs
         elapsed = round(time.monotonic() - self.t0, 2)
         used = self.ctx.actions - self.actions_start
-        unlock_meta = (
-            {"unlock_actions": self.unlock_actions, "capability_actions": max(0, used - self.unlock_actions)}
-            if self.unlock_actions > 0 else {}
-        )
+        unlock_meta = {
+            "unlock_actions": self.unlock_actions,
+            "capability_actions": max(0, used - self.unlock_actions),
+        }
         out = {
             "run": self.store.run_id,
             "app": self.app.id,
@@ -593,22 +627,86 @@ class CapabilityRuntime:
         }
         return self.send_tap(step_name, fb, tree, obs)
 
+    def _challenge_response(self, kind: str, *, stage: Optional[str] = None,
+                            clue: Optional[str] = None) -> Optional[dict]:
+        prefix = f"{stage}后" if stage else ""
+        suffix = f"（界面线索：{clue}）" if clue else ""
+        if kind == "safe_code":
+            return self.finish("safe_code_required",
+                               reason=f"{prefix}命中安全码输入页，已原地保留现场等待人工处理{suffix}",
+                               action_required=True, final_shot=True)
+        if kind == "login_authorize":
+            return self.finish("login_authorize_required",
+                               reason=f"{prefix}命中华为账号设备登录授权弹窗（需人工点「允许」），已原地保留现场等待处理{suffix}",
+                               action_required=True, final_shot=True)
+        if kind == "code_confirm":
+            return self.finish("verification_code_required",
+                               reason=f"{prefix}命中首次登录华为账号验证码提示（需人工输入华为账号验证码），已原地保留现场等待处理{suffix}",
+                               action_required=True, final_shot=True)
+        if kind == "sms_verify":
+            return self.finish("sms_required",
+                               reason=f"{prefix}命中身份验证/验证码输入页（需人工输入验证码），已原地保留现场等待人工处理{suffix}",
+                               action_required=True, final_shot=True)
+        return None
+
     def check_challenge(self, obs, tree, *, stage: Optional[str] = None,
                         check_logged_out: bool = False,
                         logged_out_reason: Optional[str] = None) -> Optional[dict]:
         """Stop immediately and preserve foreground screen on human challenges."""
         kind, _ = self.classify(self.app, obs, tree)
-        prefix = f"{stage}后" if stage else ""
-        if kind == "safe_code":
-            return self.finish("safe_code_required", reason=f"{prefix}命中安全码输入页，已原地保留现场等待人工处理",
-                               action_required=True, final_shot=True)
-        if kind == "sms_verify":
-            return self.finish("sms_required", reason=f"{prefix}命中短信验证码页，已原地保留现场等待人工处理",
-                               action_required=True, final_shot=True)
+        ch_res = self._challenge_response(kind, stage=stage)
+        if ch_res is not None:
+            return ch_res
         if check_logged_out and kind in LOGGED_OUT_KINDS:
             return self.finish("login_required", reason=logged_out_reason or "当前处于未登录状态，需要登录后再继续",
                                action_required=True, final_shot=True)
         return None
+
+    def probe_unobservable_cover(self, *, stage: Optional[str] = None) -> tuple[bool, Optional[dict]]:
+        """Inspect system-level overlay windows when bundle tree is empty/unobservable (#332/#333).
+
+        Returns (dismissed_and_should_reobserve, halted_response).
+        """
+        if not hasattr(self.device, "dump_screen"):
+            return False, None
+        from .sysdialog import diagnose_cover, load_dialogs, resolve_screen_cover
+        self.cover_probes += 1
+        dialogs = load_dialogs(self.ws)
+        diag_dir = self.store.dir / "diag" / f"{self.prefix}_cover_{self.cover_probes}"
+        diag = diagnose_cover(self.device, self.store, diag_dir, dialogs, app_id=self.app.id)
+        raw_texts = [str(t).strip() for t in (diag.get("texts") or []) if str(t).strip()]
+        if raw_texts:
+            self.last_cover_clue = _redact_cover_clue(raw_texts)
+        challenge = classify_challenge_texts(set(raw_texts))
+        if challenge is not None:
+            win_label = str(diag.get("window") or "system_overlay")
+            return False, self._challenge_response(challenge, stage=stage, clue=f"系统窗 {win_label}")
+        matched = diag.get("matched")
+        dialog_meta = diag.get("dialog") or {}
+        if matched and dialog_meta.get("dismissable"):
+            res = resolve_screen_cover(
+                self.ws, self.device, self.store,
+                dispatcher=self.dispatcher, dialogs=dialogs, app_id=self.app.id,
+            )
+            self.steps.append({"step": f"sysdialog_{matched}", "status": res.get("status")})
+            if res.get("status") == "dismissed":
+                self.sleep(0.3)
+                return True, None
+            if res.get("action_required") or res.get("status") in ("dismiss_failed", "no_safe_button", "indeterminate"):
+                return False, self.finish(
+                    "blocked",
+                    reason=res.get("reason") or f"系统弹窗 {matched} 关闭失败（{res.get('status')}）",
+                    action_required=True,
+                    final_shot=True,
+                )
+        elif matched and dialog_meta.get("class") == "anomaly":
+            return False, self.finish(
+                "blocked",
+                reason=f"命中系统异常弹窗 {matched}（{self.last_cover_clue or '未自动关闭'}），已停止等待人工核查",
+                action_required=True,
+                final_shot=True,
+            )
+        return False, None
 
     def unlock_and_bring_to_foreground(self, timeout_s: float, *, query_error_reason: str,
                                        replay_launch_polls: int = 4) -> tuple[Optional[dict], Optional[object], Optional[dict]]:
@@ -662,6 +760,8 @@ class CapabilityRuntime:
         """Poll observations until evaluator returns a terminal dict, a challenge hits, or timeout expires."""
         deadline = time.monotonic() + timeout_s
         poll_n = 0
+        last_cover_probe_at: Optional[float] = None
+        cover_probe_interval_s = max(2.0, interval_s * 2)
         while True:
             self.sleep(interval_s)
             poll_n += 1
@@ -674,6 +774,24 @@ class CapabilityRuntime:
             deadline_reached = time.monotonic() >= deadline or (
                 self.device.kind == "replay" and poll_n >= replay_max_polls
             )
+            if kind == "unobservable":
+                now = time.monotonic()
+                due = (
+                    self.device.kind == "replay"
+                    or last_cover_probe_at is None
+                    or (now - last_cover_probe_at) >= cover_probe_interval_s
+                )
+                if due:
+                    last_cover_probe_at = now
+                    dismissed, halted = self.probe_unobservable_cover(stage=challenge_stage)
+                    if halted is not None:
+                        return halted
+                    if dismissed:
+                        last_cover_probe_at = None
+                        if not deadline_reached:
+                            continue
+            else:
+                last_cover_probe_at = None
             if handle_benign_dialogs and kind == "benign_dialog" and detail:
                 if not deadline_reached:
                     ok_d, rec_d = self.dismiss_benign_dialog(f"{dismiss_prefix}_{detail['name']}", detail, tree, obs)
@@ -687,7 +805,8 @@ class CapabilityRuntime:
             if deadline_reached:
                 if on_timeout is not None:
                     return on_timeout(obs, tree, kind, detail)
-                return self.finish("timeout", reason=f"{timeout_s}s 内未达到预期终态（当前：{kind}）",
+                clue = f"；最后界面线索：{self.last_cover_clue}" if self.last_cover_clue else ""
+                return self.finish("timeout", reason=f"{timeout_s}s 内未达到预期终态（当前：{kind}{clue}）",
                                    action_required=True, final_shot=True)
 
     @staticmethod
