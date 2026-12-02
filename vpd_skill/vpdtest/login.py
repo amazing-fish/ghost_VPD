@@ -366,12 +366,13 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
                           action_required=True, final_shot=True)
         if kind == "unknown":
+            remaining = nav_deadline - time.monotonic()
             if (consecutive_unknown < max_consecutive_unknown
                     and total_unknown < max_total_unknown
-                    and time.monotonic() < nav_deadline):
+                    and remaining > 0):
                 consecutive_unknown += 1
                 total_unknown += 1
-                rt.sleep(0.6)
+                rt.sleep(min(0.6, remaining))
                 obs, tree = rt.observe_fast(f"login_unknown_wait_{total_unknown}")
                 halted = rt.check_challenge(obs, tree)
                 if halted is not None:
