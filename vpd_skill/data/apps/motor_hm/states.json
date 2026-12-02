@@ -127,6 +127,34 @@
       "review": "pending",
       "review_note": "真机未见过该弹窗；已收紧签名避免误命中车辆资源包弹窗与背景「更新于」时间文案；评审确认其为良性后改为 reviewed，恢复流程才会自动关闭它"
     },
+    "motor_privacy_update": {
+      "desc": "鸿蒙智行登录后「隐私声明/用户协议变更通知」弹窗（取消 / 同意，dialogBtn_0/1）",
+      "class": "benign",
+      "require_text": [
+        "隐私声明/用户协议变更通知",
+        "同意"
+      ],
+      "dismiss_text": "同意",
+      "settle_s": 0.8,
+      "source": "#333 工作机 2026-12-02 实测（顶号确认后弹出；dialogBtn_0 取消 / dialogBtn_1 同意，点同意即进入已登录态）",
+      "review": "reviewed",
+      "review_note": "#333 2026-12-02 维护者裁定纳入登录漏斗良性弹窗：自动点「同意」以完成无人值守登录闭环"
+    },
+    "motor_location_permission": {
+      "desc": "鸿蒙智行位置权限弹窗（允许访问位置 -> 仅使用期间允许）",
+      "class": "benign",
+      "require_text_pattern": [
+        "访问你的位置"
+      ],
+      "require_text": [
+        "仅使用期间允许"
+      ],
+      "dismiss_text": "仅使用期间允许",
+      "settle_s": 0.8,
+      "source": "#333 工作机 2026-12-02 实测（permissionSubWindowF：允许\"鸿蒙智行\"访问你的位置？-> 仅使用期间允许）",
+      "review": "reviewed",
+      "review_note": "#333 2026-12-02 维护者裁定：位置权限选「仅使用期间允许」，避免 VPD 定位不可用"
+    },
     "motor_no_handler_dialog": {
       "desc": "拉起未安装应用时的系统「暂无可用打开方式」弹窗（鸿蒙智行侧按恶性异常中断并提示执行者）",
       "class": "anomaly",

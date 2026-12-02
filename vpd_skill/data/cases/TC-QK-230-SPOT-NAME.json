@@ -53,19 +53,21 @@
       "action": "read",
       "target": "qk_spot_panel_floor",
       "read_scope": "self",
+      "pattern": "^([A-Za-z0-9]+)(?:层)?$",
       "measure": "fav_spot_floor",
       "critical": true,
-      "desc": "从独立信息面板读回所属楼层（如 B1）。"
+      "desc": "从独立信息面板读回所属楼层并归一化（B1 或 L1层 -> B1 / L1）。"
     },
     {
       "id": "R_CODE",
       "action": "read",
       "target": "qk_spot_panel_code",
       "read_scope": "self",
-      "pattern": "^[A-Za-z0-9]+-([A-Za-z0-9]+)车位$",
+      "pattern": "^[A-Za-z0-9]+(?:层)?-([A-Za-z0-9]+)\\s*车位$",
+      "absent_pattern": "^[A-Za-z0-9]+(?:层)?-\\s*车位$",
       "measure": "fav_spot_code",
-      "critical": true,
-      "desc": "从独立信息面板读回并提取车位编号后缀（如 B1-B17车位 -> B17）。"
+      "critical": false,
+      "desc": "从独立信息面板读回并提取车位编号后缀（如 B1-B17车位 / B1层-A176车位 -> B17 / A176；若实测为无编号占位如 L1层-车位 则记为空缺并继续名称搜索）。"
     },
     {
       "id": "S_CLOSE_PANEL",
@@ -179,7 +181,8 @@
       "within": "qk_search_name_result_row",
       "text": "${read:R_CODE}",
       "exact": true,
-      "desc": "核对首次取样同行车位编号精确等于独立面板提取的编号。",
+      "optional_if_read_absent": true,
+      "desc": "核对首次取样同行车位编号精确等于独立面板提取的编号（面板为无编号占位时标记不适用）。",
       "at": "S4",
       "advisory": false,
       "oracle_refs": [
@@ -270,7 +273,8 @@
       "within": "qk_search_name_result_row",
       "text": "${read:R_CODE}",
       "exact": true,
-      "desc": "核对二次取样同行车位编号精确等于独立面板提取的编号。",
+      "optional_if_read_absent": true,
+      "desc": "核对二次取样同行车位编号精确等于独立面板提取的编号（面板为无编号占位时标记不适用）。",
       "at": "S5",
       "advisory": false,
       "oracle_refs": [

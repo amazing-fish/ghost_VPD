@@ -347,9 +347,11 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     max_nav_hops = 7
     max_consecutive_unknown = 4
     max_total_unknown = 6
+    max_nav_cover_probes = 2
     nav_hops = 0
     consecutive_unknown = 0
     total_unknown = 0
+    nav_cover_probes = 0
     nav_deadline = rt.t0 + timeout_s
     while True:
         if kind == "password_form":
@@ -365,6 +367,18 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         if kind == "anomaly_dialog" and detail:
             return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
                           action_required=True, final_shot=True)
+        if kind == "unobservable" and nav_cover_probes < max_nav_cover_probes:
+            nav_cover_probes += 1
+            dismissed, halted = rt.probe_unobservable_cover()
+            if halted is not None:
+                return halted
+            if dismissed:
+                obs, tree = rt.observe_fast(f"login_after_sysdialog_{nav_cover_probes}")
+                halted = rt.check_challenge(obs, tree)
+                if halted is not None:
+                    return halted
+                kind, detail = cls_fn(app, obs, tree)
+                continue
         if kind == "unknown":
             remaining = nav_deadline - time.monotonic()
             if (consecutive_unknown < max_consecutive_unknown
@@ -431,7 +445,8 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
                 if not ok:
                     return finish("blocked", reason=f"点击密码登录失败：{rec['status']}", action_required=needs_human(rec))
         else:
-            return finish("blocked", reason=f"当前页面无法识别为登录入口或密码表单（{kind}）",
+            clue = f"；系统弹窗线索：{rt.last_cover_clue}" if (kind == "unobservable" and rt.last_cover_clue) else ""
+            return finish("blocked", reason=f"当前页面无法识别为登录入口或密码表单（{kind}{clue}）",
                           action_required=False, final_shot=True)
         nav_hops += 1
         rt.sleep(0.35)
@@ -486,6 +501,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         rt.sleep(0.25)
         obs, tree = rt.observe_fast("login_after_dismiss_ime")
         _, _, proto_loc = _resolve_target(app, prof["protocol_unchecked"], tree, obs)
+    protocol_unverified = False
     if proto_loc.get("status") == "found":
         ok, rec = rt.send_tap("check_protocol", prof["protocol_unchecked"], tree, obs)
         if not ok:
@@ -493,6 +509,12 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
                           action_required=needs_human(rec), final_shot=True)
         rt.sleep(0.15)
         obs, tree = rt.observe_fast("login_after_protocol")
+        _, _, proto_after = _resolve_target(app, prof["protocol_unchecked"], tree, obs)
+        proto_verified = proto_after.get("status") != "found"
+        rec["checked_verified"] = proto_verified
+        if not proto_verified:
+            rec["status"] = "unchecked_after_tap"
+            protocol_unverified = True
     ok, rec = rt.send_tap("submit_login", prof["login_btn"], tree, obs)
     if not ok:
         return finish("blocked", reason=f"点击登录按钮失败：{rec['status']}",
@@ -513,6 +535,15 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             return None
         return None
 
+    def _on_login_timeout(o, t, k, d):
+        clue = ""
+        if k == "unobservable" and rt.last_cover_clue:
+            clue = f"；最后系统弹窗线索：{rt.last_cover_clue}"
+        elif k == "password_form" and protocol_unverified:
+            clue = "；协议复选框点击后仍未勾选且未弹出隐私同意弹窗"
+        return finish("timeout", reason=f"提交登录后 {timeout_s}s 内未确认进入已登录页（当前：{k}{clue}）",
+                      action_required=True, final_shot=True)
+
     return rt.poll_until(
         "login_poll", timeout_s, 0.45,
         _eval_login_poll,
@@ -520,6 +551,5 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         handle_benign_dialogs=True,
         dismiss_prefix="post_dismiss",
         challenge_stage="提交密码",
-        on_timeout=lambda o, t, k, d: finish("timeout", reason=f"提交登录后 {timeout_s}s 内未确认进入已登录页（当前：{k}）",
-                                             action_required=True, final_shot=True),
+        on_timeout=_on_login_timeout,
     )

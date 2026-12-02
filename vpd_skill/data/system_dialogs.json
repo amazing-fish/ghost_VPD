@@ -41,6 +41,21 @@
       },
       "review_basis": "#324 2026-12-01 工作机实测并按裁定分应用登记：qiankun_hm → benign（dismiss_text=知道了，解除 TC-QK-240 S2 树空遮挡）；motor_hm 及其他未指定应用 → anomaly（恶性异常，停止并提示执行者）",
       "registered": "2026-12-01T17:45:00+08:00"
+    },
+    "location_permission_dialog": {
+      "desc": "系统位置权限授权弹窗（permissionSubWindowF / SCBSysDialogDefault；冷启动时阻断 APP 树采集，按 #333 选择「仅使用期间允许」）",
+      "class": "benign",
+      "window_names": ["permissionSubWindow", "SCBSysDialogDefault"],
+      "match": {
+        "require_any_text": ["访问你的位置"]
+      },
+      "dismiss": {
+        "prefer_text": ["仅使用期间允许", "本次使用允许"],
+        "forbid_text": ["不允许"]
+      },
+      "review": "reviewed",
+      "review_basis": "#333 2026-12-02 工作机实测（窗口 permissionSubWindowF；文本「允许\"鸿蒙智行\"访问你的位置？」+ 仅使用期间允许/本次使用允许/不允许）；VPD 入口依赖定位，选「不允许」会导致 VPD 首页不可用，故优先点「仅使用期间允许」",
+      "registered": "2026-12-02T06:30:00+08:00"
     }
   }
 }

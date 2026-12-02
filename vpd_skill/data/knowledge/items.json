@@ -2511,11 +2511,7 @@
       "subject": "qiankun_hm.k89_batch.240",
       "statement": "候选子范围：进入当前园区VPD首页后，园区信息行显示测试数据中的完整停车场名称；不证明地图完整加载或车辆图内。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": [
-          "1.0.26.100",
-          "2.0.4.100"
-        ]
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2547,11 +2543,25 @@
             "2.0.4.100"
           ],
           "basis": "GATE-K89-204-REBIND 与 K-QK-IDX-240/243/244 签字裁决：认可 2.0.4.100 精简园区名展示调整，同步记录维护者领域备注“不同地图分区的车辆的园区名可能不同；园区名不重要，所有功能都是跨园区同步的”。"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": [
+            "1.0.26.100",
+            "2.0.4.100"
+          ],
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:27.441+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-241",
@@ -2559,8 +2569,7 @@
       "subject": "qiankun_hm.k89_batch.241",
       "statement": "候选子范围：当前园区信息行展示格式为共N个的正整数车位数。只核字段及归属，不证明N与真实全部地图车位一致。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2581,11 +2590,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:27.951+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-242",
@@ -2593,8 +2613,7 @@
       "subject": "qiankun_hm.k89_batch.242",
       "statement": "给具体车位添加标签后，该标签应在搜索中显示、可选中，并能查找到同一车位。标签所属车位/园区/楼层身份必须可核；不以固定地图预置标签文字出现替代。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2629,11 +2648,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "用户明确：点击车位后可以打上标签，这个标签预计在搜索中可显示、选中和查找；docs/reviews/K89_20261026_FOLLOWUP.json"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T04:26:52.082+08:00",
-      "confirm_basis": "用户明确：点击车位后可以打上标签，这个标签预计在搜索中可显示、选中和查找；docs/reviews/K89_20261026_FOLLOWUP.json"
+      "confirm_basis": "用户明确：点击车位后可以打上标签，这个标签预计在搜索中可显示、选中和查找；docs/reviews/K89_20261026_FOLLOWUP.json",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-243",
@@ -2641,11 +2671,7 @@
       "subject": "qiankun_hm.k89_batch.243",
       "statement": "候选子范围：当前由度园区首页展示L1和B1两个楼层入口，字段必须属于同一楼层控件组。只核显示，不验证切层、图面或实际车辆楼层。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": [
-          "1.0.26.100",
-          "2.0.4.100"
-        ]
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2677,11 +2703,25 @@
             "2.0.4.100"
           ],
           "basis": "GATE-K89-204-REBIND 与 K-QK-IDX-240/243/244 签字裁决：扩展适用 2.0.4.100，同步记录维护者领域备注“不同地图分区的车辆的园区名可能不同；园区名不重要，所有功能都是跨园区同步的”。"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": [
+            "1.0.26.100",
+            "2.0.4.100"
+          ],
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:28.433+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-244",
@@ -2689,11 +2729,7 @@
       "subject": "qiankun_hm.k89_batch.244",
       "statement": "候选子范围：点击支持区域入口后显示支持区域标题、当前城市及已渲染的附近园区列表。标题先于加载出现时须等列表终态，不代表所有园区或地图数据正确。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": [
-          "1.0.26.100",
-          "2.0.4.100"
-        ]
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2725,11 +2761,25 @@
             "2.0.4.100"
           ],
           "basis": "GATE-K89-204-REBIND 与 K-QK-IDX-240/243/244 签字裁决：认可 2.0.4.100 支持区域入口与终态列表等价展示调整，同步记录维护者领域备注“不同地图分区的车辆的园区名可能不同；园区名不重要，所有功能都是跨园区同步的”。"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": [
+            "1.0.26.100",
+            "2.0.4.100"
+          ],
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T03:41:03.756+08:00",
-      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围"
+      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-245",
@@ -2737,8 +2787,7 @@
       "subject": "qiankun_hm.k89_batch.245",
       "statement": "候选子范围：城市选择页显示当前城市；输入上海后实际查询值和独立结果行均为上海，选择该行回支持区域。只验证当前城市选回，其他城市切换未验。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2759,11 +2808,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:28.918+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-246",
@@ -2771,8 +2831,7 @@
       "subject": "qiankun_hm.k89_batch.246",
       "statement": "候选子范围：输入园区关键词并显式提交搜索后，实际查询值正确，独立唯一结果行显示该园区名称、当前位置、车位数和楼层；不能只用输入文字或邻行字段证明命中。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2793,11 +2852,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:29.412+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-247",
@@ -2805,8 +2875,7 @@
       "subject": "qiankun_hm.k89_batch.247",
       "statement": "候选子范围：点击完整停车场结果行后进入带列表入口的园区地图，保留所选园区名称，原停车场搜索输入消失。单击名称不跳转的采样保留，地图扎标点击未验。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2827,11 +2896,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:29.893+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-248",
@@ -2839,8 +2919,7 @@
       "subject": "qiankun_hm.k89_batch.248",
       "statement": "当前园区由度金闽园地下停车场的名称行显示位置图标及当前位置；其他园区的公里距离只属于其自己的列表行。当前场景下华为练秋湖研发中心的63.7km不是当前园区距离。不据此证明图标像素形状、真实测距或车辆图内。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2868,11 +2947,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T03:41:04.322+08:00",
-      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围"
+      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-IDX-249",
@@ -2880,8 +2970,7 @@
       "subject": "qiankun_hm.k89_batch.249",
       "statement": "候选子范围：当前园区唯一卡片同时展示正整数车位数量及可用L1、B1/共2层，不能用其他园区字段补齐。只核字段、格式和行归属，不证明服务端地图完整性。",
       "applies_to": {
-        "app": "qiankun_hm",
-        "app_version": "1.0.26.100"
+        "app": "qiankun_hm"
       },
       "status": "confirmed",
       "source": {
@@ -2902,11 +2991,22 @@
           "to": "confirmed",
           "by": "用户（当前会话）",
           "basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+        },
+        {
+          "ts": "2026-12-02T06:18:42Z",
+          "event": "scope_migrated_to_ui_style",
+          "by": "用户（Issue #335 裁定 / amazing-fish）",
+          "previous_app_version": "1.0.26.100",
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:30.409+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
+      "ui_styles": [
+        "style_a",
+        "style_b"
+      ]
     },
     {
       "id": "K-QK-OBS-201",
