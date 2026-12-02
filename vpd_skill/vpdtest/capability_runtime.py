@@ -24,7 +24,10 @@ from .util import resolve_secret_value
 from .workspace import RunContext
 
 SECRET_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
-VIN_TAIL_RE = re.compile(r"^[A-Za-z0-9]{1,17}$")
+VIN_TAIL_RE = re.compile(r"^[A-Za-z0-9]{1,6}$")
+_MOTOR_KICK_CONFIRM_TITLE_RE = re.compile(
+    r"^此账号已在其他设备上登录，是否在此设备上登录(?:，将其他设备上的已登录账号下线)?？$"
+)
 _PARAM_PLACEHOLDER_RE = re.compile(r"^\$\{(?:var|param):([A-Za-z0-9_.-]+)\}$")
 
 LOGGED_IN_STATES = frozenset({"qk_vpd_home", "qk_car_tab", "qk_discover_tab"})
@@ -102,7 +105,7 @@ def validate_secret_key(name: Optional[str], default: str, flag: str) -> str:
 def validate_vin_tail(vin_tail: Optional[str]) -> str:
     val = "" if vin_tail is None else str(vin_tail).strip()
     if not VIN_TAIL_RE.fullmatch(val):
-        raise ValueError("--vin-tail 须为 1-17 位字母数字车架号尾号（例如 000228）")
+        raise ValueError("--vin-tail 须为 1-6 位字母数字车架号尾号（例如 000228）")
     return val
 
 
@@ -264,7 +267,7 @@ def validate_capability_spec(entry, app_id: str, field: str) -> list[dict]:
     if "vin_tail" in spec and spec["vin_tail"] is not None:
         raw_vin = str(spec["vin_tail"]).strip()
         if not (_PARAM_PLACEHOLDER_RE.fullmatch(raw_vin) or VIN_TAIL_RE.fullmatch(raw_vin)):
-            issues.append({"field": f"{field}.vin_tail", "problem": "vin_tail 须为 1-17 位字母数字或 ${var:x}/${param:x} 引用"})
+            issues.append({"field": f"{field}.vin_tail", "problem": "vin_tail 须为 1-6 位字母数字或 ${var:x}/${param:x} 引用"})
     for key_field in ("account_secret", "password_secret"):
         if key_field in spec and spec[key_field] is not None:
             val = spec[key_field]
@@ -337,7 +340,7 @@ def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
             return "anomaly_dialog", {"name": iid, "desc": spec.get("desc", iid)}
         if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
             return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
-    if ("此账号已在其他设备上登录，是否在此设备上登录？" in texts
+    if (any(_MOTOR_KICK_CONFIRM_TITLE_RE.fullmatch(t) for t in texts)
             and "motor_kick_confirm_btn" in app.targets
             and resolve_target(app, "motor_kick_confirm_btn", tree, obs)[2].get("status") == "found"):
         return "kick_confirm", None

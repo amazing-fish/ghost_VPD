@@ -68,13 +68,15 @@ def cmd_login(ws: Workspace, a) -> dict:
 
 
 def cmd_switch_vehicle(ws: Workspace, a) -> dict:
+    from .capability_runtime import validate_vin_tail
     from .vpd_nav import switch_vehicle_app
+    vin_tail = validate_vin_tail(a.vin_tail)
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="switch_vehicle")
     dev = ws.device(a.device)
     return switch_vehicle_app(
         ws, app, dev,
-        vin_tail=a.vin_tail,
+        vin_tail=vin_tail,
         authorize=getattr(a, "authorize", None),
         timeout_s=getattr(a, "timeout", 15.0),
         store=store,
@@ -82,14 +84,17 @@ def cmd_switch_vehicle(ws: Workspace, a) -> dict:
 
 
 def cmd_enter_vpd(ws: Workspace, a) -> dict:
+    from .capability_runtime import validate_vin_tail
     from .vpd_nav import enter_vpd_app
+    raw_vin = getattr(a, "vin_tail", None)
+    vin_tail = validate_vin_tail(raw_vin) if raw_vin is not None else None
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="enter_vpd")
     dev = ws.device(a.device)
     return enter_vpd_app(
         ws, app, dev,
         authorize=getattr(a, "authorize", None),
-        vin_tail=getattr(a, "vin_tail", None),
+        vin_tail=vin_tail,
         account_secret=getattr(a, "account_secret", None),
         password_secret=getattr(a, "password_secret", None),
         timeout_s=getattr(a, "timeout", 25.0),
@@ -100,7 +105,10 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
 
 
 def cmd_search_spot(ws: Workspace, a) -> dict:
+    from .capability_runtime import validate_vin_tail
     from .vpd_nav import search_spot_app
+    raw_vin = getattr(a, "vin_tail", None)
+    vin_tail = validate_vin_tail(raw_vin) if raw_vin is not None else None
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="search_spot")
     dev = ws.device(a.device)
@@ -109,7 +117,7 @@ def cmd_search_spot(ws: Workspace, a) -> dict:
         query=a.query,
         mode=getattr(a, "mode", "name"),
         expect_park=getattr(a, "expect_park", None),
-        vin_tail=getattr(a, "vin_tail", None),
+        vin_tail=vin_tail,
         authorize=getattr(a, "authorize", None),
         timeout_s=getattr(a, "timeout", 15.0),
         store=store,
@@ -117,7 +125,10 @@ def cmd_search_spot(ws: Workspace, a) -> dict:
 
 
 def cmd_start_plan(ws: Workspace, a) -> dict:
+    from .capability_runtime import validate_vin_tail
     from .vpd_nav import start_plan_app
+    raw_vin = getattr(a, "vin_tail", None)
+    vin_tail = validate_vin_tail(raw_vin) if raw_vin is not None else None
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="start_plan")
     dev = ws.device(a.device)
@@ -125,7 +136,7 @@ def cmd_start_plan(ws: Workspace, a) -> dict:
         ws, app, dev,
         mode=getattr(a, "mode", "default_spot"),
         query=getattr(a, "query", None),
-        vin_tail=getattr(a, "vin_tail", None),
+        vin_tail=vin_tail,
         authorize=getattr(a, "authorize", None),
         timeout_s=getattr(a, "timeout", 25.0),
         store=store,
