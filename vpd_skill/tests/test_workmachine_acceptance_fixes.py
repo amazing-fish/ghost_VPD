@@ -1374,3 +1374,133 @@ def test_issue339_optional_if_read_absent_allows_replay_verified_without_weakeni
     guarded_true = {**guarded_case, "replays": [_guarded_row("g-t-1", 34, "true"), _guarded_row("g-t-2", 36, "true")]}
     basis_gt = C.replay_basis(guarded_true)
     assert basis_gt["ok"] is True, basis_gt
+
+    # 5) Producer-backed step-when test: evaluate_assertion + verdict.judge
+    #    step when=true + read absent -> guard=None -> eligible; step when=false -> guard.status='false' -> rejected
+    from vpdtest import verdict as V
+    from vpdtest.tree import UiTree
+
+    kn_snap = KnowledgeStore(ws.root).snapshot()
+    kn_snap.bind({"app": "qiankun_hm"})
+    app = ws.app("qiankun_hm")
+    when_case = {
+        "id": "TC-SYNTH-WHEN-OPT",
+        "app": "qiankun_hm",
+        "conditions": {
+            "at_search": {
+                "kind": "page",
+                "true": {"type": "text_present", "text": "搜索"},
+                "false": {"type": "text_present", "text": "首页"},
+            }
+        },
+        "steps": [
+            {"id": "R_CODE", "action": "read"},
+            {"id": "S_BASE", "action": "wait"},
+            {"id": "S_STEP", "action": "wait", "when": {"condition": "at_search", "equals": True}},
+        ],
+        "assertions": [
+            {"id": "A_MANDATORY", "at": "S_BASE", "type": "text_present", "text": "结果", "oracle_refs": ["K-QK-TC-059"]},
+            {
+                "id": "A_OPT_CODE", "at": "S_STEP", "type": "text_present", "text": "${read:R_CODE}",
+                "optional_if_read_absent": True, "oracle_refs": ["K-QK-TC-059"],
+            },
+        ],
+    }
+    wh = C.content_hash(when_case)
+    tree_ok = UiTree({"attributes": {"type": "Column", "bounds": "[0,0][1000,1000]"},
+                      "children": [{"attributes": {"type": "Text", "text": "结果", "bounds": "[10,10][200,80]"}, "children": []}]})
+    load_obs = lambda _obs_id: ({"obs_id": "obs-1", "state": "qk_spot_search"}, tree_ok)
+
+    def _eval_when_run(run_id: str, start_s: int, step_when_true: bool):
+        r_step = {
+            "step_id": "R_CODE", "action": "read", "outcome": "passed", "final_obs": "obs-1",
+            "read_binding": {"status": "absent", "obs": "obs-1", "reason": "无编号占位"},
+        }
+        b_step = {"step_id": "S_BASE", "action": "wait", "outcome": "passed", "final_obs": "obs-1"}
+        if step_when_true:
+            s_step = {"step_id": "S_STEP", "action": "wait", "outcome": "passed", "final_obs": "obs-1"}
+        else:
+            s_step = {
+                "step_id": "S_STEP", "action": "wait", "outcome": "skipped", "final_status": "condition_false",
+                "final_obs": "obs-1", "condition": {"status": "false", "reason": "条件不满足"},
+            }
+        cond_defs = when_case["conditions"]
+        by_id = {"R_CODE": r_step, "S_BASE": b_step, "S_STEP": s_step}
+        evaluated = [
+            V.evaluate_assertion(a, by_id, load_obs, kn_snap, app, cond_defs, spec_hash=C.assertion_spec_hash(a))
+            for a in when_case["assertions"]
+        ]
+        judged = V.case_verdict({"ok": True}, {"ok": True}, [r_step, b_step, s_step], evaluated, kn_snap)
+        return {
+            "run_id": run_id,
+            "hash": wh,
+            "ts": f"2026-12-02T09:{start_s:02d}:30Z",
+            "verdict": judged["verdict"],
+            "validation_level": "real_device",
+            "started": f"2026-12-02T09:{start_s:02d}:00Z",
+            "finished": f"2026-12-02T09:{start_s:02d}:30Z",
+            "coverage": judged["coverage"],
+        }
+
+    # Step when=true + read absent -> producer sets guard=None on A_OPT_CODE -> replay_basis passes
+    r_true_1, r_true_2 = _eval_when_run("w-t-1", 40, True), _eval_when_run("w-t-2", 42, True)
+    opt_row = next(x for x in r_true_1["coverage"]["assertions"] if x["id"] == "A_OPT_CODE")
+    assert r_true_1["verdict"] == "passed" and opt_row["result"] == "not_applicable" and opt_row["guard"] is None
+    assert C.replay_basis({**when_case, "replays": [r_true_1, r_true_2]})["ok"] is True
+
+    # Step when=false (outcome='skipped') without assertion guard -> producer marks A_OPT_CODE not_run -> rejected
+    r_false_1, r_false_2 = _eval_when_run("w-f-1", 44, False), _eval_when_run("w-f-2", 46, False)
+    opt_false = next(x for x in r_false_1["coverage"]["assertions"] if x["id"] == "A_OPT_CODE")
+    assert opt_false["result"] == "not_run"
+    assert C.replay_basis({**when_case, "replays": [r_false_1, r_false_2]})["ok"] is False
+
+    # Producer-backed assertion guard=false (tree shows '首页' -> at_search is false) -> guard.status='false' -> rejected
+    tree_home = UiTree({"attributes": {"type": "Column", "bounds": "[0,0][1000,1000]"},
+                        "children": [
+                            {"attributes": {"type": "Text", "text": "结果", "bounds": "[10,10][200,80]"}, "children": []},
+                            {"attributes": {"type": "Text", "text": "首页", "bounds": "[10,90][200,160]"}, "children": []},
+                        ]})
+    load_home = lambda _obs_id: (
+        {
+            "obs_id": "obs-home",
+            "state": "qk_vpd_home",
+            "action_epoch": 0,
+            "clock_s": 1.0,
+            "scope": {"app": "qiankun_hm", "app_version": "2.0.4.102"},
+        },
+        tree_home,
+    )
+    g_when_case = {
+        **when_case,
+        "assertions": [
+            when_case["assertions"][0],
+            {**when_case["assertions"][1], "guard": {"condition": "at_search", "equals": True}},
+        ],
+    }
+    gwh = C.content_hash(g_when_case)
+
+    def _eval_guarded_false_run(run_id: str, start_s: int):
+        r_step = {"step_id": "R_CODE", "action": "read", "outcome": "passed", "final_obs": "obs-home",
+                  "read_binding": {"status": "absent", "obs": "obs-home", "reason": "无编号占位"}}
+        b_step = {"step_id": "S_BASE", "action": "wait", "outcome": "passed", "final_obs": "obs-home"}
+        s_step = {"step_id": "S_STEP", "action": "wait", "outcome": "skipped", "final_status": "condition_false",
+                  "final_obs": "obs-home", "condition": {"status": "false", "reason": "条件不满足"}}
+        by_id = {"R_CODE": r_step, "S_BASE": b_step, "S_STEP": s_step}
+        evaluated = [
+            V.evaluate_assertion(a, by_id, load_home, kn_snap, app, g_when_case["conditions"], spec_hash=C.assertion_spec_hash(a))
+            for a in g_when_case["assertions"]
+        ]
+        judged = V.case_verdict({"ok": True}, {"ok": True}, [r_step, b_step, s_step], evaluated, kn_snap)
+        return {
+            "run_id": run_id, "hash": gwh, "ts": f"2026-12-02T09:{start_s:02d}:30Z",
+            "verdict": judged["verdict"], "validation_level": "real_device",
+            "started": f"2026-12-02T09:{start_s:02d}:00Z", "finished": f"2026-12-02T09:{start_s:02d}:30Z",
+            "coverage": judged["coverage"],
+        }
+
+    gf1, gf2 = _eval_guarded_false_run("gwf-1", 48), _eval_guarded_false_run("gwf-2", 50)
+    gwf_opt = next(x for x in gf1["coverage"]["assertions"] if x["id"] == "A_OPT_CODE")
+    assert gf1["verdict"] == "passed" and gwf_opt["result"] == "not_applicable"
+    assert (gwf_opt["guard"] or {}).get("status") == "false"
+    basis_gwf = C.replay_basis({**g_when_case, "replays": [gf1, gf2]})
+    assert basis_gwf["ok"] is False and "A_OPT_CODE" in basis_gwf["why"]
