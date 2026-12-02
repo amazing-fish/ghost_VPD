@@ -167,28 +167,26 @@ def collect_entropy(package_root: Path = VPDTEST_ROOT, data_root: Path = DATA_RO
     deferred_internal: list[dict[str, Any]] = []
     deferred_all_count = 0
     total_loc = 0
-    app_id_lines = 0
-    screen_id_lines = 0
+    app_id_locs: set[tuple[str, int]] = set()
+    screen_id_locs: set[tuple[str, int]] = set()
     sources_blob: list[str] = []
 
     for path in py_files:
         rel = path.relative_to(package_root).as_posix()
         src = path.read_text(encoding="utf-8")
         sources_blob.append(src)
-        lines = src.splitlines()
-        total_loc += len(lines)
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("#"):
-                continue
-            if _APP_ID_RE.search(line):
-                app_id_lines += 1
-            if _SCREEN_ID_RE.search(line):
-                screen_id_lines += 1
+        total_loc += len(src.splitlines())
 
         mod = _path_to_module(path, package_root)
         is_pkg = path.name == "__init__.py"
         tree = ast.parse(src, filename=rel)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if _APP_ID_RE.search(node.value):
+                    app_id_locs.add((rel, node.lineno))
+                if _SCREEN_ID_RE.search(node.value):
+                    screen_id_locs.add((rel, node.lineno))
 
         def walk(node: ast.AST, in_func: bool) -> None:
             nonlocal deferred_all_count
@@ -252,8 +250,8 @@ def collect_entropy(package_root: Path = VPDTEST_ROOT, data_root: Path = DATA_RO
         "scc_module_count": sum(len(c) for c in all_sccs),
         "deferred_imports_all": deferred_all_count,
         "deferred_imports_internal": len(deferred_internal),
-        "app_id_literal_lines": app_id_lines,
-        "screen_id_literal_lines": screen_id_lines,
+        "app_id_literal_lines": len(app_id_locs),
+        "screen_id_literal_lines": len(screen_id_locs),
         "cases_total": len(case_files),
         "capability_adopted_cases": cap_adopted,
         "dead_config_keys": dead_configs,
@@ -272,12 +270,18 @@ def check_ratchet(metrics: dict[str, Any]) -> list[str]:
         violations.append(
             f"SCC module count {metrics['scc_module_count']} exceeds ratchet ceiling {MAX_SCC_MODULES}"
         )
-    current_scc_mods = {m for comp in metrics["sccs"] for m in comp}
-    new_scc_mods = sorted(current_scc_mods - LEGACY_SCC_MODULES)
-    if new_scc_mods:
-        violations.append(
-            f"new modules entered a dependency cycle outside legacy whitelist: {new_scc_mods}"
-        )
+    for comp in metrics["sccs"]:
+        comp_set = set(comp)
+        if not any(comp_set <= legacy for legacy in LEGACY_SCCS):
+            unexpected = sorted(comp_set - LEGACY_SCC_MODULES)
+            if unexpected:
+                violations.append(
+                    f"new modules entered a dependency cycle outside legacy whitelist: {unexpected}"
+                )
+            else:
+                violations.append(
+                    f"legacy SCC groups merged into a cross-group cycle: {sorted(comp_set)}"
+                )
     if metrics["deferred_imports_internal"] > MAX_DEFERRED_INTERNAL_IMPORTS:
         violations.append(
             f"deferred internal imports {metrics['deferred_imports_internal']} exceed ratchet ceiling {MAX_DEFERRED_INTERNAL_IMPORTS}"
@@ -306,7 +310,27 @@ def git_engine_delta(base_rev: str, repo_root: Path = ROOT) -> dict[str, int]:
             files += 1
             added += 0 if parts[0] == "-" else int(parts[0])
             deleted += 0 if parts[1] == "-" else int(parts[1])
-    return {"files": files, "added": added, "deleted": deleted, "net_loc": added - deleted}
+    untracked_out = subprocess.check_output(
+        ["git", "-C", str(repo_root), "ls-files", "-z", "--others", "--exclude-standard", "--", "vpd_skill/vpdtest"],
+        text=True,
+        encoding="utf-8",
+    )
+    untracked_files = 0
+    for rel_path in untracked_out.split("\0"):
+        if not rel_path or not rel_path.endswith(".py"):
+            continue
+        full_path = repo_root / rel_path
+        if full_path.is_file():
+            untracked_files += 1
+            files += 1
+            added += len(full_path.read_text(encoding="utf-8").splitlines())
+    return {
+        "files": files,
+        "added": added,
+        "deleted": deleted,
+        "net_loc": added - deleted,
+        "untracked_files": untracked_files,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -35,13 +35,25 @@ def _module(path):
     return ".".join(p for p in rel.parts if p != "__init__")
 
 
-def _imports(path):
-    package = _module(path).split(".")[:-1] if path.name != "__init__.py" else _module(path).split(".")
+def _imports(path, root=ROOT):
+    rel = path.relative_to(root).with_suffix("")
+    mod = ".".join(p for p in rel.parts if p != "__init__")
+    package = mod.split(".")[:-1] if path.name != "__init__.py" else mod.split(".")
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.ImportFrom) and node.level:
-            base = package[:len(package) - (node.level - 1)] if node.level > 1 else package
-            target = ".".join([*base, node.module] if node.module else base)
-            yield node.lineno, target, [a.name for a in node.names]
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package[:len(package) - (node.level - 1)] if node.level > 1 else package
+                target = ".".join([*base, node.module] if node.module else base)
+                yield node.lineno, target, [a.name for a in node.names]
+            elif node.module and (node.module == "vpdtest" or node.module.startswith("vpdtest.")):
+                target = node.module[len("vpdtest."):] if node.module.startswith("vpdtest.") else ""
+                yield node.lineno, target, [a.name for a in node.names]
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "vpdtest":
+                    yield node.lineno, "", []
+                elif alias.name.startswith("vpdtest."):
+                    yield node.lineno, alias.name[len("vpdtest."):], []
 
 
 def test_lower_layers_do_not_import_upper_layers():
@@ -56,6 +68,23 @@ def test_lower_layers_do_not_import_upper_layers():
             if hits:
                 violations.append(f"{path.relative_to(ROOT)}:{line} -> {hits[0]}")
     assert violations == []
+
+
+def test_imports_catches_absolute_vpdtest_imports(tmp_path):
+    pkg = tmp_path / "vpdtest"
+    pkg.mkdir()
+    sample = pkg / "dispatch.py"
+    sample.write_text(
+        "from vpdtest.capability_runtime import run_capability\n"
+        "from vpdtest import login\n"
+        "import vpdtest.vpd_nav\n",
+        encoding="utf-8",
+    )
+    hits = []
+    for line, target, names in _imports(sample, root=pkg):
+        targets = [target] + [f"{target}.{n}" if target else n for n in names]
+        hits.extend(t.split(".")[0] for t in targets if t.split(".")[0] in UPPER)
+    assert sorted(set(hits)) == ["capability_runtime", "login", "vpd_nav"]
 
 
 def test_shared_outcome_names_have_one_definition():
@@ -78,9 +107,11 @@ def test_scc_ratchet_no_new_cycles_or_members():
     assert metrics["top_level_sccs"] == []
     assert metrics["scc_count"] <= audit.MAX_SCC_COUNT, metrics["sccs"]
     assert metrics["scc_module_count"] <= audit.MAX_SCC_MODULES, metrics["sccs"]
-    current = {m for comp in metrics["sccs"] for m in comp}
-    unexpected = sorted(current - audit.LEGACY_SCC_MODULES)
-    assert unexpected == [], f"New modules entered a dependency cycle: {unexpected}"
+    for comp in metrics["sccs"]:
+        comp_set = set(comp)
+        assert any(comp_set <= legacy for legacy in audit.LEGACY_SCCS), (
+            f"Unexpected or cross-group dependency cycle: {sorted(comp_set)}"
+        )
 
 
 def test_deferred_internal_imports_do_not_grow():
@@ -101,6 +132,41 @@ def test_engine_app_and_screen_literals_do_not_grow():
     assert metrics["screen_id_literal_lines"] <= audit.MAX_SCREEN_ID_LITERAL_LINES
 
 
+def test_audit_entropy_ast_string_literals(tmp_path):
+    """AST literal scanner catches adjacent/escaped strings while ignoring comments and identifiers."""
+    audit = _load_audit_module()
+    pkg = tmp_path / "vpdtest"
+    pkg.mkdir()
+    (pkg / "sample.py").write_text(
+        'motor_hm_helper = 1  # qiankun_hm VPD_HOME_VIEW\n'
+        'A = "qiankun_" "hm"\n'
+        'B = "motor\\x5fhm"\n'
+        'C = "VPD_HOME_" "VIEW"\n'
+        'D = "HOME\\x5fMAP_VIEW"\n',
+        encoding="utf-8",
+    )
+    metrics = audit.collect_entropy(package_root=pkg, data_root=tmp_path / "data")
+    assert metrics["app_id_literal_lines"] == 2
+    assert metrics["screen_id_literal_lines"] == 2
+
+
+def test_git_engine_delta_includes_untracked_engine_py(tmp_path):
+    """Working-tree engine delta must count untracked .py files under vpd_skill/vpdtest."""
+    audit = _load_audit_module()
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
+    eng = tmp_path / "vpd_skill" / "vpdtest"
+    eng.mkdir(parents=True)
+    (eng / "base.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-m", "init"], check=True)
+
+    (eng / "new_untracked.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
+    delta = audit.git_engine_delta("HEAD", repo_root=tmp_path)
+    assert delta == {"files": 1, "added": 3, "deleted": 0, "net_loc": 3, "untracked_files": 1}
+
+
 def test_audit_entropy_script_passes_ratchet():
     proc = subprocess.run(
         [sys.executable, str(AUDIT_SCRIPT), "--json", "--check-ratchet"],
@@ -115,7 +181,7 @@ def test_audit_entropy_script_passes_ratchet():
 
 
 def test_audit_entropy_check_ratchet_fails_closed():
-    """Verify every ratchet dimension rejects regressions (top cycle, new SCC member, deferred imports, literals)."""
+    """Verify every ratchet dimension rejects regressions (top cycle, new/merged SCC, deferred imports, literals)."""
     audit = _load_audit_module()
     base = {
         "top_level_sccs": [],
@@ -130,6 +196,7 @@ def test_audit_entropy_check_ratchet_fails_closed():
     assert audit.check_ratchet({**base, "top_level_sccs": [["vpdtest.a", "vpdtest.b"]]})
     assert audit.check_ratchet({**base, "sccs": [*base["sccs"], ["vpdtest.policy", "vpdtest.verdict"]], "scc_count": 3, "scc_module_count": 13})
     assert audit.check_ratchet({**base, "sccs": [["vpdtest.policy", "vpdtest.verdict"]], "scc_count": 1, "scc_module_count": 2})
+    assert audit.check_ratchet({**base, "sccs": [sorted(audit.LEGACY_SCC_MODULES)], "scc_count": 1, "scc_module_count": audit.MAX_SCC_MODULES})
     assert audit.check_ratchet({**base, "deferred_imports_internal": audit.MAX_DEFERRED_INTERNAL_IMPORTS + 1})
     assert audit.check_ratchet({**base, "app_id_literal_lines": audit.MAX_APP_ID_LITERAL_LINES + 1})
     assert audit.check_ratchet({**base, "screen_id_literal_lines": audit.MAX_SCREEN_ID_LITERAL_LINES + 1})
