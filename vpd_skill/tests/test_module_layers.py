@@ -151,20 +151,26 @@ def test_audit_entropy_ast_string_literals(tmp_path):
 
 
 def test_git_engine_delta_includes_untracked_engine_py(tmp_path):
-    """Working-tree engine delta must count untracked .py files under vpd_skill/vpdtest."""
+    """Working-tree engine delta must count both untracked and renamed+edited .py files."""
     audit = _load_audit_module()
     subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "test@example.com"], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
     eng = tmp_path / "vpd_skill" / "vpdtest"
     eng.mkdir(parents=True)
-    (eng / "base.py").write_text("x = 1\n", encoding="utf-8")
+    (eng / "base.py").write_text("x = 1\ny = 2\nz = 3\nw = 4\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-m", "init"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "--no-gpg-sign", "-q", "-m", "init"], check=True)
 
     (eng / "new_untracked.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
     delta = audit.git_engine_delta("HEAD", repo_root=tmp_path)
     assert delta == {"files": 1, "added": 3, "deleted": 0, "net_loc": 3, "untracked_files": 1}
+
+    subprocess.run(["git", "-C", str(tmp_path), "mv", "vpd_skill/vpdtest/base.py", "vpd_skill/vpdtest/renamed.py"], check=True)
+    (eng / "renamed.py").write_text("x = 1\ny = 2\nz = 3\nw = 4\nv = 5\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "vpd_skill/vpdtest/renamed.py"], check=True)
+    delta_with_rename = audit.git_engine_delta("HEAD", repo_root=tmp_path)
+    assert delta_with_rename == {"files": 2, "added": 4, "deleted": 0, "net_loc": 4, "untracked_files": 1}
 
 
 def test_audit_entropy_script_passes_ratchet():

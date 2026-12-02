@@ -299,17 +299,34 @@ def check_ratchet(metrics: dict[str, Any]) -> list[str]:
 
 def git_engine_delta(base_rev: str, repo_root: Path = ROOT) -> dict[str, int]:
     out = subprocess.check_output(
-        ["git", "-C", str(repo_root), "diff", "--numstat", base_rev, "--", "vpd_skill/vpdtest"],
+        ["git", "-C", str(repo_root), "diff", "--numstat", "-z", base_rev, "--", "vpd_skill/vpdtest"],
         text=True,
         encoding="utf-8",
     )
     added = deleted = files = 0
-    for line in out.splitlines():
-        parts = line.split("\t")
-        if len(parts) >= 3 and parts[2].endswith(".py"):
+    tokens = out.split("\0")
+    i = 0
+    while i < len(tokens):
+        entry = tokens[i]
+        i += 1
+        if not entry:
+            continue
+        parts = entry.split("\t", 2)
+        if len(parts) < 3:
+            continue
+        add_s, del_s, path_field = parts
+        if path_field == "":
+            if i + 1 >= len(tokens):
+                break
+            old_path, new_path = tokens[i], tokens[i + 1]
+            i += 2
+            is_py = old_path.endswith(".py") or new_path.endswith(".py")
+        else:
+            is_py = path_field.endswith(".py")
+        if is_py:
             files += 1
-            added += 0 if parts[0] == "-" else int(parts[0])
-            deleted += 0 if parts[1] == "-" else int(parts[1])
+            added += 0 if add_s == "-" else int(add_s)
+            deleted += 0 if del_s == "-" else int(del_s)
     untracked_out = subprocess.check_output(
         ["git", "-C", str(repo_root), "ls-files", "-z", "--others", "--exclude-standard", "--", "vpd_skill/vpdtest"],
         text=True,
