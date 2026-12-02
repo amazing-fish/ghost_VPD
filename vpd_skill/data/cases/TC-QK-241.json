@@ -17,8 +17,6 @@
   ],
   "env_requirements": {},
   "test_data": {
-    "parking_area": "由度金闽园地下停车场",
-    "other_parking_area": "华为练秋湖研发中心",
     "vin_tail": {
       "runtime": true
     }
@@ -106,10 +104,10 @@
         "strategies": [
           {
             "kind": "xpath",
-            "value": "//Row[Text[@text=\"${var:parking_area}\"]]"
+            "value": "//ListItem/Column/Row[Text and Row/Text[starts-with(@text, \"共 \") and contains(@text, \" 个\")]] | //Row[Text[@text=\"泊车代驾\"] and Text[starts-with(@text, \"共 \") and contains(@text, \" 个\")]]"
           }
         ],
-        "source": "本轮K89实机树的结构性读数；仅读当前唯一可见容器，不读取整页凑字段"
+        "source": "2026-12-02 Issue #340 实测 2.0.4.102 首页 ListItem/Column/Row(名称 + Row/Text '共 N 个') 与 1.0.26 Row(泊车代驾 + 共 N 个) 同行绑定，跨园区不写死园区名。"
       },
       "read_scope": "self",
       "pattern": "共 ([1-9][0-9]*) 个",
