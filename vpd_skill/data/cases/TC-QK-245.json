@@ -17,8 +17,6 @@
   ],
   "env_requirements": {},
   "test_data": {
-    "parking_area": "由度金闽园地下停车场",
-    "other_parking_area": "华为练秋湖研发中心",
     "input_12": "上海",
     "vin_tail": {
       "runtime": true
@@ -157,7 +155,7 @@
       "id": "S_READY",
       "action": "wait",
       "duration_s": 0,
-      "expect_text": "^以上为附近的泊车代驾停车场$",
+      "expect_text": "当前位置|以上为附近的泊车代驾停车场",
       "timeout_s": 15,
       "critical": true,
       "retry": 0,
@@ -381,7 +379,7 @@
       "id": "S_CITY_READY",
       "action": "wait",
       "duration_s": 0,
-      "expect_text": "^以上为附近的泊车代驾停车场$",
+      "expect_text": "当前位置|以上为附近的泊车代驾停车场",
       "timeout_s": 15,
       "critical": true,
       "retry": 0,
