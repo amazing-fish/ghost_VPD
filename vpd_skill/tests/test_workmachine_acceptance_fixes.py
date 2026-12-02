@@ -1230,3 +1230,103 @@ def test_coderabbit_absent_never_masks_failed_or_missing_sibling_reads(ws):
 
     ev_error = _evaluate_applicable(assertion, steps_error, lambda obs_id: None, None, None)
     assert ev_error["result"] == "error", ev_error
+
+
+def test_issue339_optional_if_read_absent_allows_replay_verified_without_weakening_guards(ws):
+    """Issue #339: TC-QK-230-SPOT-NAME with 2 deterministic passed runs where optional code assertions
+    are consistently not_applicable must pass replay_basis & dry-run promote to replay_verified,
+    while errors still reset stability and all-optional-NA cases still fail closed."""
+    from vpdtest import cases as C
+    from vpdtest.knowledge import KnowledgeStore
+
+    case = ws.load_case("TC-QK-230-SPOT-NAME")
+    h = C.content_hash(case)
+
+    def _row(run_id: str, start_s: int, code_result: str = "not_applicable", code_applicable: bool = False):
+        assertions = []
+        for a in case["assertions"]:
+            is_code = a["id"] in ("first-row-code", "second-row-code")
+            if is_code:
+                assertions.append({
+                    "id": a["id"],
+                    "spec_hash": C.assertion_spec_hash(a),
+                    "applicable": code_applicable,
+                    "verified": code_applicable and code_result in ("pass", "fail"),
+                    "result": code_result,
+                })
+            else:
+                assertions.append({
+                    "id": a["id"],
+                    "spec_hash": C.assertion_spec_hash(a),
+                    "applicable": True,
+                    "verified": True,
+                    "result": "pass",
+                })
+        return {
+            "run_id": run_id,
+            "hash": h,
+            "ts": f"2026-12-02T09:{start_s:02d}:30Z",
+            "verdict": "passed",
+            "validation_level": "real_device",
+            "oracle_facts": {"app": "qiankun_hm", "app_version": "2.0.4.102", "device_form": "foldable"},
+            "started": f"2026-12-02T09:{start_s:02d}:00Z",
+            "finished": f"2026-12-02T09:{start_s:02d}:30Z",
+            "coverage": {"assertions": assertions},
+        }
+
+    # 1) 2 clean replays with optional code assertions consistently not_applicable -> qualifies!
+    case["replays"] = [_row("run-1", 10), _row("run-2", 12)]
+    basis = C.replay_basis(case)
+    assert basis["ok"] is True, basis
+    assert basis["product"] == "conforming"
+    assert basis["coverage"]["first-row-code"]["count"] == 0
+    assert basis["coverage"]["first-row-code"]["not_applicable_count"] == 2
+    assert basis["coverage"]["first-row-code"]["optional_if_read_absent"] is True
+
+    # Full candidate -> replay_verified -> regression promotion chain succeeds
+    from vpdtest.util import write_json
+    write_json(ws.case_path("TC-QK-230-SPOT-NAME"), case)
+    kn = KnowledgeStore(ws.root)
+    preview = C.promote(ws, "TC-QK-230-SPOT-NAME", "replay_verified", kn, dry_run=True)
+    assert preview["to"] == "replay_verified"
+    rv = C.promote(ws, "TC-QK-230-SPOT-NAME", "replay_verified", kn)
+    assert rv["status"] == "replay_verified"
+    reg = C.promote(ws, "TC-QK-230-SPOT-NAME", "regression", kn, reviewer="human-reviewer")
+    assert reg["status"] == "regression"
+
+    # 2) An intermediate error on the optional assertion still resets consecutive evidence
+    case_reset = {**case, "replays": [_row("run-1", 10), _row("run-err", 11, code_result="error", code_applicable=True), _row("run-2", 12)]}
+    basis_reset = C.replay_basis(case_reset)
+    assert basis_reset["ok"] is False
+    assert "first-row-code" in basis_reset["why"]
+
+    # 3) All-optional-not_applicable case (0 applicable verified assertions anywhere) MUST still fail closed
+    all_opt_case = {
+        **case,
+        "assertions": [a for a in case["assertions"] if a.get("optional_if_read_absent") is True],
+    }
+    all_opt_case["replays"] = [
+        {
+            "run_id": f"run-opt-{i}",
+            "hash": C.content_hash(all_opt_case),
+            "verdict": "passed",
+            "started": f"2026-12-02T09:{20 + i * 2:02d}:00Z",
+            "finished": f"2026-12-02T09:{20 + i * 2:02d}:30Z",
+            "coverage": {
+                "assertions": [
+                    {
+                        "id": a["id"],
+                        "spec_hash": C.assertion_spec_hash(a),
+                        "applicable": False,
+                        "verified": False,
+                        "result": "not_applicable",
+                    }
+                    for a in all_opt_case["assertions"]
+                ]
+            },
+        }
+        for i in range(2)
+    ]
+    basis_all_na = C.replay_basis(all_opt_case)
+    assert basis_all_na["ok"] is False
+    assert "至少须有 1 条必选断言" in basis_all_na["why"]

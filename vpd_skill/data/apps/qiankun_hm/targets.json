@@ -253,8 +253,8 @@
       "strategies": [
         {
           "kind": "xpath",
-          "value": "(//root[1]/Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent[1]/Stack[1]/Row[1]/Row[1] | //*[@id=\"vehicleListBgImg\"]/following-sibling::Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //root[1]/Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent[1]/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"])",
-          "source": "原 app/config/mhero_config.py:498 路径、1.0.26.100 vehicleListBgImg 相邻 Column 布局，以及 2026-11-27 实测 2.0.4.100 Mate 80 Pro Max 爱车页 Stack/Column/Row/Row/Text[@clickable=\"true\"]（无 vehicleListBgImg）在同一查询中识别；不依赖当前车型名，重复入口仍须唯一。"
+          "value": "(//Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Row[1]/Row[1] | //*[@id=\"vehicleListBgImg\"]/following-sibling::Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Column[1]/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"])",
+          "source": "原 app/config/mhero_config.py:498 路径、1.0.26.100 vehicleListBgImg 相邻 Column 布局、2026-11-27 实测 2.0.4.100 Mate 80 Pro Max 爱车页 Stack/Column/Row/Row/Text[@clickable=\"true\"]，以及 2026-12-02 Issue #339/#340 实测 OH-7.0.0.111 (GRL-AL10) root/ContainerModal/Column/Stack/Navigation/... 封装与 TabContent/Column/Stack 变体，在同一查询中识别；不依赖当前车型名，重复入口仍须唯一。"
         }
       ]
     },
