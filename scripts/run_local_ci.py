@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "vpd_skill"
 FAST_SUITES = (
     "tests/test_policy.py",
+    "tests/test_reviewed_exemptions.py",
+    "tests/test_module_layers.py",
     "tests/test_task_authorization.py",
     "tests/test_asset_review.py",
     "tests/test_asset_readiness.py",
