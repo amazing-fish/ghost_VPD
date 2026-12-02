@@ -1113,10 +1113,12 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
     # case definition (so adding/editing an assertion cannot reuse unverified history).
     if not conditional and not recorded and rows and all(row.get("hash") == current_hash for row in rows):
         return {"ok": True, "coverage": {}}
+    step_by_id = {s["id"]: s for s in case.get("steps", []) if isinstance(s, dict) and s.get("id")}
     evidence, gaps = {}, []
     for assertion in required:
         aid, candidates, na_candidates, resets = assertion["id"], [], [], []
         optional_na = assertion.get("optional_if_read_absent") is True
+        has_guard = bool(assertion.get("guard")) or bool((step_by_id.get(assertion.get("at")) or {}).get("when"))
         expected_spec_hash = assertion_spec_hash(assertion)
         eligible = {row["run_id"] for row in rows}
         all_results = set()
@@ -1137,7 +1139,13 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
                     all_results.add(actual["result"])
             elif (spec_ok and actual.get("result") == "not_applicable"
                   and actual.get("applicable") is False and not has_execution_error(row)):
-                if optional_na and row["run_id"] in eligible:
+                guard_info = actual.get("guard")
+                guard_passed = (
+                    isinstance(guard_info, dict) and guard_info.get("status") == "true"
+                    if has_guard
+                    else (guard_info is None or (isinstance(guard_info, dict) and guard_info.get("status") == "true"))
+                )
+                if optional_na and guard_passed and row["run_id"] in eligible:
                     na_candidates.append(row)
                 continue
             else:

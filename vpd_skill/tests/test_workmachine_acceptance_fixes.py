@@ -1330,3 +1330,47 @@ def test_issue339_optional_if_read_absent_allows_replay_verified_without_weakeni
     basis_all_na = C.replay_basis(all_opt_case)
     assert basis_all_na["ok"] is False
     assert "至少须有 1 条必选断言" in basis_all_na["why"]
+
+    # 4) Guard provenance: optional_if_read_absent + false guard MUST NOT count as optional coverage,
+    #    whereas optional_if_read_absent + true guard (read absent after guard passed) MUST remain eligible.
+    guarded_case = {
+        **case,
+        "assertions": [
+            {**a, "guard": {"condition": "has_code_panel", "equals": True}}
+            if a["id"] in ("first-row-code", "second-row-code") else a
+            for a in case["assertions"]
+        ],
+    }
+    gh = C.content_hash(guarded_case)
+
+    def _guarded_row(run_id: str, start_s: int, guard_status: str):
+        items = []
+        for a in guarded_case["assertions"]:
+            is_code = a["id"] in ("first-row-code", "second-row-code")
+            items.append({
+                "id": a["id"],
+                "spec_hash": C.assertion_spec_hash(a),
+                "applicable": not is_code,
+                "verified": not is_code,
+                "result": "not_applicable" if is_code else "pass",
+                "guard": {"status": guard_status} if is_code else None,
+            })
+        return {
+            "run_id": run_id,
+            "hash": gh,
+            "ts": f"2026-12-02T09:{start_s:02d}:30Z",
+            "verdict": "passed",
+            "validation_level": "real_device",
+            "started": f"2026-12-02T09:{start_s:02d}:00Z",
+            "finished": f"2026-12-02T09:{start_s:02d}:30Z",
+            "coverage": {"assertions": items},
+        }
+
+    guarded_false = {**guarded_case, "replays": [_guarded_row("g-f-1", 30, "false"), _guarded_row("g-f-2", 32, "false")]}
+    basis_gf = C.replay_basis(guarded_false)
+    assert basis_gf["ok"] is False
+    assert "first-row-code" in basis_gf["why"]
+
+    guarded_true = {**guarded_case, "replays": [_guarded_row("g-t-1", 34, "true"), _guarded_row("g-t-2", 36, "true")]}
+    basis_gt = C.replay_basis(guarded_true)
+    assert basis_gt["ok"] is True, basis_gt
