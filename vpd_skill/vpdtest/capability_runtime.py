@@ -741,7 +741,8 @@ class CapabilityRuntime:
         """Poll observations until evaluator returns a terminal dict, a challenge hits, or timeout expires."""
         deadline = time.monotonic() + timeout_s
         poll_n = 0
-        poll_cover_probes = 0
+        last_cover_probe_at: Optional[float] = None
+        cover_probe_interval_s = max(2.0, interval_s * 2)
         while True:
             self.sleep(interval_s)
             poll_n += 1
@@ -754,13 +755,24 @@ class CapabilityRuntime:
             deadline_reached = time.monotonic() >= deadline or (
                 self.device.kind == "replay" and poll_n >= replay_max_polls
             )
-            if kind == "unobservable" and poll_cover_probes < 3:
-                poll_cover_probes += 1
-                dismissed, halted = self.probe_unobservable_cover(stage=challenge_stage)
-                if halted is not None:
-                    return halted
-                if dismissed and not deadline_reached:
-                    continue
+            if kind == "unobservable":
+                now = time.monotonic()
+                due = (
+                    self.device.kind == "replay"
+                    or last_cover_probe_at is None
+                    or (now - last_cover_probe_at) >= cover_probe_interval_s
+                )
+                if due:
+                    last_cover_probe_at = now
+                    dismissed, halted = self.probe_unobservable_cover(stage=challenge_stage)
+                    if halted is not None:
+                        return halted
+                    if dismissed:
+                        last_cover_probe_at = None
+                        if not deadline_reached:
+                            continue
+            else:
+                last_cover_probe_at = None
             if handle_benign_dialogs and kind == "benign_dialog" and detail:
                 if not deadline_reached:
                     ok_d, rec_d = self.dismiss_benign_dialog(f"{dismiss_prefix}_{detail['name']}", detail, tree, obs)

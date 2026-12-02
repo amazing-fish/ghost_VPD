@@ -468,6 +468,7 @@ def _evaluate_applicable(a: dict, steps: dict, load: Callable, knowledge, app) -
                 "error_class": "invalid_read_reference", "reason": "read 引用文本结构无效"}
     positions = {sid: i for i, sid in enumerate(steps)}
     resolved, sources = [], []
+    absent_reason = None
     for text in values:
         refs, valid = references(text)
         if not valid or any(positions.get(ref, len(steps)) >= positions.get(a.get("at"), -1) for ref in refs):
@@ -476,13 +477,16 @@ def _evaluate_applicable(a: dict, steps: dict, load: Callable, knowledge, app) -
         binding = resolve_text(text, steps) if refs else {"status": "available", "text": text, "sources": []}
         sources.extend(binding["sources"])
         if binding["status"] == "absent" and a.get("optional_if_read_absent") is True:
-            return {**out, "applicable": False, "result": "not_applicable", "reason": binding["reason"],
-                    "evidence": {"read_sources": sources}}
+            absent_reason = absent_reason or binding["reason"]
+            continue
         if binding["status"] != "available":
             error = binding.get("execution_error") or {}
             return {**out, **error, "result": "error" if error else "pending", "reason": binding["reason"],
                     "evidence": {"read_sources": sources}}
         resolved.append(binding["text"])
+    if absent_reason is not None:
+        return {**out, "applicable": False, "result": "not_applicable", "reason": absent_reason,
+                "evidence": {"read_sources": sources}}
     bound = {**a, field: resolved if field == "any" else resolved[0]}
     result = _evaluate_bound(bound, steps, load, knowledge, app)
     result["evidence"] = {**result.get("evidence", {}), "read_sources": sources}

@@ -2546,22 +2546,18 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": [
             "1.0.26.100",
             "2.0.4.100"
           ],
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:27.441+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-IDX-241",
@@ -2593,19 +2589,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:27.951+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-IDX-242",
@@ -2651,19 +2643,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T04:26:52.082+08:00",
-      "confirm_basis": "用户明确：点击车位后可以打上标签，这个标签预计在搜索中可显示、选中和查找；docs/reviews/K89_20261026_FOLLOWUP.json",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "用户明确：点击车位后可以打上标签，这个标签预计在搜索中可显示、选中和查找；docs/reviews/K89_20261026_FOLLOWUP.json"
     },
     {
       "id": "K-QK-IDX-243",
@@ -2706,22 +2694,18 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": [
             "1.0.26.100",
             "2.0.4.100"
           ],
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:28.433+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-IDX-244",
@@ -2764,22 +2748,18 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": [
             "1.0.26.100",
             "2.0.4.100"
           ],
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T03:41:03.756+08:00",
-      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围"
     },
     {
       "id": "K-QK-IDX-245",
@@ -2811,19 +2791,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:28.918+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-IDX-246",
@@ -2855,19 +2831,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:29.412+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-IDX-247",
@@ -2899,19 +2871,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:29.893+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-IDX-248",
@@ -2950,19 +2918,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T03:41:04.322+08:00",
-      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "用户当前会话明确同意244原范围、248修订v6；docs/reviews/K89_20261026_FOLLOWUP.json；源码LF与指纹清单路径统一，设备执行逻辑未变，差异证明见docs/evidence/K89_ENGINE_LF_20261026.json；沿用用户对相同行为的认可，不新增业务范围"
     },
     {
       "id": "K-QK-IDX-249",
@@ -2994,19 +2958,15 @@
         },
         {
           "ts": "2026-12-02T06:18:42Z",
-          "event": "scope_migrated_to_ui_style",
+          "event": "scope_version_removed",
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
-          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：移除 app_version 硬绑定并标注适用 style_a/style_b，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+          "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
       "confirmed_at": "2026-10-26T02:34:30.409+08:00",
-      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核",
-      "ui_styles": [
-        "style_a",
-        "style_b"
-      ]
+      "confirm_basis": "当前会话用户逐条审阅并明确授权；审阅快照 2d7a98a4730794d3a565a1780e2177eb58669e9cc6f7ae5cfcdbe9696320798c；docs/reviews/K89_20261026.json；仅对应显示/导航子范围，原表完整验收待核"
     },
     {
       "id": "K-QK-OBS-201",

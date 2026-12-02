@@ -127,6 +127,7 @@ def resolve_text(template, steps, *, subst=None):
     if not valid:
         return {"status": "unknown", "reason": "read 引用格式无效", "sources": []}
     sources, values = [], {}
+    absent = None
     for ref in dict.fromkeys(refs):
         step = steps.get(ref) or {}
         binding = step.get("read_binding") or {}
@@ -140,8 +141,8 @@ def resolve_text(template, steps, *, subst=None):
                     "execution_error": {**error, "attribution": step.get("attribution", "tool")}}
         if (step.get("action") == "read" and step.get("outcome") in PASSED
                 and binding.get("status") == "absent" and binding.get("obs") == step.get("final_obs")):
-            return {"status": "absent", "reason": binding.get("reason") or f"读取来源 {ref} 实测为空缺占位",
-                    "sources": sources}
+            absent = absent or binding.get("reason") or f"读取来源 {ref} 实测为空缺占位"
+            continue
         if (step.get("action") != "read" or step.get("outcome") not in PASSED
                 or binding.get("status") != "available" or binding.get("obs") != step.get("final_obs")):
             return {"status": "unknown", "reason": f"读取来源 {ref} 缺失、未成功或不具备可信绑定资格", "sources": sources}
@@ -149,6 +150,8 @@ def resolve_text(template, steps, *, subst=None):
         if not isinstance(value, str) or not value.strip() or binding.get("value") != value:
             return {"status": "unknown", "reason": f"读取来源 {ref} 不是非空文本值", "sources": sources}
         values[ref] = value
+    if absent is not None:
+        return {"status": "absent", "reason": absent, "sources": sources}
     parts, start = [], 0
     for match in READ_REF.finditer(template):
         literal = template[start:match.start()]

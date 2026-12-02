@@ -837,8 +837,10 @@ def test_issue335_k89_knowledge_items_version_free_and_pass_on_204102(ws, tmp_pa
     idx_items = [it for it in ks.items() if it["id"].startswith("K-QK-IDX-24")]
     assert len(idx_items) == 10
     for it in idx_items:
-        assert "app_version" not in (it.get("applies_to") or {}), it["id"]
-        assert it.get("ui_styles") == ["style_a", "style_b"], it["id"]
+        assert it.get("applies_to") == {"app": "qiankun_hm"}, it["id"]
+        assert "ui_styles" not in it, it["id"]
+    states_doc = json.loads((ws.app("qiankun_hm").dir / "states.json").read_text(encoding="utf-8"))
+    assert set((states_doc.get("ui_styles") or {}).keys()) == {"style_a", "style_b"}
 
     # TC-QK-240 on 2.0.4.102 (and future 2.0.5.999) MUST pass A1 without version-bound pending
     for ver in ("2.0.4.102", "2.0.5.999"):
@@ -1130,3 +1132,96 @@ def test_issue334_qiankun_protocol_reread_and_privacy_terms_consent_dialog(ws, t
     assert proto_step["checked_verified"] is False and proto_step["status"] == "unchecked_after_tap"
     assert any(s["step"] == "post_dismiss_qk_privacy_terms_dialog" and s["status"] == "ok"
                for s in res["steps"]), res["steps"]
+
+
+def test_coderabbit_poll_until_detects_cover_after_three_empty_polls(ws, tmp_path, monkeypatch):
+    from vpdtest.capability_runtime import CapabilityRuntime, classify_motor_screen
+    import vpdtest.capability_runtime as cr_mod
+
+    app = ws.app("motor_hm")
+    spec = tmp_path / "late_cover.json"
+    write_json(spec, {
+        "bundle": "com.huawei.car.motor.hm",
+        "screen": [1320, 2848],
+        "initial": {"installed": True, "foreground": "com.huawei.car.motor.hm"},
+        "launch_screen": "empty",
+        "screens": {"empty": {"root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": []}}},
+    })
+    dev = ws.device(f"replay:{spec}")
+    # Simulate non-replay timing semantics to verify time-based rate-limiting keeps cover detection active past 3 polls
+    dev.kind = "hdc"
+    fake_now = [100.0]
+    monkeypatch.setattr(cr_mod.time, "monotonic", lambda: fake_now[0])
+
+    rt = CapabilityRuntime.open(
+        ws, app, dev, kind="login", capability="login", prefix="login",
+        granted={"account_state"}, classify=classify_motor_screen,
+        sleep=lambda dt: fake_now.__setitem__(0, fake_now[0] + dt),
+    )
+    monkeypatch.setattr(
+        rt, "observe_fast",
+        lambda label: ({"obs_id": label, "foreground": app.bundle, "page": {"observation_error": "empty"}}, None),
+    )
+
+    probe_calls = []
+
+    def fake_probe(stage=None):
+        probe_calls.append(fake_now[0])
+        if len(probe_calls) < 4:
+            return False, None
+        return False, rt.finish("login_authorize_required", reason="检测到华为账号登录授权弹窗", action_required=True)
+
+    monkeypatch.setattr(rt, "probe_unobservable_cover", fake_probe)
+    res = rt.poll_until(
+        "post", timeout_s=30.0, interval_s=1.0,
+        evaluator=lambda obs, tree, kind, detail, n: None,
+        challenge_stage="post_submit",
+    )
+    assert len(probe_calls) == 4, probe_calls
+    assert res["status"] == "login_authorize_required" and res["action_required"] is True
+
+
+def test_coderabbit_absent_never_masks_failed_or_missing_sibling_reads(ws):
+    from vpdtest.readrefs import resolve_text
+    from vpdtest.verdict import _evaluate_applicable
+
+    steps_missing = {
+        "R_CODE": {
+            "action": "read", "outcome": "passed", "final_obs": "obs-1",
+            "read_binding": {"status": "absent", "obs": "obs-1", "reason": "无编号占位符"},
+        },
+        "R_EXTRA": {
+            "action": "read", "outcome": "failed", "final_obs": "obs-2",
+            "read_binding": {"status": "failed", "obs": "obs-2"},
+        },
+        "S_CHECK": {"action": "wait", "outcome": "passed", "final_obs": "obs-3"},
+    }
+    # 1) Multi-ref template in resolve_text must NOT return absent when a later ref failed
+    res_multi = resolve_text("${read:R_CODE} ${read:R_EXTRA}", steps_missing)
+    assert res_multi["status"] == "unknown", res_multi
+
+    steps_error = {
+        **steps_missing,
+        "R_EXTRA": {
+            "action": "read", "outcome": "error", "final_obs": "obs-2",
+            "error_class": "read_source_error", "attribution": "tool",
+            "read_binding": {"status": "unavailable", "obs": "obs-2"},
+        },
+    }
+    res_err = resolve_text("${read:R_CODE} ${read:R_EXTRA}", steps_error)
+    assert res_err["status"] == "error", res_err
+
+    # 2) text_present_any with optional_if_read_absent=True must validate ALL alternatives before exempting
+    assertion = {
+        "id": "any-code-or-extra",
+        "type": "text_present_any",
+        "at": "S_CHECK",
+        "any": ["${read:R_CODE}", "${read:R_EXTRA}"],
+        "optional_if_read_absent": True,
+        "oracle_refs": [],
+    }
+    ev_missing = _evaluate_applicable(assertion, steps_missing, lambda obs_id: None, None, None)
+    assert ev_missing["result"] == "pending", ev_missing
+
+    ev_error = _evaluate_applicable(assertion, steps_error, lambda obs_id: None, None, None)
+    assert ev_error["result"] == "error", ev_error
