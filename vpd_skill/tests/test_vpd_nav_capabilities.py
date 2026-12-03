@@ -929,6 +929,48 @@ def test_issue353_switch_vehicle_list_item_scope_and_clipped_rollback(ws, tmp_pa
     assert res["status"] == "switched", res
     assert res["current_vehicle"] == "问界 F3"
 
+    # 3) Clipped card during initial scan -> full card revealed on rollback -> retains fuller card & confirms vehicle name
+    def swipe_clipped_to_full(d, x1, y1, x2, y2, speed=2000):
+        cur = d.current_screen()
+        if y1 > y2 and cur == "veh_list_clipped":
+            d.state["stack"][-1] = "veh_list_p2"
+        elif y1 < y2 and cur == "veh_list_p2":
+            d.state["stack"][-1] = "veh_list_full"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_clipped_to_full)
+    dev_rev = ws.device(spec)
+    dev_rev.launch(app.bundle, app.ability)
+    dev_rev.state["stack"] = ["veh_list_clipped"]
+    res_rev = switch_vehicle_app(ws, app, dev_rev, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_rev["status"] == "switched", res_rev
+    assert res_rev["current_vehicle"] == "问界 F3"
+
+    # 4) Non-edge mid-list card with same VIN tail and subset texts on next page -> must remain ambiguous
+    w["screens"]["veh_list_mid_other"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "b": [0, 700, 1008, 950], "children": [
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 780, 453, 820]},
+                ]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    def swipe_to_mid_other(d, x1, y1, x2, y2, speed=2000):
+        if y1 > y2 and d.current_screen() == "veh_list_full":
+            d.state["stack"][-1] = "veh_list_mid_other"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_to_mid_other)
+    dev_dup = ws.device(spec)
+    dev_dup.launch(app.bundle, app.ability)
+    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_dup["status"] == "ambiguous", res_dup
+
+
 
 
 

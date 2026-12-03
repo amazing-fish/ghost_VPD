@@ -246,12 +246,26 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
 
     # 全列表扫描确认 VIN 尾号唯一性（需连续两次未变化才确认触底；先判 inconclusive 再判 not_found）
     _, vin_target = _build_vin_target(app, vin)
-    scan_state = {"matched_card": None, "match_missing_between": False, "swipes_past_match": 0, "prev_swipe": -1}
+    scan_state = {"matched_card": None, "matched_y": None, "matched_clipped": False,
+                  "match_missing_between": False, "swipes_past_match": 0, "prev_swipe": -1}
 
-    def _same_vehicle_card(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    def _card_edge_clipped(t, hit) -> bool:
+        if t is None or hit is None:
+            return False
+        anc = [hit, *t.ancestors(hit)]
+        item = next((n for n in anc if n.type == "ListItem"), hit)
+        cont = next((n for n in anc if n.type in ("List", "Grid", "Scroll", "Swiper", "WaterFlow")), None)
+        crect = t.visible_rect(cont) if cont is not None else t.window_rect()
+        irect = t.visible_rect(item)
+        return bool(crect and irect and (irect[1] <= crect[1] + 60 or irect[3] >= crect[3] - 60))
+
+    def _same_vehicle_card(a: tuple[str, ...], b: tuple[str, ...], *, edge_clipped: bool = False) -> bool:
         va = [t for t in a if "车架号" in t]
         vb = [t for t in b if "车架号" in t]
-        return len(va) == 1 and va == vb and (set(a) <= set(b) or set(b) <= set(a))
+        if len(va) != 1 or va != vb:
+            return False
+        sa, sb = set(a), set(b)
+        return sa == sb or (edge_clipped and (sa < sb or sb < sa))
 
     def _scan_page(o, t, swipe_i):
         _, _, loc = resolve_target(app, vin_target, t, o)
@@ -260,13 +274,24 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
             return finish("ambiguous", reason=f"车架号尾号 {vin} 在车辆列表中命中多个候选项",
                           action_required=False, final_shot=True)
         if st == "found":
-            card = row_card_texts(t, hit_node(t, loc))
+            hit = hit_node(t, loc)
+            card = row_card_texts(t, hit)
+            cur_y = (t.visible_rect(hit) or (0, 0, 0, 0))[1] if hit else 0
+            cur_clipped = _card_edge_clipped(t, hit)
             prev = scan_state["matched_card"]
-            if prev is not None and (not _same_vehicle_card(prev, card) or scan_state["match_missing_between"]):
-                return finish("ambiguous",
-                              reason=f"车辆列表不同页均命中尾号 {vin}（前={list(prev)[:4]}，后={list(card)[:4]}）,无法唯一确定车辆",
-                              action_required=False, final_shot=True)
-            scan_state["matched_card"] = card if prev is None or len(card) >= len(prev) else prev
+            if prev is not None:
+                prev_y = scan_state["matched_y"]
+                shorter_clipped = (cur_clipped if len(card) < len(prev) else scan_state["matched_clipped"])
+                moved_up = prev_y is None or cur_y <= prev_y + 20
+                if (not _same_vehicle_card(prev, card, edge_clipped=shorter_clipped and moved_up)
+                        or scan_state["match_missing_between"]):
+                    return finish("ambiguous",
+                                  reason=f"车辆列表不同页均命中尾号 {vin}（前={list(prev)[:4]}，后={list(card)[:4]}）,无法唯一确定车辆",
+                                  action_required=False, final_shot=True)
+            if prev is None or len(card) >= len(prev):
+                scan_state["matched_card"] = card
+                scan_state["matched_clipped"] = cur_clipped
+            scan_state["matched_y"] = cur_y
             scan_state["swipes_past_match"] = 0
         elif scan_state["matched_card"] is not None:
             scan_state["match_missing_between"] = True
@@ -308,11 +333,15 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                 return finish("ambiguous", reason=f"车架号尾号 {vin} 命中多个候选项",
                               action_required=False, final_shot=True)
             if loc.get("status") == "found":
-                card = row_card_texts(tree, hit_node(tree, loc))
-                if not _same_vehicle_card(matched_card, card):
+                hit = hit_node(tree, loc)
+                card = row_card_texts(tree, hit)
+                shorter_clipped = _card_edge_clipped(tree, hit) if len(card) < len(matched_card) else scan_state["matched_clipped"]
+                if not _same_vehicle_card(matched_card, card, edge_clipped=shorter_clipped):
                     return finish("ambiguous",
                                   reason=f"回滚后车架号尾号 {vin} 对应的车辆行已变化（原={list(matched_card)[:4]}，现={list(card)[:4]}）,无法唯一确定车辆",
                                   action_required=False, final_shot=True)
+                if len(card) > len(matched_card):
+                    matched_card = card
                 break
 
     if loc.get("status") != "found":
