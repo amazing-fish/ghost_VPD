@@ -344,3 +344,34 @@ def test_cli_help_distinguishes_recorded_and_current(capsys, args):
     assert '记录成熟度' in text and '当前审核有效性' in text
     if 'readiness' in args:
         assert '不提供全部原件完整性证明' in text
+
+
+def test_historical_alerted_replay_recovers_after_two_clean_replays(verdict_ws):
+    ws = verdict_ws
+    _replay_case(ws, "replay_verified", level="real_device")
+    case = ws.load_case(NAV_CASE)
+    template = deepcopy(case["replays"][0])
+    alerted = {**template, "run_id": "run-alert", "verdict": "pending", "alerts": 1,
+               "started": "2026-01-01T00:00:00+00:00", "finished": "2026-01-01T00:00:01+00:00"}
+    clean_1 = {**template, "run_id": "run-clean-1", "verdict": "passed", "alerts": 0,
+               "started": "2026-01-01T00:00:02+00:00", "finished": "2026-01-01T00:00:03+00:00"}
+    clean_2 = {**template, "run_id": "run-clean-2", "verdict": "passed", "alerts": 0,
+               "started": "2026-01-01T00:00:04+00:00", "finished": "2026-01-01T00:00:05+00:00"}
+    # Only 1 clean run after alerted run -> still blocked.
+    case["replays"] = [alerted, clean_1]
+    write_json(ws.case_path(NAV_CASE), case)
+    blocked = _query(ws, NAV_CASE)["results"][0]
+    assert blocked["replay"]["ok"] is False and "含人工接管信号" in blocked["replay"]["why"]
+    assert blocked["promotion"]["status"] == "blocked"
+    # Second clean run strictly after alerted run -> eligible & promotable to regression.
+    case["replays"] = [alerted, clean_1, clean_2]
+    write_json(ws.case_path(NAV_CASE), case)
+    ready = _query(ws, NAV_CASE)["results"][0]
+    assert ready["replay"]["ok"] is True and ready["replay"]["replays"] == ["run-clean-1", "run-clean-2"]
+    assert ready["promotion"]["status"] == "eligible"
+    kn = KnowledgeStore(ws.root)
+    verified = C.promote(ws, NAV_CASE, "replay_verified", kn)
+    assert verified["status"] == "replay_verified"
+    reg = C.promote(ws, NAV_CASE, "regression", kn, reviewer="pytest-synthetic")
+    assert reg["status"] == "regression"
+
