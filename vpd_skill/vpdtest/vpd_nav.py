@@ -248,6 +248,11 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     _, vin_target = _build_vin_target(app, vin)
     scan_state = {"matched_card": None, "match_missing_between": False, "swipes_past_match": 0, "prev_swipe": -1}
 
+    def _same_vehicle_card(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+        va = [t for t in a if "车架号" in t]
+        vb = [t for t in b if "车架号" in t]
+        return len(va) == 1 and va == vb and (set(a) <= set(b) or set(b) <= set(a))
+
     def _scan_page(o, t, swipe_i):
         _, _, loc = resolve_target(app, vin_target, t, o)
         st = loc.get("status")
@@ -256,11 +261,12 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                           action_required=False, final_shot=True)
         if st == "found":
             card = row_card_texts(t, hit_node(t, loc))
-            if scan_state["matched_card"] is not None and (
-                    card != scan_state["matched_card"] or scan_state["match_missing_between"]):
-                return finish("ambiguous", reason=f"车辆列表不同页均命中尾号 {vin},无法唯一确定车辆",
+            prev = scan_state["matched_card"]
+            if prev is not None and (not _same_vehicle_card(prev, card) or scan_state["match_missing_between"]):
+                return finish("ambiguous",
+                              reason=f"车辆列表不同页均命中尾号 {vin}（前={list(prev)[:4]}，后={list(card)[:4]}）,无法唯一确定车辆",
                               action_required=False, final_shot=True)
-            scan_state["matched_card"] = card
+            scan_state["matched_card"] = card if prev is None or len(card) >= len(prev) else prev
             scan_state["swipes_past_match"] = 0
         elif scan_state["matched_card"] is not None:
             scan_state["match_missing_between"] = True
@@ -303,8 +309,9 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                               action_required=False, final_shot=True)
             if loc.get("status") == "found":
                 card = row_card_texts(tree, hit_node(tree, loc))
-                if card != matched_card:
-                    return finish("ambiguous", reason=f"回滚后车架号尾号 {vin} 对应的车辆行已变化,无法唯一确定车辆",
+                if not _same_vehicle_card(matched_card, card):
+                    return finish("ambiguous",
+                                  reason=f"回滚后车架号尾号 {vin} 对应的车辆行已变化（原={list(matched_card)[:4]}，现={list(card)[:4]}）,无法唯一确定车辆",
                                   action_required=False, final_shot=True)
                 break
 
