@@ -246,15 +246,15 @@
       ]
     },
     "qk_car_select": {
-      "desc": "爱车页顶部车辆选择入口（打开车辆列表，不直接切换）",
+      "desc": "爱车页顶部车辆选择入口（打开车辆列表，不直接切换；特殊车型如启境为可点击 Image）",
       "side_effect": "navigation",
       "status": "unverified",
       "source_flow": "app/service/vpd/vpd.py:2349-2358 _select_car",
       "strategies": [
         {
           "kind": "xpath",
-          "value": "(//Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Row[1]/Row[1] | //*[@id=\"vehicleListBgImg\"]/following-sibling::Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Column[1]/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"])",
-          "source": "原 app/config/mhero_config.py:498 路径、1.0.26.100 vehicleListBgImg 相邻 Column 布局、2026-11-27 实测 2.0.4.100 Mate 80 Pro Max 爱车页 Stack/Column/Row/Row/Text[@clickable=\"true\"]，以及 2026-12-02 Issue #339/#340 实测 OH-7.0.0.111 (GRL-AL10) root/ContainerModal/Column/Stack/Navigation/... 封装与 TabContent/Column/Stack 变体，在同一查询中识别；不依赖当前车型名，重复入口仍须唯一。"
+          "value": "(//Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Row[1]/Row[1] | //*[@id=\"vehicleListBgImg\"]/following-sibling::Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //*[@id=\"vehicleListBgImg\"]/following-sibling::Column[1]/Row[1]/Row[1][not(Text[@clickable=\"true\"])]/Image[@clickable=\"true\"][1] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Stack[1]/Column[1]/Row[1]/Row[1][not(Text[@clickable=\"true\"])]/Image[@clickable=\"true\"][1] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Column[1]/Stack[1]/Column[1]/Row[1]/Row[1]/Text[@clickable=\"true\"] | //Navigation[1]/NavigationContent[1]/NavDestination[1]/NavDestinationContent[1]/Navigation[1]/NavBar[1]/NavBarContent[1]/Tabs[1]/Swiper[1]/TabContent/Column[1]/Stack[1]/Column[1]/Row[1]/Row[1][not(Text[@clickable=\"true\"])]/Image[@clickable=\"true\"][1])",
+          "source": "原 app/config/mhero_config.py:498 路径、1.0.26.100 vehicleListBgImg 相邻 Column 布局、2026-11-27 实测 2.0.4.100 Mate 80 Pro Max 爱车页 Stack/Column/Row/Row/Text[@clickable=\"true\"]、2026-12-02 Issue #339/#340 实测 OH-7.0.0.111 (GRL-AL10) root/ContainerModal/Column/Stack/Navigation/... 封装与 TabContent/Column/Stack 变体，以及 2026-12-03 Issue #343 实测启境 GX7 等特殊车型 Row[1]/Row[1] 下无 clickable Text 时首个 clickable Image 车标回退，在同一查询中识别；不依赖当前车型名，重复入口仍须唯一。"
         }
       ]
     },

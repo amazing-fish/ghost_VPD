@@ -134,3 +134,92 @@ def test_picker_matches_oh7_container_modal_204_layout(ws, wrap_column):
     found = resolve("qk_car_select", app.targets["qk_car_select"], UiTree(tree_root), None, app.dir)
     assert found["status"] == "found"
     assert found["bounds"] == [46, 141, 243, 208]
+
+
+def _wrap_204_nav(inner, *, container_modal=False, wrap_column=False):
+    node = _node("Column", [inner]) if wrap_column else inner
+    ancestors = [
+        "Navigation", "NavigationContent", "NavDestination", "NavDestinationContent",
+        "Navigation", "NavBar", "NavBarContent", "Tabs", "Swiper", "TabContent",
+    ]
+    if container_modal:
+        ancestors = ["root", "ContainerModal", "Column", "Stack", *ancestors]
+    else:
+        ancestors = ["root", *ancestors]
+    for kind in reversed(ancestors):
+        node = _node(kind, [node])
+    return node
+
+
+def _qijing_image_header_children(*, logo_clickable="true", arrow_clickable="true", with_bg_img=False):
+    col = _node("Column", [
+        _node("Row", [
+            _node("Row", [
+                _node("Image", clickable=logo_clickable, bounds="[46,152][388,198]"),
+                _node("Image", clickable=arrow_clickable, bounds="[399,166][426,184]"),
+            ], bounds="[46,152][847,198]"),
+            _node("Row", [_node("Text", text="99+")], bounds="[893,140][962,209]"),
+        ], bounds="[0,95][1008,255]"),
+    ])
+    return ([_node("Image", id="vehicleListBgImg")] if with_bg_img else []) + [col]
+
+
+@pytest.mark.parametrize("container_modal", [False, True])
+@pytest.mark.parametrize("wrap_column", [False, True])
+@pytest.mark.parametrize("with_bg_img", [False, True])
+def test_picker_matches_qijing_clickable_image_logo_uniquely(ws, container_modal, wrap_column, with_bg_img):
+    """Issue #343: 启境 GX7 等特殊车型 Row[1]/Row[1] 下含 2 个 clickable Image（车标 + 下拉箭头），唯一命中第 1 个车标。"""
+    app = ws.app("qiankun_hm")
+    stack = _node("Stack", _qijing_image_header_children(with_bg_img=with_bg_img))
+    tree = UiTree(_wrap_204_nav(stack, container_modal=container_modal, wrap_column=wrap_column))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [46, 152, 388, 198]
+
+
+def test_picker_matches_bg_img_standalone_clickable_image_header(ws):
+    app = ws.app("qiankun_hm")
+    tree = UiTree(_node("Stack", _qijing_image_header_children(with_bg_img=True)))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [46, 152, 388, 198]
+
+
+@pytest.mark.parametrize("container_modal", [False, True])
+@pytest.mark.parametrize("wrap_column", [False, True])
+def test_picker_rejects_non_clickable_image_header(ws, container_modal, wrap_column):
+    """Issue #343: 非 clickable Image 绝不可误命中。"""
+    app = ws.app("qiankun_hm")
+    stack = _node("Stack", _qijing_image_header_children(logo_clickable="false", arrow_clickable="false"))
+    tree = UiTree(_wrap_204_nav(stack, container_modal=container_modal, wrap_column=wrap_column))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "not_found"
+
+
+def test_picker_prefers_clickable_text_over_clickable_image_sibling(ws):
+    """Text(clickable) + Image(clickable) 共存时唯一命中 Text，不报 ambiguous。"""
+    app = ws.app("qiankun_hm")
+    nodes = [
+        _node("Image", id="vehicleListBgImg"),
+        _node("Column", [
+            _node("Row", [
+                _node("Row", [
+                    _node("Text", text="问界 F3", clickable="true", bounds="[46,141][243,208]"),
+                    _node("Image", clickable="true", bounds="[250,160][278,180]"),
+                ]),
+            ]),
+        ]),
+    ]
+    found = resolve("qk_car_select", app.targets["qk_car_select"], UiTree(_node("Stack", nodes)), None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [46, 141, 243, 208]
+
+
+def test_picker_still_fails_closed_when_image_and_text_headers_coexist(ws):
+    """多 header 并存（Text + Image 或双 Image）须 fail-closed 报 ambiguous。"""
+    app = ws.app("qiankun_hm")
+    mixed = _header("Car A") + _qijing_image_header_children(with_bg_img=True)
+    assert resolve("qk_car_select", app.targets["qk_car_select"], UiTree(_node("Stack", mixed)), None, app.dir)["status"] == "ambiguous"
+    dual_img = _qijing_image_header_children(with_bg_img=True) + _qijing_image_header_children(with_bg_img=True)
+    assert resolve("qk_car_select", app.targets["qk_car_select"], UiTree(_node("Stack", dual_img)), None, app.dir)["status"] == "ambiguous"
+
