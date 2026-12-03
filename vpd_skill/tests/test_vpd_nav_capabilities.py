@@ -812,10 +812,15 @@ def test_issue344_structural_degraded_gate_handles_park_skeleton_long_station_an
     assert res_long["status"] == "vpd_unavailable" and res_long["actions"] == 0, res_long
     assert "充电站/充电服务卡片" in res_long["reason"]
 
-    # 4) Loading frame, empty mid-render VPD_HOME_VIEW, or blank VPD_HOME_VIEW with sibling tab text must NOT trigger vpd_unavailable
+    # 4) Loading, blank VPD_HOME_VIEW (with sibling tab / hidden subtree / description-only loading) must NOT trigger vpd_unavailable
     for root_children in (
         [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
           "children": [{"attributes": {"type": "Text", "text": "加载中...", "bounds": "[40,120][200,170]"}}]}],
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+          "children": [{"attributes": {"type": "Text", "text": "", "description": "加载中...", "bounds": "[40,120][200,170]"}}]}],
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+          "children": [{"attributes": {"type": "Column", "visible": "false", "bounds": "[0,95][1008,1996]"},
+                        "children": [{"attributes": {"type": "Text", "text": "充电站", "bounds": "[40,120][200,170]"}}]}]}],
         [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"}, "children": []}],
         [
             {"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"}, "children": []},

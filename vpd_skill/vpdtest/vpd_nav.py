@@ -138,7 +138,9 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
         if vpd_views:
             if "定位权限未开启" in texts:
                 return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
-            feature = _vpd_degraded_feature(app, obs, set(tree.texts_in(vpd_views))) if allow_charging_only else None
+            scoped = {(n.text or "").strip() for n in tree.nodes
+                      if (n.text or "").strip() and tree.visible_rect(n) and tree.visible_lineage(n) and tree.in_scope(n, vpd_views)}
+            feature = _vpd_degraded_feature(app, obs, scoped) if allow_charging_only else None
             if feature:
                 return "vpd_unavailable", f"当前 ADS 页面未呈现泊车代驾入口（检测到：{feature}）", False
     return None
