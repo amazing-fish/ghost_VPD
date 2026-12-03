@@ -653,3 +653,107 @@ def test_switch_vehicle_empty_selected_names_returns_unconfirmed(ws, tmp_path):
     assert res["status"] == "unconfirmed" and res["action_required"] is True, res
     assert res.get("current_vehicle") == "问界M9"
 
+
+def test_issue344_enter_vpd_blocks_nearby_charging_station_and_unknown_vpd_container(ws, tmp_path):
+    """Issue #344: 2.0.4.102 附近充电站退化页须返回 vpd_unavailable；unknown 容器不得误判 already_subpage；合法子页不回归。"""
+    from vpdtest.tree import UiTree
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import _vpd_subpage_state, enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="vpd_nearby_charging")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["vpd_nearby_charging"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 2000], "children": [
+                {"t": "Text", "text": "200m", "b": [40, 120, 140, 170]},
+                {"t": "Text", "text": "回自车", "b": [40, 180, 160, 230]},
+                {"t": "Text", "text": "充电", "b": [40, 1300, 140, 1350]},
+                {"t": "Text", "text": "附近充电站", "b": [40, 1380, 260, 1430]},
+                {"t": "Text", "text": "充电站", "b": [40, 1450, 180, 1500]},
+                {"t": "Text", "text": "扫码充电", "b": [200, 1450, 380, 1500]},
+                {"t": "Text", "text": "ADS旅程", "b": [40, 1700, 200, 1750]},
+                {"t": "Text", "text": "行程轨迹", "b": [220, 1700, 380, 1750]},
+            ]},
+        ]}
+    }
+    w["screens"]["vpd_unknown_container"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 2000], "children": [
+                {"t": "Text", "text": "ADS旅程", "b": [40, 1700, 200, 1750]},
+                {"t": "Text", "text": "行程轨迹", "b": [220, 1700, 380, 1750]},
+            ]},
+        ]}
+    }
+    w["screens"]["vpd_valid_route_result"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 2000], "children": [
+                {"t": "Text", "text": "开始", "b": [600, 1600, 900, 1700]},
+            ]},
+        ]}
+    }
+    w["screens"]["vpd_search_poi"] = {
+        "root": {"t": "RelativeContainer", "id": "SearchPoiPage", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Search", "id": "search_input", "b": [40, 80, 960, 180], "children": [
+                {"t": "SearchField", "id": "__SearchField__search_input", "b": [50, 90, 940, 170], "click": True},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    # 1) Pre-check: VPD_HOME_VIEW + unknown + 附近充电站/扫码充电 -> vpd_unavailable (0 actions)
+    dev_pre = ws.device(spec)
+    dev_pre.launch(app.bundle, app.ability)
+    res_pre = enter_vpd_app(ws, app, dev_pre)
+    assert res_pre["status"] == "vpd_unavailable", res_pre
+    assert res_pre["action_required"] is False
+    assert res_pre["actions"] == 0
+
+    # 2) Post-tap ADS landing on 附近充电站 -> vpd_unavailable
+    spec_post = _nav_world(tmp_path, start="car_tab", ads_target="vpd_nearby_charging")
+    p_post = spec_post.split("replay:", 1)[1]
+    w_post = read_json(p_post)
+    w_post["screens"]["vpd_nearby_charging"] = w["screens"]["vpd_nearby_charging"]
+    write_json(p_post, w_post)
+    res_post = enter_vpd_app(ws, app, ws.device(spec_post))
+    assert res_post["status"] == "vpd_unavailable", res_post
+    assert res_post["action_required"] is False
+
+    # 3) VPD_HOME_VIEW + unknown (no charging text, no valid subpage) -> must NOT return ready/already_subpage
+    dev_unk = ws.device(spec)
+    dev_unk.launch(app.bundle, app.ability)
+    dev_unk.state["stack"] = ["vpd_unknown_container"]
+    res_unk = enter_vpd_app(ws, app, dev_unk, timeout_s=0.1)
+    assert res_unk["status"] != "ready", res_unk
+    assert res_unk.get("method") != "already_subpage", res_unk
+
+    # Direct unit check: None / "" / "unknown" page.state on VPD_HOME_VIEW all return None
+    raw_unk_tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+        "children": [{
+            "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,2000]"},
+            "children": [{"attributes": {"type": "Text", "text": "ADS旅程", "bounds": "[40,1700][200,1750]"}}],
+        }],
+    })
+    for bad_obs in ({}, {"page": None}, {"page": {}}, {"page": {"state": ""}}, {"page": {"state": "unknown"}}):
+        assert _vpd_subpage_state(app, bad_obs, raw_unk_tree) is None
+
+    # 4) Valid registered VPD subpage (qk_route_result) -> ready / already_subpage preserved
+    dev_sub = ws.device(spec)
+    dev_sub.launch(app.bundle, app.ability)
+    dev_sub.state["stack"] = ["vpd_valid_route_result"]
+    res_sub = enter_vpd_app(ws, app, dev_sub)
+    assert res_sub["status"] == "ready" and res_sub["method"] == "already_subpage", res_sub
+    assert res_sub["subpage"] == "qk_route_result"
+    assert res_sub["actions"] == 0
+
+    # 5) SearchPoiPage -> ready / already_subpage preserved
+    dev_poi = ws.device(spec)
+    dev_poi.launch(app.bundle, app.ability)
+    dev_poi.state["stack"] = ["vpd_search_poi"]
+    res_poi = enter_vpd_app(ws, app, dev_poi)
+    assert res_poi["status"] == "ready" and res_poi["method"] == "already_subpage", res_poi
+    assert res_poi["actions"] == 0
+
+
