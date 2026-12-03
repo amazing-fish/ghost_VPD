@@ -223,3 +223,95 @@ def test_picker_still_fails_closed_when_image_and_text_headers_coexist(ws):
     dual_img = _qijing_image_header_children(with_bg_img=True) + _qijing_image_header_children(with_bg_img=True)
     assert resolve("qk_car_select", app.targets["qk_car_select"], UiTree(_node("Stack", dual_img)), None, app.dir)["status"] == "ambiguous"
 
+
+def _floating_stack_204_obs0004(
+    *,
+    nested_row=False,
+    use_text=False,
+    logo_clickable="true",
+    arrow_clickable="true",
+    empty_first_col=True,
+):
+    """Issue #343 comment-3 实机 obs-0004 拓扑：vehicleListBgImg 在 Stack[1]/Column[1]，车名条在兄弟悬浮 Stack[2]。"""
+    if use_text:
+        header_items = [
+            _node("Text", text="问界 F3", clickable=logo_clickable, bounds="[46,141][243,208]"),
+            _node("Image", clickable=arrow_clickable, bounds="[250,160][278,180]"),
+        ]
+    else:
+        header_items = [
+            _node("Image", clickable=logo_clickable, bounds="[46,152][388,198]"),
+            _node("Image", clickable=arrow_clickable, bounds="[399,166][426,184]"),
+        ]
+    if nested_row:
+        header_row = _node("Row", [
+            _node("Row", header_items, bounds="[46,152][847,198]"),
+            _node("Row", [_node("Text", text="99+"), _node("Image", clickable="true", bounds="[900,150][950,200]")],
+                  bounds="[893,140][962,209]"),
+        ], bounds="[0,95][1008,255]")
+    else:
+        header_row = _node("Row", header_items, bounds="[0,95][1008,255]")
+
+    floating_cols = ([_node("Column", [], bounds="[0,95][1008,255]")] if empty_first_col else []) + [
+        _node("Column", [header_row], bounds="[0,95][1008,255]"),
+    ]
+    return _node("Stack", [
+        _node("Stack", [
+            _node("Column", [
+                _node("__Common__", id="vehicleListBgImg", bounds="[0,368][1008,1058]"),
+            ], bounds="[0,95][1008,1127]"),
+            _node("Column", [
+                _node("Row", [_node("Text", text="1368 km")], bounds="[0,266][1008,375]"),
+                _node("Row", [_node("Text", text="58%")], bounds="[0,375][1008,439]"),
+            ], bounds="[0,95][1008,439]"),
+            _node("Column", [
+                _node("Row", [_node("Image", clickable="true", bounds="[337,1043][400,1087]")],
+                      clickable="true", bounds="[337,1043][671,1087]"),
+            ], bounds="[0,1043][1008,1173]"),
+        ], bounds="[0,95][1008,1173]"),
+        _node("Column", [], bounds="[0,255][1008,485]"),
+        _node("Stack", floating_cols, bounds="[0,95][1008,254]"),
+    ], bounds="[0,95][1008,1996]")
+
+
+@pytest.mark.parametrize("nested_row", [False, True])
+@pytest.mark.parametrize("empty_first_col", [True, False])
+@pytest.mark.parametrize("container_modal", [False, True])
+def test_picker_matches_204_floating_sibling_stack_image_header(ws, nested_row, empty_first_col, container_modal):
+    """Issue #343 obs-0004: 车名条在 vehicleListBgImg 所在 Stack 的兄弟悬浮 Stack 内，唯一命中车标 Image。"""
+    app = ws.app("qiankun_hm")
+    inner = _floating_stack_204_obs0004(nested_row=nested_row, empty_first_col=empty_first_col)
+    tree = UiTree(_wrap_204_nav(inner, container_modal=container_modal))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [46, 152, 388, 198]
+
+
+@pytest.mark.parametrize("nested_row", [False, True])
+def test_picker_matches_204_floating_sibling_stack_text_header_over_arrow(ws, nested_row):
+    """悬浮 Stack 下 Text(clickable) + Image(clickable) 共存时唯一命中 Text。"""
+    app = ws.app("qiankun_hm")
+    inner = _floating_stack_204_obs0004(nested_row=nested_row, use_text=True)
+    tree = UiTree(_wrap_204_nav(inner, container_modal=True))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [46, 141, 243, 208]
+
+
+@pytest.mark.parametrize("nested_row", [False, True])
+def test_picker_rejects_non_clickable_floating_sibling_stack_images(ws, nested_row):
+    """悬浮 Stack 下非 clickable Image 仍须返回 not_found。"""
+    app = ws.app("qiankun_hm")
+    inner = _floating_stack_204_obs0004(nested_row=nested_row, logo_clickable="false", arrow_clickable="false")
+    tree = UiTree(_wrap_204_nav(inner, container_modal=True))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "not_found"
+
+
+def test_picker_floating_sibling_stack_fails_closed_on_duplicate_headers(ws):
+    """双悬浮 Stack header 并存须 fail-closed 报 ambiguous。"""
+    app = ws.app("qiankun_hm")
+    dual = _node("Column", [_floating_stack_204_obs0004(nested_row=False), _floating_stack_204_obs0004(nested_row=True)])
+    assert resolve("qk_car_select", app.targets["qk_car_select"], UiTree(dual), None, app.dir)["status"] == "ambiguous"
+
+
