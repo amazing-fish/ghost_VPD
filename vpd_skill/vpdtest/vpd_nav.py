@@ -133,14 +133,14 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
         return "sms_required", "命中短信验证码页，已原地保留现场等待人工接管", True
     if "停车场信息加载失败" in texts:
         return "load_failed", "VPD 页面显示「停车场信息加载失败」", False
-    if (tree is not None and tree.status == "ok"
-            and not any("正在加载" in t or "加载中" in t for t in texts)
-            and any(n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes)):
-        if "定位权限未开启" in texts:
-            return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
-        feature = _vpd_degraded_feature(app, obs, texts) if allow_charging_only else None
-        if feature:
-            return "vpd_unavailable", f"当前 ADS 页面未呈现泊车代驾入口（检测到：{feature}）", False
+    if tree is not None and tree.status == "ok" and not any("正在加载" in t or "加载中" in t for t in texts):
+        vpd_views = [n for n in tree.nodes if n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n)]
+        if vpd_views:
+            if "定位权限未开启" in texts:
+                return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
+            feature = _vpd_degraded_feature(app, obs, set(tree.texts_in(vpd_views))) if allow_charging_only else None
+            if feature:
+                return "vpd_unavailable", f"当前 ADS 页面未呈现泊车代驾入口（检测到：{feature}）", False
     return None
 
 

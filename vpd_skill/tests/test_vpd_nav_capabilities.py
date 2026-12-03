@@ -812,16 +812,20 @@ def test_issue344_structural_degraded_gate_handles_park_skeleton_long_station_an
     assert res_long["status"] == "vpd_unavailable" and res_long["actions"] == 0, res_long
     assert "充电站/充电服务卡片" in res_long["reason"]
 
-    # 4) Loading frame or empty mid-render VPD_HOME_VIEW must NOT trigger vpd_unavailable
-    for children in (
-        [{"attributes": {"type": "Text", "text": "加载中...", "bounds": "[40,120][200,170]"}}],
-        [],
+    # 4) Loading frame, empty mid-render VPD_HOME_VIEW, or blank VPD_HOME_VIEW with sibling tab text must NOT trigger vpd_unavailable
+    for root_children in (
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+          "children": [{"attributes": {"type": "Text", "text": "加载中...", "bounds": "[40,120][200,170]"}}]}],
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"}, "children": []}],
+        [
+            {"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"}, "children": []},
+            {"attributes": {"type": "Row", "bounds": "[0,2000][1008,2232]"}, "children": [
+                {"attributes": {"type": "Text", "text": "ADS", "bounds": "[100,2050][220,2130]"}},
+                {"attributes": {"type": "Text", "text": "爱车", "bounds": "[400,2050][520,2130]"}},
+            ]},
+        ],
     ):
-        tree = UiTree({
-            "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
-            "children": [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
-                          "children": children}],
-        })
+        tree = UiTree({"attributes": {"type": "root", "bounds": "[0,0][1008,2232]"}, "children": root_children})
         assert _vpd_blocker(app, {"page": {"state": "unknown"}}, tree, allow_charging_only=True) is None
 
 
