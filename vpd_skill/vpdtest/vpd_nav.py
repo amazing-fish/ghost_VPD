@@ -86,19 +86,30 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
     return obs, tree, rt.finish("timeout", reason="未能切换至爱车页", action_required=True, final_shot=True)
 
 
-_CHARGING_DEGRADED_TEXTS = ("充电服务", "充电站", "附近充电站", "扫码充电")
+_VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点")
 _VPD_SUBPAGE_STATES = (
     "qk_spot_search", "qk_route_planning", "qk_route_result", "qk_moving", "qk_paused", "qk_parked",
 )
 
 
-def _is_charging_degraded(texts: set[str]) -> bool:
-    return any(m in texts for m in _CHARGING_DEGRADED_TEXTS) and "泊车代驾" not in texts
+def _vpd_degraded_feature(app, obs, texts: set[str]) -> Optional[str]:
+    """#344：按容器结构判定非加载、非首页、非已注册 VPD 子页且缺失泊车代驾入口的退化态。"""
+    if not texts or any(m in texts for m in _VPD_ENTRY_TEXTS):
+        return None
+    page = obs.get("page") or {}
+    if page.get("state") and (app.states.is_state(page, "qk_vpd_home")
+                              or any(app.states.is_state(page, s) for s in _VPD_SUBPAGE_STATES)):
+        return None
+    if any(k in t for t in texts for k in ("充电服务", "充电站", "扫码充电")):
+        return "充电站/充电服务卡片"
+    if "搜索" in texts and "收藏及常去" in texts:
+        return "园区卡骨架（无泊车代驾/停泊位置入口）"
+    return "无泊车代驾入口的退化视图"
 
 
 def _vpd_subpage_state(app, obs, tree) -> Optional[str]:
-    """#322/#344：仅在 VPD_HOME_VIEW 命中已注册 VPD 子页或 SearchPoiPage 且非充电退化页时识别子页身份。"""
-    if tree is None or tree.status != "ok" or _is_charging_degraded(visible_texts(tree)):
+    """#322/#344：仅在 VPD_HOME_VIEW 命中已注册 VPD 子页或 SearchPoiPage 且非退化页时识别子页身份。"""
+    if tree is None or tree.status != "ok":
         return None
     page = obs.get("page") or {}
     matched = next((s for s in _VPD_SUBPAGE_STATES if page.get("state") and app.states.is_state(page, s)), None)
@@ -122,14 +133,16 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
         return "sms_required", "命中短信验证码页，已原地保留现场等待人工接管", True
     if "停车场信息加载失败" in texts:
         return "load_failed", "VPD 页面显示「停车场信息加载失败」", False
-    if (tree is not None and tree.status == "ok"
-            and not any("正在加载" in t for t in texts)
-            and not app.states.is_state(obs.get("page"), "qk_vpd_home")
-            and any(n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes)):
-        if "定位权限未开启" in texts:
-            return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
-        if allow_charging_only and _is_charging_degraded(texts):
-            return "vpd_unavailable", "当前车辆 ADS 页面仅显示充电服务/附近充电站，未呈现泊车代驾首页入口", False
+    if tree is not None and tree.status == "ok" and not any("正在加载" in t or "加载中" in t for t in texts):
+        vpd_views = [n for n in tree.nodes if n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n)]
+        if vpd_views:
+            if "定位权限未开启" in texts:
+                return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
+            scoped = {(n.text or "").strip() for n in tree.nodes
+                      if (n.text or "").strip() and tree.visible_rect(n) and tree.visible_lineage(n) and tree.in_scope(n, vpd_views)}
+            feature = _vpd_degraded_feature(app, obs, scoped) if allow_charging_only else None
+            if feature:
+                return "vpd_unavailable", f"当前 ADS 页面未呈现泊车代驾入口（检测到：{feature}）", False
     return None
 
 

@@ -757,3 +757,81 @@ def test_issue344_enter_vpd_blocks_nearby_charging_station_and_unknown_vpd_conta
     assert res_poi["actions"] == 0
 
 
+def test_issue344_structural_degraded_gate_handles_park_skeleton_long_station_and_loading(ws, tmp_path):
+    """Issue #344 comment-3: 园区卡骨架退化态与长串充电站名均应返回 vpd_unavailable（非 timeout），加载/空白帧不误判。"""
+    from vpdtest.tree import UiTree
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import _vpd_blocker, enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="car_tab", ads_target="vpd_park_skeleton")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["vpd_park_skeleton"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 1996], "children": [
+                {"t": "Text", "text": "搜索", "b": [40, 1200, 160, 1260]},
+                {"t": "Text", "text": "收藏及常去", "b": [40, 1300, 260, 1360]},
+                {"t": "Text", "text": "收藏夹", "b": [40, 1400, 180, 1460]},
+                {"t": "Text", "text": "充电", "b": [40, 1500, 140, 1560]},
+                {"t": "Text", "text": "洗车", "b": [180, 1500, 280, 1560]},
+            ]},
+        ]}
+    }
+    w["screens"]["vpd_long_station_card"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 1996], "children": [
+                {"t": "Text", "text": "200m", "b": [40, 120, 140, 170]},
+                {"t": "Text", "text": "充电", "b": [40, 1300, 140, 1350]},
+                {"t": "Text", "text": "示例超充（园区外重卡充电站）", "b": [40, 1380, 620, 1430]},
+                {"t": "Text", "text": "停泊位置", "b": [40, 1500, 220, 1550]},
+                {"t": "Text", "text": "俯视", "b": [260, 1500, 360, 1550]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    # 1) Park-card skeleton (post-tap ADS) -> vpd_unavailable (not timeout), with structural reason
+    res_skel_post = enter_vpd_app(ws, app, ws.device(spec))
+    assert res_skel_post["status"] == "vpd_unavailable", res_skel_post
+    assert res_skel_post["action_required"] is False
+    assert "园区卡骨架" in res_skel_post["reason"]
+
+    # 2) Park-card skeleton (pre-check) -> vpd_unavailable in 0 actions
+    dev_skel_pre = ws.device(spec)
+    dev_skel_pre.launch(app.bundle, app.ability)
+    dev_skel_pre.state["stack"] = ["vpd_park_skeleton"]
+    res_skel_pre = enter_vpd_app(ws, app, dev_skel_pre)
+    assert res_skel_pre["status"] == "vpd_unavailable" and res_skel_pre["actions"] == 0, res_skel_pre
+
+    # 3) Long station name containing 充电站 + 停泊位置 + 俯视 (no standalone 充电站/充电服务/扫码充电) -> vpd_unavailable
+    dev_long = ws.device(spec)
+    dev_long.launch(app.bundle, app.ability)
+    dev_long.state["stack"] = ["vpd_long_station_card"]
+    res_long = enter_vpd_app(ws, app, dev_long)
+    assert res_long["status"] == "vpd_unavailable" and res_long["actions"] == 0, res_long
+    assert "充电站/充电服务卡片" in res_long["reason"]
+
+    # 4) Loading, blank VPD_HOME_VIEW (with sibling tab / hidden subtree / description-only loading) must NOT trigger vpd_unavailable
+    for root_children in (
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+          "children": [{"attributes": {"type": "Text", "text": "加载中...", "bounds": "[40,120][200,170]"}}]}],
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+          "children": [{"attributes": {"type": "Text", "text": "", "description": "加载中...", "bounds": "[40,120][200,170]"}}]}],
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+          "children": [{"attributes": {"type": "Column", "visible": "false", "bounds": "[0,95][1008,1996]"},
+                        "children": [{"attributes": {"type": "Text", "text": "充电站", "bounds": "[40,120][200,170]"}}]}]}],
+        [{"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"}, "children": []}],
+        [
+            {"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"}, "children": []},
+            {"attributes": {"type": "Row", "bounds": "[0,2000][1008,2232]"}, "children": [
+                {"attributes": {"type": "Text", "text": "ADS", "bounds": "[100,2050][220,2130]"}},
+                {"attributes": {"type": "Text", "text": "爱车", "bounds": "[400,2050][520,2130]"}},
+            ]},
+        ],
+    ):
+        tree = UiTree({"attributes": {"type": "root", "bounds": "[0,0][1008,2232]"}, "children": root_children})
+        assert _vpd_blocker(app, {"page": {"state": "unknown"}}, tree, allow_charging_only=True) is None
+
+
+
