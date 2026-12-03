@@ -86,21 +86,27 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
     return obs, tree, rt.finish("timeout", reason="未能切换至爱车页", action_required=True, final_shot=True)
 
 
+_CHARGING_DEGRADED_TEXTS = ("充电服务", "充电站", "附近充电站", "扫码充电")
+_VPD_SUBPAGE_STATES = (
+    "qk_spot_search", "qk_route_planning", "qk_route_result", "qk_moving", "qk_paused", "qk_parked",
+)
+
+
+def _is_charging_degraded(texts: set[str]) -> bool:
+    return any(m in texts for m in _CHARGING_DEGRADED_TEXTS) and "泊车代驾" not in texts
+
+
 def _vpd_subpage_state(app, obs, tree) -> Optional[str]:
-    """#322：已在 VPD 容器（VPD_HOME_VIEW 可见）的子页面（如 qk_spot_search）且非充电服务退化页时识别子页身份。"""
-    if tree is None or tree.status != "ok":
+    """#322/#344：仅在 VPD_HOME_VIEW 命中已注册 VPD 子页或 SearchPoiPage 且非充电退化页时识别子页身份。"""
+    if tree is None or tree.status != "ok" or _is_charging_degraded(visible_texts(tree)):
         return None
-    texts = visible_texts(tree)
-    if "充电服务" in texts and "泊车代驾" not in texts:
-        return None
-    has_vpd_container = any(
-        n.id in ("VPD_HOME_VIEW", "SearchPoiPage") and tree.visible_rect(n) and tree.visible_lineage(n)
-        for n in tree.nodes
-    )
-    if not has_vpd_container:
-        return None
-    state = (obs.get("page") or {}).get("state") or "vpd_subpage"
-    return state
+    page = obs.get("page") or {}
+    matched = next((s for s in _VPD_SUBPAGE_STATES if page.get("state") and app.states.is_state(page, s)), None)
+    if any(n.id == "SearchPoiPage" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes):
+        return matched or "SearchPoiPage"
+    if matched and any(n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes):
+        return matched
+    return None
 
 
 def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple[str, str, bool]]:
@@ -122,8 +128,8 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
             and any(n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes)):
         if "定位权限未开启" in texts:
             return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
-        if allow_charging_only and "充电服务" in texts:
-            return "vpd_unavailable", "当前车辆 ADS 页面仅显示充电服务，未呈现泊车代驾首页入口", False
+        if allow_charging_only and _is_charging_degraded(texts):
+            return "vpd_unavailable", "当前车辆 ADS 页面仅显示充电服务/附近充电站，未呈现泊车代驾首页入口", False
     return None
 
 
