@@ -834,4 +834,143 @@ def test_issue344_structural_degraded_gate_handles_park_skeleton_long_station_an
         assert _vpd_blocker(app, {"page": {"state": "unknown"}}, tree, allow_charging_only=True) is None
 
 
+def test_issue353_switch_vehicle_list_item_scope_and_clipped_rollback(ws, tmp_path, monkeypatch):
+    """Issue #353: 卡片贴顶/外层 List clickable 时 row_card_texts 须锁定内层 ListItem，回滚与跨帧不误报 ambiguous。"""
+    from vpdtest.capability_runtime import row_card_texts
+    from vpdtest.tree import UiTree
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import switch_vehicle_app
+
+    # 1) Direct unit check: outer List clickable=true, inner ListItem clickable=false -> must NOT bleed sibling cards
+    tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+        "children": [{
+            "attributes": {"type": "List", "clickable": "true", "bounds": "[0,200][1008,1900]"},
+            "children": [
+                {"attributes": {"type": "ListItem", "clickable": "false", "bounds": "[0,255][1008,357]"},
+                 "children": [
+                     {"attributes": {"type": "Text", "text": "车架号 S00133(后六位)", "bounds": "[94,255][453,277]"}},
+                 ]},
+                {"attributes": {"type": "ListItem", "clickable": "true", "bounds": "[0,379][1008,713]"},
+                 "children": [
+                     {"attributes": {"type": "Text", "text": "问界F1L", "bounds": "[94,400][300,450]"}},
+                     {"attributes": {"type": "Text", "text": "车架号 279452(后六位)", "bounds": "[94,460][453,500]"}},
+                 ]},
+            ],
+        }],
+    })
+    hit = tree.find_text("车架号 S00133(后六位)", exact=True)[0]
+    assert row_card_texts(tree, hit) == ("车架号 S00133(后六位)",)
+
+    # 2) End-to-end switch_vehicle: full ListItem on page 1 -> scroll to page 2 -> rollback lands on top-clipped ListItem
+    # inside clickable outer List (missing 问界 F3 text due to top-edge clip) -> must switch cleanly (NOT ambiguous)
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="veh_list_full", post_vin_screen="car_tab_f3")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["car_tab_f3"] = _car_screen("问界 F3")
+    w["screens"]["veh_list_full"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3", "b": [0, 255, 1008, 357], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 290]},
+                    {"t": "Text", "text": "被授权的车辆", "b": [94, 295, 320, 320]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 325, 453, 350]},
+                ]},
+                {"t": "ListItem", "click": True, "b": [0, 379, 1008, 713], "children": [
+                    {"t": "Text", "text": "问界F1L", "b": [94, 400, 300, 440]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 460, 453, 500]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_p2"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "b": [0, 300, 1008, 600], "children": [
+                    {"t": "Text", "text": "智界 V9", "b": [94, 320, 300, 360]},
+                    {"t": "Text", "text": "车架号 999888(后六位)", "b": [94, 380, 453, 420]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_clipped"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3", "b": [0, 255, 1008, 357], "children": [
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 255, 453, 277]},
+                ]},
+                {"t": "ListItem", "click": True, "b": [0, 379, 1008, 713], "children": [
+                    {"t": "Text", "text": "问界F1L", "b": [94, 400, 300, 440]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 460, 453, 500]},
+                ]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    orig_swipe = ReplayDevice.swipe
+
+    def swipe_clipped_flow(d, x1, y1, x2, y2, speed=2000):
+        cur = d.current_screen()
+        if y1 > y2 and cur == "veh_list_full":
+            d.state["stack"][-1] = "veh_list_p2"
+        elif y1 < y2 and cur == "veh_list_p2":
+            d.state["stack"][-1] = "veh_list_clipped"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_clipped_flow)
+    dev = ws.device(spec)
+    dev.launch(app.bundle, app.ability)
+    res = switch_vehicle_app(ws, app, dev, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res["status"] == "switched", res
+    assert res["current_vehicle"] == "问界 F3"
+
+    # 3) Clipped card during initial scan -> full card revealed on rollback -> retains fuller card & confirms vehicle name
+    def swipe_clipped_to_full(d, x1, y1, x2, y2, speed=2000):
+        cur = d.current_screen()
+        if y1 > y2 and cur == "veh_list_clipped":
+            d.state["stack"][-1] = "veh_list_p2"
+        elif y1 < y2 and cur == "veh_list_p2":
+            d.state["stack"][-1] = "veh_list_full"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_clipped_to_full)
+    dev_rev = ws.device(spec)
+    dev_rev.launch(app.bundle, app.ability)
+    dev_rev.state["stack"] = ["veh_list_clipped"]
+    res_rev = switch_vehicle_app(ws, app, dev_rev, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_rev["status"] == "switched", res_rev
+    assert res_rev["current_vehicle"] == "问界 F3"
+
+    # 4) Non-edge mid-list card with same VIN tail and subset texts on next page -> must remain ambiguous
+    w["screens"]["veh_list_mid_other"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "b": [0, 700, 1008, 950], "children": [
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 780, 453, 820]},
+                ]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    def swipe_to_mid_other(d, x1, y1, x2, y2, speed=2000):
+        if y1 > y2 and d.current_screen() == "veh_list_full":
+            d.state["stack"][-1] = "veh_list_mid_other"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_to_mid_other)
+    dev_dup = ws.device(spec)
+    dev_dup.launch(app.bundle, app.ability)
+    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_dup["status"] == "ambiguous", res_dup
+
+
+
+
 

@@ -172,12 +172,23 @@ def read_target_text(app, target_ref: str, tree, obs) -> Optional[str]:
     return texts[0] if texts else None
 
 
+_CARD_STOP_TYPES = frozenset({"List", "Grid", "Scroll", "Swiper", "WaterFlow"})
+
+
 def row_card_texts(tree, hit_node_obj) -> tuple[str, ...]:
     if tree is None or hit_node_obj is None:
         return ()
-    holder = tree.clickable_container(hit_node_obj)
-    if holder is None or holder.parent is None:
-        holder = hit_node_obj
+    anc = [hit_node_obj, *tree.ancestors(hit_node_obj)]
+    holder = next((n for n in anc if n.type == "ListItem"), None)
+    if holder is None:
+        for idx, n in enumerate(anc):
+            if n.type in _CARD_STOP_TYPES:
+                holder = anc[idx - 1] if idx > 0 else hit_node_obj
+                break
+            if n.clickable and n.parent is not None:
+                holder = n
+                break
+    holder = holder or hit_node_obj
     texts = tuple(t.strip() for t in tree.subtree_texts(holder) if (t or "").strip())
     return texts or ((hit_node_obj.text or "").strip(),)
 
