@@ -1132,12 +1132,12 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
                 else row.get("hash") == current_hash
             ))
             if (spec_ok and actual.get("verified") is True and actual.get("applicable") is True
-                    and actual.get("result") in ("pass", "fail") and not has_execution_error(row)):
+                    and actual.get("result") in ("pass", "fail") and not has_execution_error(row) and not row.get("alerts")):
                 if row["run_id"] in eligible:
                     candidates.append(row)
                     all_results.add(actual["result"])
             elif (spec_ok and actual.get("result") == "not_applicable"
-                  and actual.get("applicable") is False and not has_execution_error(row)):
+                  and actual.get("applicable") is False and not has_execution_error(row) and not row.get("alerts")):
                 guard_info = actual.get("guard")
                 guard_passed = (
                     isinstance(guard_info, dict) and guard_info.get("status") == "true"
@@ -1210,23 +1210,23 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
                 "why": "重放运行时间无效：" + "；".join(f"{i['run_id']} ({i['reason']})" for i in timing_issues)}
     if len(runs) < 2:
         return {**out, "ok": False, "why": f"当前内容版本 {h} 下的重放不足 2 次（现有 {len(runs)}）"}
-    if any(r.get("alerts") for r in runs.values()):
-        return {**out, "ok": False, "why": "有重放出现人工接管信号（安全停止未确认），不能作为晋级依据"}
-    # 待确认/阻塞后重新计独立重放次数；之前的确定结论仍参与全版本一致性核对。
-    # 判据确认之前的待确认运行因此不会永久挡住晋级，只要求确认之后重新重放
+    # 待确认/阻塞/含人工接管信号的重放后重新计独立重放次数；之前的确定结论仍参与全版本一致性核对。
+    # 判据确认或偶发人工接管/恢复之前的运行因此不会永久挡住晋级，只要求在其完成之后完成 ≥2 次干净重放
     order = list(runs.values())  # Preserve stored history, not an execution order.
-    decisive = [r for r in order if r["verdict"] in ("passed", "failed") and not has_execution_error(r)]
+    decisive = [r for r in order if r["verdict"] in ("passed", "failed") and not has_execution_error(r) and not r.get("alerts")]
     resets = [r for r in order if r not in decisive and not _preflight_only_replay(r)]
     rows, timing = _replays_after_resets(decisive, resets)
     out["ignored"] = [{"run_id": r["run_id"], "verdict": r["verdict"],
-                       **({"reason": "preflight_only_no_product_evidence"} if _preflight_only_replay(r) else {})}
+                       **({"reason": "alerts_manual_intervention"} if r.get("alerts") else
+                          {"reason": "preflight_only_no_product_evidence"} if _preflight_only_replay(r) else {})}
                       for r in order if r not in rows]
     if timing:
         out["timing"] = timing
     if len(rows) < 2:
         why = f"当前内容版本 {h} 下给出确定结论的重放不足 2 次（现有 {len(rows)}）：重放不足"
         if resets:
-            why = (f"当前内容版本 {h} 下不确定重放之后给出确定结论的重放只有 {len(rows)} 次："
+            alert_note = "（含人工接管信号）" if any(r.get("alerts") for r in resets) else ""
+            why = (f"当前内容版本 {h} 下不确定重放{alert_note}之后给出确定结论的重放只有 {len(rows)} 次："
                    f"重放不足，需至少 2 次；{_replay_time_reason(timing)}")
         return {**out, "ok": False, "why": why}
     out["replays"] = [r["run_id"] for r in rows]

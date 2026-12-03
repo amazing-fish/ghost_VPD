@@ -73,6 +73,57 @@ def test_all_uncertain_results_reset_and_one_new_run_is_insufficient(verdict, ex
     assert C.replay_basis(case, "current")["ok"]
 
 
+@pytest.mark.parametrize("alert_first", [True, False])
+@pytest.mark.parametrize("alert_verdict", ["pending", "blocked", "passed"])
+@pytest.mark.parametrize("order", list(permutations(range(3))))
+def test_alerted_run_acts_as_reset_and_recovers_after_clean_replays(alert_first, alert_verdict, order):
+    case = {**asset(), "assertions": [{"id": "A"}]}
+    alert_cov = coverage("pass" if alert_verdict == "passed" else "not_run")
+    rows = [replay(case, "alerted", 0 if alert_first else 8, 1 if alert_first else 9,
+                   verdict=alert_verdict, alerts=1, coverage=alert_cov),
+            replay(case, "clean-1", 2, 3, coverage=coverage("pass")),
+            replay(case, "clean-2", 4, 5, coverage=coverage("pass"))]
+    case["replays"] = [rows[i] for i in order]
+    result = C.replay_basis(case, "current")
+    assert result["ok"] is alert_first
+    if alert_first:
+        assert result["product"] == "conforming"
+        assert set(result["replays"]) == {"clean-1", "clean-2"}
+        ignored = {r["run_id"]: r for r in result["ignored"]}
+        assert ignored["alerted"]["reason"] == "alerts_manual_intervention"
+    else:
+        assert "含人工接管信号" in result["why"] and "只有 0 次" in result["why"]
+
+
+def test_alerted_run_requires_two_clean_runs_strictly_after_and_valid_bound():
+    case = asset()
+    # Alerted run after an earlier pass + only 1 subsequent clean run -> still blocked.
+    case["replays"] = [replay(case, "early", 0, 1),
+                       replay(case, "alerted", 2, 3, verdict="passed", alerts=1),
+                       replay(case, "after-1", 4, 5)]
+    blocked = C.replay_basis(case, "current")
+    assert not blocked["ok"] and "含人工接管信号" in blocked["why"] and "只有 1 次" in blocked["why"]
+    # Second clean run strictly after alerted run completes -> recovers.
+    case["replays"].append(replay(case, "after-2", 6, 7))
+    recovered = C.replay_basis(case, "current")
+    assert recovered["ok"] and recovered["replays"] == ["after-1", "after-2"]
+    # Alerted run with missing completion bound still fails closed.
+    unbounded_case = asset()
+    unbounded_case["replays"] = [replay(unbounded_case, "alerted-unbounded", ts=None, verdict="pending", alerts=1),
+                                 replay(unbounded_case, "after-1", 4, 5),
+                                 replay(unbounded_case, "after-2", 6, 7)]
+    unbounded = C.replay_basis(unbounded_case, "current")
+    assert not unbounded["ok"] and unbounded["timing"]["unbounded"] == ["alerted-unbounded"]
+    assert "含人工接管信号" in unbounded["why"] and "缺少有效完成上界" in unbounded["why"]
+    # Preflight-only proof with alerts=1 is never exempted from reset.
+    pf_case = asset()
+    pf_proof = {"schema": 1, "case_execution_started": False, "dispatch_count": 0, "product_observations": 0}
+    pf_case["replays"] = [replay(pf_case, "pass-1", 0, 1), replay(pf_case, "pass-2", 2, 3),
+                          replay(pf_case, "pf-alert", 4, 5, verdict="blocked", alerts=1, preflight_evidence=pf_proof)]
+    pf_res = C.replay_basis(pf_case, "current")
+    assert not pf_res["ok"] and "含人工接管信号" in pf_res["why"]
+
+
 @pytest.mark.parametrize("start,accepted", [(0, False), (1, False), (2, False), (2.001, True)])
 def test_overlap_or_same_millisecond_does_not_prove_subsequent_run(start, accepted):
     case = asset()
