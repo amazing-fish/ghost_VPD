@@ -160,4 +160,5 @@ description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智
 - [exploration-method.md](references/exploration-method.md)：探索与沉淀方法论、乾崑知识图、真机校准清单
 - [knowledge-rsi.md](references/knowledge-rsi.md)：知识、经验候选、晋级条件、版本与回滚
 - [host-integration.md](references/host-integration.md)：宿主 Agent 最小接入契约
+- [vendor-adapter-hypium.md](references/vendor-adapter-hypium.md)：厂商框架伴生接入治理（Hypium 遥测关闭与 `stdout` 洁净红线）
 - [repo-reuse.md](references/repo-reuse.md)：与 ghost_VPD 原工程的复用边界

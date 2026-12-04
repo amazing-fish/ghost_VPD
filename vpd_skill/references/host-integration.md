@@ -3,7 +3,7 @@
 核心逻辑全部在 `vpdtest`（Python 包 + CLI），与宿主无关。宿主只需要：
 
 1. **运行命令**：能在 `vpd_skill` 目录执行 `.\vpdtest.ps1 ...`（或 `.venv\Scripts\python.exe -m vpdtest ...`）并读取 stdout。
-2. **读取 JSON**：stdout 是单个 JSON 对象。退出码：
+2. **读取 JSON**：stdout 是单个 JSON 对象。**契约约束：stdout 只承载结构化结果，任何伴生库、厂商框架或适配层不得向进程 stdout 写入日志或诊断文本**（若接入 Hypium 等厂商框架，须遵循 [vendor-adapter-hypium.md](vendor-adapter-hypium.md) 的遥测关闭与 `stdout` 洁净红线）。退出码：
 
    | 码 | 含义 | 宿主怎么做 |
    |---|---|---|
