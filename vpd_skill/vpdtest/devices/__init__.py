@@ -7,24 +7,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Optional
-
-# 系统桌面包名（平台常量）：dispatch 前置检查、replay 初始/停止态、execute 停止恢复判定共用；
-# 定义在设备层，dispatch 与 replay 都从这里取，避免字面重复。
-LAUNCHER = "com.ohos.sceneboard"
-
-
-@dataclass
-class DeviceResult:
-    op: str
-    sent: bool
-    ok: bool
-    error_class: Optional[str] = None  # screen_locked / device_offline / timeout / command_failed / ...
-    error: Optional[str] = None
-    raw: str = ""
-    duration_ms: int = 0
-    data: dict = field(default_factory=dict)
+from ..outcomes import LAUNCHER, DeviceResult
 
 
 def create_device(spec: str, state_path=None, pin_pad_layout=None):

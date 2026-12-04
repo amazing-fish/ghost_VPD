@@ -16,6 +16,7 @@ import re
 import time
 from typing import Callable, Optional
 
+from .experience import ExperienceStore
 from .locate import resolve
 from .observe import RunStore
 from .outcomes import error_attribution
@@ -461,15 +462,15 @@ class CapabilityRuntime:
     def open(cls, ws, app, device, *, kind: str, capability: str, prefix: str, granted: set[str],
              store: Optional[RunStore] = None, sleep=None, _ctx: Optional[RunContext] = None,
              extra_start: Optional[dict] = None, classify: Optional[Callable] = None,
-             t0: Optional[float] = None) -> "CapabilityRuntime":
+             t0: Optional[float] = None, overlay=None) -> "CapabilityRuntime":
         if sleep is None:
             sleep = time.sleep if device.kind != "replay" else (lambda _: None)
         if _ctx is None:
-            from .experience import ExperienceStore
             store = store or RunStore(ws.runs_dir, kind=kind)
             store.event("capability_start", capability=capability, app=app.id, device=device.spec,
                         **(extra_start or {}))
-            ctx = RunContext(ws, app, device, store, ExperienceStore(ws.root, app.id).overlay(), mode="agent")
+            resolved_overlay = ExperienceStore(ws.root, app.id).overlay() if overlay is None else overlay
+            ctx = RunContext(ws, app, device, store, resolved_overlay, mode="agent")
             ctx.policy.check_grants(granted)
             ctx.authorized = ctx.policy.effective_grants(granted)
         else:

@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Optional
 
-from .cases import has_execution_error, iter_case_steps
+from .outcomes import has_execution_error, iter_case_steps
 from .locate import locator_fingerprint
 from .util import append_jsonl, new_id, now_iso, read_json, read_jsonl, session_lock, write_json
 

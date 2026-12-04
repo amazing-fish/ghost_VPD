@@ -15,7 +15,7 @@ import hashlib
 from pathlib import Path
 from typing import Optional
 
-from . import LAUNCHER, DeviceResult
+from ..outcomes import LAUNCHER, DeviceResult
 from ..tree import CLIP_TYPES, intersect
 from ..util import read_json, write_json
 
@@ -439,10 +439,6 @@ class ReplayDevice:
         self._pin_buffer = ""
         return {str(n): (n, 0) for n in range(10)}
 
-    def wake_unlock(self, pin, dispatcher=None):
-        from ..unlock import wake_unlock
-        return wake_unlock(self, pin, dispatcher, sleep=lambda _: None)
-
     def shown_windows(self) -> Optional[list]:
         # 合成世界默认只有被测 APP 的窗口；测试可在 replay_state 里放 windows（通知横幅等），null 表示查询失败。
         # 系统弹窗在显示时，弹窗窗口名（屏幕声明 window_name）也出现在窗口表里
@@ -455,7 +451,6 @@ class ReplayDevice:
         return list(wins)
 
     def clear_text(self, x: int, y: int, count: int, dispatcher, preconditions, att=None) -> DeviceResult:
-        from ..dispatch import clear_text
         self._clear_bind = None
         if self._in_app():
             hits = _hits(self._live(self._screen_spec(self.current_screen())["root"]), x, y, self.world["screen"])
@@ -465,7 +460,7 @@ class ReplayDevice:
                 if box is not None:
                     self._clear_bind = box["bind"]
         try:
-            return clear_text(self, x, y, count, dispatcher, preconditions, att)
+            return dispatcher.run_clear_text(self, x, y, count, preconditions, att)
         finally:
             self._clear_bind = None
 

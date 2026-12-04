@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from . import LAUNCHER, DeviceResult
+from ..outcomes import LAUNCHER, DeviceResult
 
 KEYS = {"back": "Back", "home": "Home", "enter": "2054", "move_end": "2082", "delete": "2055"}
 _FAIL_MARKERS = ("[fail]", "error:", "error code:")
@@ -921,20 +921,12 @@ class HdcDevice:
                 self.pin_pad_source = "configured_geometry"
         return pad
 
-    def wake_unlock(self, pin, dispatcher=None):
-        from ..unlock import wake_unlock
-        return wake_unlock(self, pin, dispatcher, sleep=time.sleep)
-
     def shown_windows(self) -> Optional[list]:
         """当前显示的窗口名；查询失败或格式认不出 → None。只取窗口名与层级，不取窗口内容。"""
         r = self._shell("hidumper", "-s", "WindowManagerService", "-a", "-a", op="window_list")
         self.window_query_error = (None if r.ok else {"op": r.op, "error_class": r.error_class or "command_failed",
                                                      "error": r.error, "raw": r.raw})
         return parse_windows(r.raw) if r.ok else None
-
-    def clear_text(self, x, y, count, dispatcher, preconditions, att=None):
-        from ..dispatch import clear_text
-        return clear_text(self, x, y, count, dispatcher, preconditions, att)
 
     def launch(self, bundle: str, ability: str) -> DeviceResult:
         r = self._shell("aa", "start", "-a", ability, "-b", bundle, op="launch")

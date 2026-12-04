@@ -91,10 +91,10 @@ def test_pin_stops_before_next_digit_when_lock_changes(monkeypatch, changed):
     monkeypatch.setattr(dev, "display_info", lambda: {"width_px": 1320, "height_px": 2848})
     monkeypatch.setattr(dev, "_shell", lambda *a, **kw: DeviceResult(kw.get("op", "x"), True, True,
                                                                 raw=json.dumps(_pad())))
-    monkeypatch.setattr("vpdtest.devices.harmony_hdc.time.sleep", lambda _: None)
+    from vpdtest.unlock import wake_unlock
     taps = []
     monkeypatch.setattr(dev, "tap", lambda *p: taps.append(p) or DeviceResult("tap", True, True))
-    res = dev.wake_unlock("246810")
+    res = wake_unlock(dev, "246810", sleep=lambda _: None)
     assert len(taps) == 1
     assert res["status"] == "indeterminate" and res["entered_digits"] == 1
 

@@ -1,8 +1,7 @@
 """物理动作的唯一调用入口：声明前置状态、复核、下发、记录执行器结果。"""
 from __future__ import annotations
 
-from .devices import LAUNCHER, DeviceResult
-from .outcomes import error_attribution
+from .outcomes import LAUNCHER, DeviceResult, error_attribution
 
 _SESSION_SAFE_EFFECTS = frozenset({"navigation", "read_only", "dismiss_dialog"})
 
@@ -21,8 +20,12 @@ def _preserves_account_session(op, args, tap, att, result) -> bool:
 
 
 class Dispatcher:
-    def __init__(self, device, store=None, ctx=None):
+    def __init__(self, device, store=None, ctx=None, unlock_fn=None):
         self.device, self.store, self.ctx = device, store, ctx
+        self._unlock_fn = unlock_fn or getattr(ctx, "unlock_fn", None)
+
+    def run_clear_text(self, device, x, y, count, preconditions, att=None):
+        return clear_text(device, x, y, count, self, preconditions, att)
 
     def app_conditions(self, action):
         # 显式启动/拉回作用于指定 bundle，可在已委派任务中切换前台。
@@ -50,9 +53,8 @@ class Dispatcher:
         if "screen_locked" in conditions:
             expected = conditions["screen_locked"]
             locked = locked_init if use_batch else dev.screen_locked()
-            if locked is True and expected is False and conditions.get("recover_unlock"):
-                from .unlock import unlock_device
-                result = unlock_device(self.ctx.ws, dev, self.store, dispatcher=self, att=att)
+            if locked is True and expected is False and conditions.get("recover_unlock") and self._unlock_fn:
+                result = self._unlock_fn(self.ctx.ws, dev, self.store, dispatcher=self, att=att)
                 att["unlock"] = checks["unlock"] = result
                 fg_from_batch = False
                 if result["status"] != "unlocked":
@@ -196,7 +198,10 @@ class Dispatcher:
             if tap is not None and "observed_action_epoch" in tap:
                 # 单个按键没有重新定位能力；中途锁屏时保留已发动作，避免解锁后向新的焦点继续删除。
                 key_conditions = {**preconditions, "recover_unlock": False}
-            result = dev.clear_text(*args, dispatcher=self, preconditions=key_conditions, att=att)
+            if hasattr(dev, "clear_text"):
+                result = dev.clear_text(*args, dispatcher=self, preconditions=key_conditions, att=att)
+            else:
+                result = clear_text(dev, *args, dispatcher=self, preconditions=key_conditions, att=att)
         elif op == "wake":
             result = dev.wake()
         elif op == "launch":

@@ -754,9 +754,10 @@ AWAKE, ASLEEP, UNLOCKED = "Current State: AWAKE", "Current State: SLEEP", "scree
 
 
 def test_screen_locked_is_tristate_and_wake_unlock_never_gestures_on_unknown(monkeypatch):
+    from vpdtest.unlock import wake_unlock
     f = _FakeHdc(monkeypatch, {"power_state": AWAKE, "lock_state": False})
     assert f.dev.screen_locked() is None
-    out = f.dev.wake_unlock("000000")
+    out = wake_unlock(f.dev, "000000", sleep=lambda _: None)
     assert out["status"] == "indeterminate" and "pin_entered" not in out
     assert not {"wakeup", "unlock_swipe", "tap"} & set(f.ops)  # 查询失败：一个手势都不发
     assert _FakeHdc(monkeypatch, {"power_state": "garbled", "lock_state": UNLOCKED}).dev.screen_locked() is None
@@ -764,7 +765,7 @@ def test_screen_locked_is_tristate_and_wake_unlock_never_gestures_on_unknown(mon
     assert _FakeHdc(monkeypatch, {"power_state": AWAKE, "lock_state": UNLOCKED}).dev.screen_locked() is False
     # 明确熄屏 → 唤醒；唤醒后锁屏查询失败 → 不上滑
     f = _FakeHdc(monkeypatch, {"power_state": [ASLEEP, ASLEEP, AWAKE], "lock_state": [False]})
-    out = f.dev.wake_unlock("000000")
+    out = wake_unlock(f.dev, "000000", sleep=lambda _: None)
     assert out["status"] == "indeterminate" and "wakeup" in f.ops and "unlock_swipe" not in f.ops
 
 
@@ -788,8 +789,8 @@ def test_unlock_command_reports_indeterminate_as_action_required(ws, tmp_path, m
 def test_clear_text_aborts_when_move_end_fails(monkeypatch):
     f = _FakeHdc(monkeypatch, {"key_move_end": False})
     f.dev.tap = lambda x, y: f.DR("tap", True, True)
-    from vpdtest.dispatch import Dispatcher
-    r = f.dev.clear_text(10, 20, 5, Dispatcher(f.dev), {})
+    from vpdtest.dispatch import Dispatcher, clear_text
+    r = clear_text(f.dev, 10, 20, 5, Dispatcher(f.dev), {})
     assert not r.ok and r.sent and "MoveEnd" in r.error and "key_del" not in f.ops
 
 
@@ -929,9 +930,10 @@ def test_unlock_swipe_scales_with_display_and_stops_without_size(monkeypatch):
     x1, y1, x2, y2 = unlock_swipe_points({"width_px": 2472, "height_px": 1648})   # 阔折叠展开
     assert x1 == x2 == 1236 and 1648 * 0.8 < y1 < 1648 and y2 < 1648 * 0.4
     assert unlock_swipe_points({"width_px": None, "height_px": 2848}) is None
+    from vpdtest.unlock import wake_unlock
     f = _FakeHdc(monkeypatch, {"power_state": [AWAKE] * 3, "lock_state": ["screenLocked: true"] * 3})
     f.dev.display_info = lambda: {"width_px": None, "height_px": None}
-    out = f.dev.wake_unlock("000000")
+    out = wake_unlock(f.dev, "000000", sleep=lambda _: None)
     assert out["status"] == "indeterminate" and "unlock_swipe" not in f.ops and "tap" not in f.ops
 
 

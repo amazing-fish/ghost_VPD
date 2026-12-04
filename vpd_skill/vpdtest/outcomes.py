@@ -5,7 +5,24 @@
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
+
+LAUNCHER = "com.ohos.sceneboard"
+
+
+@dataclass
+class DeviceResult:
+    op: str
+    sent: bool
+    ok: bool
+    error_class: Optional[str] = None  # screen_locked / device_offline / timeout / command_failed / ...
+    error: Optional[str] = None
+    raw: str = ""
+    duration_ms: int = 0
+    data: dict = field(default_factory=dict)
+
 
 PASSED = ("passed", "passed_after_adaptation", "passed_after_recovery")
 ENVIRONMENT_ERRORS = frozenset({"device_offline", "transport_unavailable", "screen_off", "screen_locked"})
@@ -121,3 +138,44 @@ def execution_error(step: dict, stage: str = "step") -> dict:
                          "obs_after": step.get("final_obs") or att.get("obs_after"),
                          "dispatch": dispatch, "stop_check": att.get("stop_check"),
                          "collection": detail.get("evidence"), "post": post or att.get("post")}}
+
+
+def has_execution_error(summary: dict) -> bool:
+    """读取执行层记录；兼容历史摘要，不把产品失败或正常阻塞推断成工具故障。"""
+    execution = summary.get("execution") or {}
+    return (summary.get("verdict") == "error" or execution.get("status") == "error"
+            or bool(execution.get("errors"))
+            or any(f.get("result") == "error" for f in summary.get("findings") or []))
+
+
+def iter_case_steps(case: dict, app, *, strict=False):
+    """步骤、清理、安全停止和引用的 flow/recipe 共用来源；保留可定位的字段路径。"""
+    def walk(step, parent, where, ancestry=()):
+        action = step.get("action")
+        children, key = [], None
+        if action == "flow":
+            key = (action, step.get("flow"))
+            flow = app.flows.get(key[1])
+            if strict and (not isinstance(flow, dict) or not isinstance(flow.get("steps"), list)):
+                raise ValueError(f"{where}: flows.json 中没有可展开流程 {key[1]}")
+            children = (flow or {}).get("steps", [])
+        elif action == "ensure_state":
+            key = (action, step.get("state"))
+            if strict and not isinstance(app.states.recipes.get(key[1]), list):
+                raise ValueError(f"{where}: 没有到达 {key[1]} 的可展开 recipe")
+            children = app.states.recipes.get(key[1], [])
+        if key is not None and key in ancestry:
+            if strict:
+                raise ValueError(f"{where}: flow/recipe 存在递归引用")
+            yield {**step, "_lint_cycle": True}, parent, where
+            return
+        yield step, parent, where
+        for i, sub in enumerate(children):
+            label = f"{where}→{action}:{key[1]}.{sub.get('id', f'S{i + 1}')}"
+            yield from walk(sub, step, label, ancestry + (key,))
+    sources = [("steps", case.get("steps", [])), ("cleanup", case.get("cleanup", [])),
+               ("safe_stop", (case.get("safety") or {}).get("safe_stop", []))]
+    for source, steps in sources:
+        prefix = {"steps": "S", "cleanup": "C", "safe_stop": "SAFE"}[source]
+        for i, step in enumerate(steps):
+            yield from walk(step, None, f"{source}.{step.get('id', f'{prefix}{i + 1}')}")
