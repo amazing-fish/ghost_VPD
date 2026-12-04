@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-230-SPOT-NAME",
   "version": 2,
-  "status": "candidate",
+  "status": "regression",
   "app": "qiankun_hm",
   "title": "乾崑 VPD 按名称搜索一个已收藏车位",
   "purpose": "OneBox 第 59 行的车位名称子范围（Issue #111 数据驱动自动化身份绑定）。在同轮搜索前从 VPD 首页当前园区行与首页首个收藏车位冒号信息面板独立读回园区、名称、楼层及编号，再输入名称搜索并确定性校验结果同园区组、同行标题、楼层、编号与「路线」入口。路点、按编号搜索与跨形态宽屏布局另行验证。",
@@ -361,6 +361,672 @@
       "ts": "2026-11-27T03:18:00+08:00",
       "version": 2,
       "why": "按 Issue #111 与 DEC-P0-QK230-IDENTITY 升级为全自动数据驱动与同园区同行绑定：新增首页园区与冒号详情面板独立只读步骤（R_PARK/R_NAME/R_FLOOR/R_CODE），并将 S4/S5 断言收敛为确定性同园区组与同行全字段校验（替换阻塞式 visual_review）。"
+    },
+    {
+      "ts": "2026-12-03T18:14:53.831+08:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": null,
+      "hash": "d990acba4cc9",
+      "replays": [
+        "run-20261203-181040-b00d",
+        "run-20261203-181245-8d87"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-03T18:14:54.110+08:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "h00899877",
+      "hash": "d990acba4cc9",
+      "replays": [
+        "run-20261203-181040-b00d",
+        "run-20261203-181245-8d87"
+      ],
+      "product_status": "conforming"
     }
-  ]
+  ],
+  "replays": [
+    {
+      "run_id": "run-20261203-181040-b00d",
+      "verdict": "passed",
+      "hash": "d990acba4cc9",
+      "deps": "a6f0e1b63f4c",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-03T18:12:42.442+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-03T18:10:40.506+08:00",
+      "finished": "2026-12-03T18:12:42.424+08:00",
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "spec_hash": "7c9e8d1267b0bbba",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-page",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "2ee44fb0b0e44e57",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-query",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "89917a773c9fb062",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-park",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "ffc42d9eecd840f5",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-name",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "dc0e84a8a927a817",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-floor",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "ec495ff0db1c9021",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-code",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "c503605b8a47f019",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-route",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "89da46e81f5a3f0c",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-page",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "4d876cdd42e7cb58",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-query",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "467cc4389bb20ae6",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-park",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "34ccdf3390949196",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-name",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "4ee6050c98db6af6",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-floor",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "5629c0c0375633a0",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-code",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "528b63ad5ae2edc2",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-route",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "first-page",
+          "first-query",
+          "first-park",
+          "first-row-name",
+          "first-row-floor",
+          "first-row-code",
+          "first-row-route",
+          "second-page",
+          "second-query",
+          "second-park",
+          "second-row-name",
+          "second-row-floor",
+          "second-row-code",
+          "second-row-route"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      }
+    },
+    {
+      "run_id": "run-20261203-181245-8d87",
+      "verdict": "passed",
+      "hash": "d990acba4cc9",
+      "deps": "a6f0e1b63f4c",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-03T18:14:49.905+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-03T18:12:45.663+08:00",
+      "finished": "2026-12-03T18:14:49.880+08:00",
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "spec_hash": "7c9e8d1267b0bbba",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-page",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "2ee44fb0b0e44e57",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-query",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "89917a773c9fb062",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-park",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "ffc42d9eecd840f5",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-name",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "dc0e84a8a927a817",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-floor",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "ec495ff0db1c9021",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-code",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "c503605b8a47f019",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "first-row-route",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "89da46e81f5a3f0c",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-page",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "4d876cdd42e7cb58",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-query",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "467cc4389bb20ae6",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-park",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "34ccdf3390949196",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-name",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "4ee6050c98db6af6",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-floor",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "5629c0c0375633a0",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-code",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "528b63ad5ae2edc2",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "second-row-route",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-TC-059"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "first-page",
+          "first-query",
+          "first-park",
+          "first-row-name",
+          "first-row-floor",
+          "first-row-code",
+          "first-row-route",
+          "second-page",
+          "second-query",
+          "second-park",
+          "second-row-name",
+          "second-row-floor",
+          "second-row-code",
+          "second-row-route"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "d990acba4cc9"
+  }
 }

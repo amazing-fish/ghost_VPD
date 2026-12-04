@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-244",
   "version": 5,
-  "status": "draft",
+  "status": "regression",
   "app": "qiankun_hm",
   "origin": {
     "type": "session"
@@ -588,6 +588,39 @@
       "version": 5,
       "why": "修复 Issue #316（A3 写死「由度金闽园」导致跨园区 0 命中）：进入支持区域前新增 R_PARK 读取首页 qk_home_park_name，A3 改为精确对照 R_PARK 读数（既支持跨园区不同园区名，又保持精确匹配拒绝子串误判）。",
       "evidence": "Issue #316 HOP-AL00 宽屏实测（金桥出口加工区 qk_home_park_name matches=1）与 2026-11-27 维护者跨园区领域规则"
+    },
+    {
+      "ts": "2026-12-03T17:31:26.623+08:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": null,
+      "hash": "43a53b199eb7",
+      "replays": [],
+      "product_status": null
+    },
+    {
+      "ts": "2026-12-03T17:34:18.040+08:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": null,
+      "hash": "43a53b199eb7",
+      "replays": [
+        "run-20261203-173126-1fab",
+        "run-20261203-173252-ff6a"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-03T17:34:27.741+08:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "h00899877",
+      "hash": "43a53b199eb7",
+      "replays": [
+        "run-20261203-173126-1fab",
+        "run-20261203-173252-ff6a"
+      ],
+      "product_status": "conforming"
     }
   ],
   "onebox_case_ref": {
@@ -612,5 +645,261 @@
         "vehicle_selection"
       ]
     }
+  },
+  "replays": [
+    {
+      "run_id": "run-20261203-173126-1fab",
+      "verdict": "passed",
+      "hash": "43a53b199eb7",
+      "deps": "370c1aa93335",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-03T17:32:52.503+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-03T17:31:26.883+08:00",
+      "finished": "2026-12-03T17:32:52.489+08:00",
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "spec_hash": "748c90c5bbde2372",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A1",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "97d0623fec85e58e",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A2",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "79b7e6bccd6ab59d",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A3",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "03f3b5a66958e4ef",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A4",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3",
+          "A4"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "002685"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261203-173252-ff6a",
+      "verdict": "passed",
+      "hash": "43a53b199eb7",
+      "deps": "370c1aa93335",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-03T17:34:09.061+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-03T17:32:52.869+08:00",
+      "finished": "2026-12-03T17:34:09.048+08:00",
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "spec_hash": "748c90c5bbde2372",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A1",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "97d0623fec85e58e",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A2",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "79b7e6bccd6ab59d",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A3",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "spec_hash": "03f3b5a66958e4ef",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A4",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-244"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3",
+          "A4"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "002685"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "43a53b199eb7"
   }
 }

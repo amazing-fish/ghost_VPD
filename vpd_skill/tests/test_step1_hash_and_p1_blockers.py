@@ -28,7 +28,8 @@ def test_aggressive_hash_removal_unlocks_all_k89_reviews_and_preserves_replays(w
                 "TC-QK-246", "TC-QK-247", "TC-QK-248", "TC-QK-249"):
         row = next(r for r in report["results"] if r["case"] == cid)
         assert row["review"]["state"] == "approved" and row["review"]["valid"] is True
-        assert row["promotion"]["status"] == "eligible"
+        # regression 是终态，已晋级用例没有下一阶段可推（no_next_stage）；两者都表示“无阻断”
+        assert row["promotion"]["status"] in ("eligible", "no_next_stage")
 
 
 def test_issue321_spot_card_data_labels_and_204_default_spot_allowed_by_policy(ws):

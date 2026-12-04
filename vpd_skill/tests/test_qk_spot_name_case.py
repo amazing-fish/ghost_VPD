@@ -193,7 +193,9 @@ def _world(tmp_path, *, park_home="合成园区A", park_search="合成园区A", 
 
 def test_spot_scope_uses_read_bound_identity_and_passes_lint(ws):
     case = ws.load_case(CASE)
-    assert case["version"] == 2 and case["status"] == "candidate"
+    # 本用例的 status 会随真机重放推进（candidate → replay_verified → regression），
+    # 这里只锁“成熟度不倒退到 draft”，不锁具体阶段。
+    assert case["version"] == 2 and case["status"] in ("candidate", "replay_verified", "regression")
     assert case["test_data"] == {} and case["test_data_none"] is True
     app, knowledge = ws.app(case["app"]), KnowledgeStore(ws.root)
     assert lint(case, app, knowledge, ws.policy()) == []
@@ -204,6 +206,10 @@ def test_spot_scope_uses_read_bound_identity_and_passes_lint(ws):
     assert steps["S3"]["clear"] is steps["S3"]["require_empty_after_clear"] is True
     assert all(not a.get("advisory") and a["oracle_refs"] == ["K-QK-TC-059"] for a in case["assertions"])
     assert len(case["assertions"]) == 14
+    # 守卫验证不依赖仓内用例当前阶段：用合成用例（回到 candidate 起点且无重放）验“重放不足”拒绝。
+    # 仓内用例一旦真机重放到位就会推进到 replay_verified/regression，直接拿它验会先撞状态机。
+    from vpdtest.util import write_json
+    write_json(ws.case_path(CASE), {**case, "status": "candidate", "replays": []})
     with pytest.raises(PermissionError, match="重放不足"):
         promote(ws, CASE, "replay_verified", knowledge, dry_run=True)
 
