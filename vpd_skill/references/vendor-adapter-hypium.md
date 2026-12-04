@@ -108,7 +108,7 @@ def prepare_hypium():
 
 - `sys.log_mode = "no_console"` **无法屏蔽 `FileHandler`**：`xdevice/_core/context/env_pool.py:72`（`_start_task_log()` → `RuntimeLogs.start_task_log()`）每次 `connect()` 都会新建 `reports/<timestamp>/task_log.log`（实测 1,196 B / 17 行；38 次 connect 产生 38 个目录）。
 - 38 个实测文件中设备 SN 均已由框架脱敏（`2SR0xxxxxxxx02019`，完整 SN 命中 `0`），但长期运行会持续堆积目录。
-- **适配层清理约定**：在 `connect()` 前后对 `reports/` 子目录列表取差集快照，会话结束时仅清理本次新建的 `reports/<ts>/` 目录（严禁误删其他并发任务的目录）。
+- **适配层清理约定**：仅允许清理**归属当前会话**的 `reports/<ts>/` 目录——优先为每次会话配置隔离的工作/报告根目录，或读取框架暴露的本次会话日志路径（或在 `connect()` 窗口与清理阶段加进程间互斥锁串行化）；在并发任务共享同一 `reports/` 目录且未建立上述归属/串行保证前，**禁止**仅凭前后目录列表差集执行删除（避免误删并发任务的活跃日志）。
 
 ---
 
