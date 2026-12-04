@@ -407,6 +407,18 @@ def test_write_json_cleans_up_temp_file_on_write_failure(tmp_path, monkeypatch):
     assert real_fdopen is not None
 
 
+def test_write_json_always_emits_lf_so_case_bytes_are_cross_os_stable(tmp_path):
+    """用例 JSON 的字节参与资产哈希与跨仓 crosswalk，Windows 文本模式的 CRLF 转换必须被禁掉。"""
+    target = tmp_path / "out.json"
+    write_json(target, {"a": 1, "b": "中文"})
+    assert b"\r\n" not in target.read_bytes()
+    assert target.read_bytes().startswith(b'{\n')
+
+    exclusive = tmp_path / "evidence.json"
+    write_json(exclusive, {"c": 2}, exclusive=True)
+    assert b"\r\n" not in exclusive.read_bytes()
+
+
 @pytest.mark.parametrize("bad_id", ["../escape", "TC-1.", "NUL", "CON", "aux.1", "COM3", "LPT1.test", "A" * 129])
 def test_workspace_and_case_id_reject_unsafe_or_windows_reserved_ids(tmp_path, bad_id):
     ws = Workspace(str(tmp_path / "data"), load_local_config=False)

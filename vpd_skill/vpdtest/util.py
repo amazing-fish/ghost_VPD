@@ -137,12 +137,12 @@ def write_json(path, data: Any, exclusive: bool = False) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
     if exclusive:
-        with p.open("x", encoding="utf-8") as f:
+        with p.open("x", encoding="utf-8", newline="\n") as f:
             f.write(text)
         return p
     fd, tmp = tempfile.mkstemp(dir=str(p.parent), suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     except BaseException:
         try:

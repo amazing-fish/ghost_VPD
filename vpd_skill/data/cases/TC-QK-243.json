@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-243",
   "version": 4,
-  "status": "draft",
+  "status": "regression",
   "app": "qiankun_hm",
   "origin": {
     "type": "session"
@@ -275,6 +275,39 @@
       "version": 4,
       "why": "适配乾崑 2.0.4.100 首页园区名称由“由度金闽园地下停车场”精简为“由度金闽园”，L1/B1 楼层定位仍保持 1/1 命中；保持 K-QK-IDX-243 applies_to.app_version=1.0.26.100 不变，待人工评审签字。",
       "evidence": "2.0.4.100 实机树 obs-0050 / VPD首页园区名“由度金闽园”与楼层 XPath 1/1 唯一命中"
+    },
+    {
+      "ts": "2026-12-03T17:28:17.319+08:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": null,
+      "hash": "387f00bc99e2",
+      "replays": [],
+      "product_status": null
+    },
+    {
+      "ts": "2026-12-03T17:34:17.800+08:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": null,
+      "hash": "387f00bc99e2",
+      "replays": [
+        "run-20261203-172831-d387",
+        "run-20261203-172941-8553"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-03T17:34:27.532+08:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "h00899877",
+      "hash": "387f00bc99e2",
+      "replays": [
+        "run-20261203-172831-d387",
+        "run-20261203-172941-8553"
+      ],
+      "product_status": "conforming"
     }
   ],
   "onebox_case_ref": {
@@ -299,5 +332,141 @@
         "vehicle_selection"
       ]
     }
+  },
+  "replays": [
+    {
+      "run_id": "run-20261203-172831-d387",
+      "verdict": "passed",
+      "hash": "387f00bc99e2",
+      "deps": "b4ac12af75f9",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-03T17:29:41.459+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-03T17:28:31.540+08:00",
+      "finished": "2026-12-03T17:29:41.444+08:00",
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "spec_hash": "7d58f3602c4b20f9",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A1",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-243"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "002685"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261203-172941-8553",
+      "verdict": "passed",
+      "hash": "387f00bc99e2",
+      "deps": "b4ac12af75f9",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-03T17:30:42.157+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-03T17:29:41.799+08:00",
+      "finished": "2026-12-03T17:30:42.146+08:00",
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "spec_hash": "7d58f3602c4b20f9",
+            "verified": true,
+            "guard": null,
+            "result": "pass",
+            "applicable": true,
+            "id": "A1",
+            "oracle": {
+              "status": "confirmed",
+              "ids": [
+                "K-QK-IDX-243"
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "002685"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "387f00bc99e2"
   }
 }
