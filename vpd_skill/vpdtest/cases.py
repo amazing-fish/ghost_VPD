@@ -960,8 +960,8 @@ def record_replay(ws, case_id: str, run: dict) -> dict:
         "not_verified": len(v.get("not_verified") or []), "facts": run.get("facts"),
         "oracle_facts": run.get("oracle_facts"),
         **{k: run[k] for k in ("started", "finished") if k in run},
-        "assertions": [{k: a[k] for k in ("id", "result", "advisory", "oracle_refs", "oracle", "facts", "guard", "verified")
-                        if k in a} for a in run.get("assertions", [])],
+        # 晋级只读 per-assertion 的 coverage（cases.py:1128）；顶层断言清单与
+        # coverage.assertions 是同一份快照的两次抄写，存两份纯属冗余，故只留 coverage。
         **{k: v[k] for k in ("execution", "product_verdict", "product_failed", "coverage") if k in v}}
     from .runtime_data import declarations as runtime_declarations, prepare as prepare_runtime_data
     runtime = run.get("runtime_data")
