@@ -29,29 +29,13 @@ ROOT = Path(__file__).resolve().parents[1]
 VPDTEST_ROOT = ROOT / "vpd_skill" / "vpdtest"
 DATA_ROOT = ROOT / "vpd_skill" / "data"
 
-# Frozen baseline ceilings anchored at main@debff5c5 (2026-12-02).
+# Ratchet ceilings (anchored at debff5c5, tightened by Track 2 PR-A).
 # Lower these constants as Track 2 debt-paydown PRs land; never raise them.
-LEGACY_SCCS: tuple[frozenset[str], ...] = (
-    frozenset({
-        "vpdtest.devices",
-        "vpdtest.devices.harmony_hdc",
-        "vpdtest.devices.replay",
-        "vpdtest.dispatch",
-        "vpdtest.unlock",
-    }),
-    frozenset({
-        "vpdtest.capability_runtime",
-        "vpdtest.cases",
-        "vpdtest.experience",
-        "vpdtest.readrefs",
-        "vpdtest.review_routing",
-        "vpdtest.session",
-    }),
-)
+LEGACY_SCCS: tuple[frozenset[str], ...] = ()
 LEGACY_SCC_MODULES: frozenset[str] = frozenset().union(*LEGACY_SCCS)
 MAX_SCC_COUNT = len(LEGACY_SCCS)
 MAX_SCC_MODULES = len(LEGACY_SCC_MODULES)
-MAX_DEFERRED_INTERNAL_IMPORTS = 104
+MAX_DEFERRED_INTERNAL_IMPORTS = 87
 MAX_APP_ID_LITERAL_LINES = 41
 MAX_SCREEN_ID_LITERAL_LINES = 10
 

@@ -187,22 +187,21 @@ def test_audit_entropy_script_passes_ratchet():
 
 
 def test_audit_entropy_check_ratchet_fails_closed():
-    """Verify every ratchet dimension rejects regressions (top cycle, new/merged SCC, deferred imports, literals)."""
+    """Verify every ratchet dimension rejects regressions (top/any cycle, deferred imports, literals)."""
     audit = _load_audit_module()
+    assert audit.MAX_SCC_COUNT == 0 and audit.MAX_SCC_MODULES == 0 and audit.LEGACY_SCCS == ()
     base = {
         "top_level_sccs": [],
-        "sccs": [sorted(c) for c in audit.LEGACY_SCCS],
-        "scc_count": audit.MAX_SCC_COUNT,
-        "scc_module_count": audit.MAX_SCC_MODULES,
+        "sccs": [],
+        "scc_count": 0,
+        "scc_module_count": 0,
         "deferred_imports_internal": audit.MAX_DEFERRED_INTERNAL_IMPORTS,
         "app_id_literal_lines": audit.MAX_APP_ID_LITERAL_LINES,
         "screen_id_literal_lines": audit.MAX_SCREEN_ID_LITERAL_LINES,
     }
     assert audit.check_ratchet(base) == []
     assert audit.check_ratchet({**base, "top_level_sccs": [["vpdtest.a", "vpdtest.b"]]})
-    assert audit.check_ratchet({**base, "sccs": [*base["sccs"], ["vpdtest.policy", "vpdtest.verdict"]], "scc_count": 3, "scc_module_count": 13})
     assert audit.check_ratchet({**base, "sccs": [["vpdtest.policy", "vpdtest.verdict"]], "scc_count": 1, "scc_module_count": 2})
-    assert audit.check_ratchet({**base, "sccs": [sorted(audit.LEGACY_SCC_MODULES)], "scc_count": 1, "scc_module_count": audit.MAX_SCC_MODULES})
     assert audit.check_ratchet({**base, "deferred_imports_internal": audit.MAX_DEFERRED_INTERNAL_IMPORTS + 1})
     assert audit.check_ratchet({**base, "app_id_literal_lines": audit.MAX_APP_ID_LITERAL_LINES + 1})
     assert audit.check_ratchet({**base, "screen_id_literal_lines": audit.MAX_SCREEN_ID_LITERAL_LINES + 1})

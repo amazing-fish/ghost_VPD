@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import re
 
+from .outcomes import iter_case_steps
+from .safety import TREE_KINDS
+
 READ_REF = re.compile(r"\$\{read:([A-Za-z0-9_-]+)\}")
 
 
@@ -41,8 +44,6 @@ def used_sources(case):
 
 
 def structure_issues(case, app, *, sources=True):
-    from .cases import iter_case_steps
-    from .safety import TREE_KINDS
     issues, allowed = [], set()
     main = case.get("steps", [])
     positions = {s["id"]: i for i, s in enumerate(main) if isinstance(s.get("id"), str) and s["id"]}

@@ -5,10 +5,15 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from . import unlock as _unlock
+from .conditions import definitions as condition_definitions
 from .devices import create_device
+from .dispatch import Dispatcher
 from .observe import Observer
 from .policy import Policy
+from .safety import MotionGuard
 from .states import StateModel
+from .sysdialog import load_dialogs
 from .util import SKILL_ROOT, read_json, validate_stable_id
 
 
@@ -99,17 +104,15 @@ class RunContext:
                  display: Optional[dict] = None, policy=None, layout_cfg=None, dialogs=None):
         self.ws, self.app, self.device, self.store, self.overlay, self.mode = ws, app, device, store, overlay, mode
         self.facts = {}  # Runner 在实测 preflight 后绑定；--env 声明不成为条件证据
-        from .conditions import definitions
-        self.conditions = definitions({}, app)
+        self.conditions = condition_definitions({}, app)
         if not isinstance(self.conditions, dict):
             raise ValueError("conditions 须为命名条件定义对象")  # noqa: TRY004 - invalid asset
         self.read_case = None  # Runner声明的顶层read来源/消费者；不从旧run加载
         self.read_inputs = {}  # 本次选中输入的只解析一次结果
         self.step_results = {}  # 完整步骤 ID → 本次执行结果，供 when 引用已执行的来源
         self.policy = policy or ws.policy()
-        from .dispatch import Dispatcher
-        self.dispatcher = Dispatcher(device, store, self)
-        from .sysdialog import load_dialogs
+        self.unlock_fn = lambda *a, **kw: _unlock.unlock_device(*a, **kw)
+        self.dispatcher = Dispatcher(device, store, self, unlock_fn=self.unlock_fn)
         self.observer = Observer(device, app.bundle, self.policy, app.states, store,
                                  ws.layout_config() if layout_cfg is None else layout_cfg, display,
                                  dialogs=load_dialogs(ws.root) if dialogs is None else dialogs,
@@ -124,7 +127,6 @@ class RunContext:
         self.safety_hold = None  # 本运行停止未确认后的暂停记录；不自动解除
         self.last_obs, self.last_tree = None, None
         self._virtual_s = 0.0     # 回放设备不真等待：等待/监视时长累加到虚拟时钟，保证离线可复现
-        from .safety import MotionGuard
         self.motion = MotionGuard(None, self.clock, store)
 
     def _advance_account_epoch(self, obs: dict) -> None:
