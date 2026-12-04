@@ -1,0 +1,34 @@
+vpd_skill/data/cases/TC-QK-249.json
+  h_8428784c741401 4,598-630,655-830
+vpd_skill/tests/test_qk_spot_name_case.py
+  h_8428784c741401 196-198,209-212
+vpd_skill/data/cases/TC-QK-241.json
+  h_8428784c741401 4,270-302,327-462
+vpd_skill/data/cases/TC-QK-243.json
+  h_8428784c741401 4,278-310,335-470
+vpd_skill/tests/test_hdc_batching_and_hygiene.py
+  h_8428784c741401 410-421
+vpd_skill/tests/test_step1_hash_and_p1_blockers.py
+  h_8428784c741401 31-32
+vpd_skill/data/cases/TC-QK-240.json
+  h_8428784c741401 4,271-305,330-707
+vpd_skill/vpdtest/util.py
+  h_8428784c741401 140,145
+vpd_skill/tests/test_p0_role_accounting.py
+  h_8428784c741401 31-32,45,49,53
+vpd_skill/data/cases/TC-QK-244.json
+  h_8428784c741401 4,591-623,648-903
+vpd_skill/data/cases/TC-QK-230-SPOT-NAME.json
+  h_8428784c741401 4,364-387,389-1031
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.30.1",
+  "base_commit_sha": "1e97d04cb2a474ca99ef77e4603391f447cc4ad5",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
