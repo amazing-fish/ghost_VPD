@@ -1369,6 +1369,42 @@
           "source": "#56/#135：app/config/mhero_config.py:312 Button opacity=1.000000 为无阻断可激活反证"
         }
       ]
+    },
+    "qk_search_parking_input": {
+      "desc": "停车场搜索页（SearchParkingPage）实际查询输入框（只读；父容器隔离支持区域页同名输入框）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//RelativeContainer[@id=\"SearchParkingPage\"]//*[@id=\"__SearchField__search_input\"]",
+          "source": "2026-12-07 Issue #355 实测 2.0.4.100 SearchParkingPage 容器限定，避免与支持区域页同名输入框混读"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"__SearchField__search_input\"] | //TextInput[@hint=\"请输入停车场名称\"]",
+          "source": "1.0.26 兼容后备"
+        }
+      ]
+    },
+    "qk_search_parking_result_row": {
+      "desc": "停车场搜索页（SearchParkingPage）首条可见结果行（只读容器；与输入框隔离，避免输入法裁剪整表 List）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//RelativeContainer[@id=\"SearchParkingPage\"]//ListItem[not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "2026-12-07 Issue #355 实测 2.0.4.100 SearchParkingPage 提交搜索后的首条可见 ListItem 结果行"
+        },
+        {
+          "kind": "xpath",
+          "value": "//ListItem[.//Text[@text=\"当前位置\"]]",
+          "source": "1.0.26 兼容后备（旧版搜索结果返回含当前位置的完整行）"
+        }
+      ]
     }
   }
 }
