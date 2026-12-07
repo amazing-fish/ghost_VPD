@@ -243,8 +243,11 @@ def trail(session_dir: Path, expect: Optional[dict] = None) -> dict:
         else:
             diff = {k: {"session": identity.get(k), "now": v} for k, v in expect.items() if identity.get(k) != v}
             if diff:
-                raise SessionMismatch(f"会话 {session_dir.name} 已固定为 {identity}，本次 {diff} 不一致："
-                                      "同一会话不能混用不同 APP/设备，请换一个 --session 名", diff)
+                hint = "同一会话不能混用不同 APP/设备，请换一个 --session 名"
+                if "device" in diff and identity.get("device"):
+                    hint = (f"同一会话不能混用不同 APP/设备；继续原设备请显式传 --device {identity['device']}，"
+                            "或换一个新的 --session 名")
+                raise SessionMismatch(f"会话 {session_dir.name} 已固定为 {identity}，本次 {diff} 不一致：{hint}", diff)
     return tr
 
 
