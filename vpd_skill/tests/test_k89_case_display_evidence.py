@@ -194,3 +194,21 @@ def test_issue340_track15_204_support_area_and_cross_park_reads(ws):
     for sid, expected in (("S_INFO_COUNT", "748"), ("S_INFO_FLOORS", "可用 L1、B1/共 2 层")):
         st, m = _read(ws, "TC-QK-249", sid, support_tree)
         assert st == "found" and m["value"] == expected
+
+
+def test_issue355_k89_preconditions_unpinned_and_regressions_preserved(ws):
+    """Issue #355 §2: the 9 accepted K89 cases must not hardcode K89/000228 in preconditions or steps/cleanup."""
+    kn = KnowledgeStore(ws.root)
+    for number in sorted(ACCEPTED):
+        case = ws.load_case(f"TC-QK-{number}")
+        joined = "\n".join(case.get("preconditions") or [])
+        assert "K89" not in joined and "000228" not in joined, case["id"]
+        assert "--data vin_tail" in joined, case["id"]
+        assert "000228" not in str(case.get("steps") or []), case["id"]
+        assert "000228" not in str(case.get("cleanup") or []), case["id"]
+    for cid in ("TC-QK-240", "TC-QK-241", "TC-QK-243", "TC-QK-244", "TC-QK-249"):
+        case = ws.load_case(cid)
+        assert case["status"] == "regression"
+        assert review_status(ws, case, kn)["state"] == "approved"
+        assert cases.replay_basis(case)["ok"] is True
+
