@@ -246,3 +246,63 @@ def test_track2_prb_single_source_helpers_and_zero_dead_configs():
     projected = verdict.project_assertions([{"id": "A1", "result": "pass", "extra_ignored": 123}])
     assert projected == [{"id": "A1", "result": "pass"}]
 
+
+def test_track2_prc_p2_diffusion_ratchet_and_single_source_kick_regex(tmp_path):
+    """Track 2 PR-C: P2 app/screen literals pushed into app.json/states.json and single-source kick regex."""
+    import json
+    import shutil
+    from vpdtest import capability_runtime as cr, login as login_mod
+    from vpdtest.tree import UiTree
+    from vpdtest.util import SKILL_ROOT, write_json
+    from vpdtest.workspace import Workspace
+
+    audit = _load_audit_module()
+    assert audit.MAX_APP_ID_LITERAL_LINES <= 20
+    assert audit.MAX_SCREEN_ID_LITERAL_LINES == 0
+    metrics = audit.collect_entropy()
+    assert metrics["app_id_literal_lines"] <= 20
+    assert metrics["screen_id_literal_lines"] == 0
+    assert metrics["scc_count"] == 0
+    assert metrics["dead_config_keys"] == []
+    assert audit.check_ratchet(metrics) == []
+
+    assert not hasattr(cr, "_MOTOR_KICK_CONFIRM_TITLE_RE")
+    assert not hasattr(cr, "LOGGED_IN_STATES")
+    assert not hasattr(cr, "LOGIN_BLOCK_TEXTS")
+    assert not hasattr(login_mod, "_LOGIN_PROFILES")
+    assert cr.classify_motor_screen is cr.classify_app_screen
+    assert cr.classify_qiankun_screen is cr.classify_app_screen
+
+    data_root = SKILL_ROOT / "data"
+    for aid in ("qiankun_hm", "motor_hm"):
+        app_meta = json.loads((data_root / "apps" / aid / "app.json").read_text(encoding="utf-8"))
+        states_meta = json.loads((data_root / "apps" / aid / "states.json").read_text(encoding="utf-8"))
+        assert isinstance(app_meta.get("capabilities"), dict)
+        assert isinstance(states_meta.get("screen_classifier"), dict)
+
+    # Single-source policy.json verification: overriding account_state regex in policy dynamically updates kick detection
+    policy_data = json.loads((data_root / "policy.json").read_text(encoding="utf-8"))
+    policy_data["confirmation_contexts"] = [{"pattern": "^此账号已在其他设备上登录，CUSTOM$", "class": "account_state"}]
+    write_json(tmp_path / "policy.json", policy_data)
+    shutil.copytree(data_root / "apps" / "motor_hm", tmp_path / "apps" / "motor_hm")
+    m_app = Workspace(str(tmp_path), load_local_config=False).app("motor_hm")
+    obs = {"foreground": m_app.bundle, "page": {"state": "unknown", "interrupts": []}}
+
+    def _kick_tree(title: str) -> UiTree:
+        return UiTree({
+            "attributes": {"type": "root", "bounds": "[0,0][1320,2848]", "visible": "true"},
+            "children": [{
+                "attributes": {"type": "Dialog", "bounds": "[0,132][1320,2848]", "visible": "true"},
+                "children": [
+                    {"attributes": {"type": "Text", "text": title, "bounds": "[80,2350][1240,2500]", "visible": "true"}},
+                    {"attributes": {"type": "Button", "clickable": "true", "enabled": "true",
+                                    "bounds": "[662,2571][1240,2714]", "visible": "true"},
+                     "children": [{"attributes": {"type": "Text", "text": "确定",
+                                                  "bounds": "[880,2610][1020,2675]", "visible": "true"}}]},
+                ],
+            }],
+        })
+
+    assert cr.classify_app_screen(m_app, obs, _kick_tree("此账号已在其他设备上登录，CUSTOM")) == ("kick_confirm", None)
+    assert cr.classify_app_screen(m_app, obs, _kick_tree("此账号已在其他设备上登录，是否在此设备上登录？")) == ("unknown", None)
+

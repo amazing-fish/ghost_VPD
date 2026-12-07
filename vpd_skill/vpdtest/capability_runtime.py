@@ -14,6 +14,8 @@ from __future__ import annotations
 import math
 import re
 import time
+from functools import lru_cache
+from pathlib import Path
 from typing import Callable, Optional
 
 from .experience import ExperienceStore
@@ -21,73 +23,86 @@ from .locate import resolve
 from .observe import RunStore
 from .outcomes import error_attribution, usable_tree
 from .unlock import unlock_device
-from .util import resolve_secret_value
+from .util import SKILL_ROOT, read_json, resolve_secret_value
 from .workspace import RunContext
 
 SECRET_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 VIN_TAIL_RE = re.compile(r"^[A-Za-z0-9]{1,6}$")
-_MOTOR_KICK_CONFIRM_TITLE_RE = re.compile(
-    r"^此账号已在其他设备上登录，是否在此设备上登录(?:，将其他设备上的已登录账号下线)?？$"
-)
 _PARAM_PLACEHOLDER_RE = re.compile(r"^\$\{(?:var|param):([A-Za-z0-9_.-]+)\}$")
 
-LOGGED_IN_STATES = frozenset({"qk_vpd_home", "qk_car_tab", "qk_discover_tab"})
-LOGIN_BLOCK_TEXTS = frozenset({"欢迎登录华为乾崑", "本机号码一键登录", "其他登录方式", "登录/注册", "密码登录"})
 LOGGED_OUT_KINDS = frozenset({"logged_out_my", "account_select", "one_click", "method_select", "password_form"})
 FATAL_DISPATCH_STATUSES = frozenset({"budget_exhausted", "motion_timeout", "safety_hold"})
 
 CAPABILITY_SPECS: dict[str, dict] = {
     "logged_in": {
-        "apps": ("qiankun_hm", "motor_hm"),
         "required_params": (),
         "allowed_params": ("account_secret", "password_secret", "timeout_s"),
         "max_timeout_s": 60.0,
         "success_statuses": frozenset({"logged_in"}),
-        "targets": (
-            "qk_pwd_input",
-            "qk_login_system_selection_here",
-            "qk_login_register",
-            "qk_login_other_method",
-            "qk_pwd_login",
-            "qk_number_input",
-            "qk_manual_btn",
-            "qk_protocol_unchecked",
-            "qk_login_btn",
-        ),
     },
     "vehicle_vin": {
-        "apps": ("qiankun_hm",),
         "required_params": ("vin_tail",),
         "allowed_params": ("vin_tail", "timeout_s"),
         "max_timeout_s": 60.0,
         "success_statuses": frozenset({"switched"}),
-        "targets": ("qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_car_by_vin"),
     },
     "vpd_ready": {
-        "apps": ("qiankun_hm",),
         "required_params": (),
         "allowed_params": ("vin_tail", "auto_login", "account_secret", "password_secret", "timeout_s"),
         "max_timeout_s": 120.0,
         "success_statuses": frozenset({"ready"}),
-        "targets": ("qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_ads", "qk_home_park_name"),
     },
     "search_spot": {
-        "apps": ("qiankun_hm",),
         "required_params": ("query",),
         "allowed_params": ("query", "mode", "expect_park", "vin_tail", "timeout_s"),
         "max_timeout_s": 60.0,
         "success_statuses": frozenset({"found"}),
-        "targets": ("qk_search_entry", "qk_search_input", "qk_search_same_park_result_header", "qk_search_name_result_row"),
     },
     "start_plan": {
-        "apps": ("qiankun_hm",),
         "required_params": (),
         "allowed_params": ("mode", "query", "vin_tail", "timeout_s"),
         "max_timeout_s": 90.0,
         "success_statuses": frozenset({"planned"}),
-        "targets": ("qk_default_spot", "qk_search_entry", "qk_search_input", "qk_spot_route_btn", "qk_start"),
     },
 }
+
+
+@lru_cache(maxsize=8)
+def _load_policy_account_state_patterns(policy_path_str: str, mtime_ns: int) -> tuple[re.Pattern[str], ...]:
+    del mtime_ns
+    data = read_json(Path(policy_path_str), {})
+    return tuple(
+        re.compile(c["pattern"])
+        for c in (data.get("confirmation_contexts") or [])
+        if isinstance(c, dict) and c.get("class") == "account_state" and isinstance(c.get("pattern"), str)
+    )
+
+
+def _account_state_confirm_patterns(app) -> tuple[re.Pattern[str], ...]:
+    app_dir = getattr(app, "dir", None)
+    path = (app_dir.parent.parent / "policy.json") if isinstance(app_dir, Path) else (SKILL_ROOT / "data" / "policy.json")
+    if not path.is_file():
+        path = SKILL_ROOT / "data" / "policy.json"
+    return _load_policy_account_state_patterns(str(path), path.stat().st_mtime_ns) if path.is_file() else ()
+
+
+def _app_capability_registry() -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for p in sorted((SKILL_ROOT / "data" / "apps").glob("*/app.json")):
+        meta = read_json(p, {})
+        out[meta.get("id") or p.parent.name] = meta.get("capabilities") or {}
+    return out
+
+
+def _capability_targets(cap_name: str, *, owner_cap: Optional[str] = None, app=None) -> tuple[str, ...]:
+    if app is not None:
+        return tuple(((app.meta.get("capabilities") or {}).get("targets") or {}).get(cap_name) or ())
+    refs: list[str] = []
+    for cfg in _app_capability_registry().values():
+        if owner_cap is not None and owner_cap not in (cfg.get("supported") or ()):
+            continue
+        refs.extend((cfg.get("targets") or {}).get(cap_name) or ())
+    return tuple(dict.fromkeys(refs))
 
 _STEP_META_KEYS = frozenset({
     "id", "action", "desc", "critical", "oracle_refs", "when", "retry",
@@ -244,7 +259,7 @@ def classify_challenge_texts(texts: set[str]) -> Optional[str]:
     return None
 
 
-def classify_qiankun_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
+def classify_app_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
     if obs.get("foreground") != app.bundle:
         return "out_of_app", None
     if tree is None or tree.status != "ok":
@@ -255,28 +270,43 @@ def classify_qiankun_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
         return challenge, None
     for intr in (obs.get("page") or {}).get("interrupts") or []:
         iid = intr.get("id") if isinstance(intr, dict) else intr
-        if not isinstance(iid, str):
-            continue
-        spec = app.states.interrupts.get(iid) or {}
-        if spec.get("class") == "anomaly":
+        spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
+        if isinstance(spec, dict) and spec.get("class") == "anomaly":
             return "anomaly_dialog", {"name": iid, "desc": spec.get("desc", iid)}
-        if spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
+        if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
             return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
-    _, _, pwd_loc = resolve_target(app, "qk_pwd_input", tree, obs)
-    if pwd_loc.get("status") == "found":
+    cfg = (getattr(app.states, "data", None) or {}).get("screen_classifier") or {}
+    kick_target = cfg.get("kick_confirm_target")
+    if (kick_target and kick_target in app.targets
+            and any(p.fullmatch(t) for p in _account_state_confirm_patterns(app) for t in texts)
+            and resolve_target(app, kick_target, tree, obs)[2].get("status") == "found"):
+        return "kick_confirm", None
+    acct_sel = cfg.get("account_select_texts") or ()
+    if acct_sel and (texts & set(acct_sel)):
+        return "account_select", None
+    pwd_target = cfg.get("pwd_input_target")
+    if pwd_target and pwd_target in app.targets and resolve_target(app, pwd_target, tree, obs)[2].get("status") == "found":
         return "password_form", None
     if "密码登录" in texts:
         return "method_select", None
     if "其他登录方式" in texts:
         return "one_click", None
-    if "登录/注册" in texts:
+    if texts & set(cfg.get("logged_out_texts") or ()):
         return "logged_out_my", None
     state = (obs.get("page") or {}).get("state")
-    if state in LOGGED_IN_STATES and not (texts & LOGIN_BLOCK_TEXTS):
-        return "logged_in", None
-    if ("我的车辆" in texts or {"爱车", "ADS", "我的"} <= texts) and not (texts & LOGIN_BLOCK_TEXTS):
-        return "logged_in", None
+    if not (texts & set(cfg.get("login_block_texts") or ())):
+        if state in set(cfg.get("logged_in_states") or ()):
+            return "logged_in", None
+        if any(t in texts for t in (cfg.get("logged_in_any_texts") or ())) or any(
+                set(g) <= texts for g in (cfg.get("logged_in_all_text_groups") or ())):
+            return "logged_in", None
+    if state in set(cfg.get("landing_states") or ()):
+        return "landing_tab", None
     return "unknown", None
+
+
+classify_qiankun_screen = classify_app_screen
+classify_motor_screen = classify_app_screen
 
 
 def normalize_capability_spec(entry) -> Optional[dict]:
@@ -300,9 +330,10 @@ def validate_capability_spec(entry, app_id: str, field: str) -> list[dict]:
     if not isinstance(cap, str) or cap not in CAPABILITY_SPECS:
         return [{"field": field, "problem": f"未知原子能力 {cap!r}，当前支持 {sorted(CAPABILITY_SPECS)}"}]
     meta = CAPABILITY_SPECS[cap]
+    supported_apps = sorted(aid for aid, cfg in _app_capability_registry().items() if cap in (cfg.get("supported") or ()))
     issues = []
-    if app_id not in meta["apps"]:
-        issues.append({"field": field, "problem": f"原子能力 {cap} 当前仅支持 {list(meta['apps'])}，不支持 {app_id}"})
+    if app_id not in supported_apps:
+        issues.append({"field": field, "problem": f"原子能力 {cap} 当前仅支持 {supported_apps}，不支持 {app_id}"})
     unknown_keys = sorted(set(spec) - {"capability"} - set(meta["allowed_params"]))
     if unknown_keys:
         issues.append({"field": field, "problem": f"原子能力 {cap} 不支持参数 {unknown_keys}"})
@@ -368,68 +399,29 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
     return ()
 
 
-def classify_motor_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
-    if obs.get("foreground") != app.bundle:
-        return "out_of_app", None
-    if tree is None or tree.status != "ok":
-        return "unobservable", None
-    texts = visible_texts(tree)
-    challenge = classify_challenge_texts(texts)
-    if challenge is not None:
-        return challenge, None
-    for intr in (obs.get("page") or {}).get("interrupts") or []:
-        iid = intr.get("id") if isinstance(intr, dict) else intr
-        spec = app.states.interrupts.get(iid) if isinstance(iid, str) else None
-        if isinstance(spec, dict) and spec.get("class") == "anomaly":
-            return "anomaly_dialog", {"name": iid, "desc": spec.get("desc", iid)}
-        if isinstance(spec, dict) and spec.get("class") == "benign" and spec.get("review") == "reviewed" and spec.get("dismiss_text"):
-            return "benign_dialog", {"name": iid, "dismiss_text": spec["dismiss_text"]}
-    if (any(_MOTOR_KICK_CONFIRM_TITLE_RE.fullmatch(t) for t in texts)
-            and "motor_kick_confirm_btn" in app.targets
-            and resolve_target(app, "motor_kick_confirm_btn", tree, obs)[2].get("status") == "found"):
-        return "kick_confirm", None
-    if texts & {"选择账号登录", "使用已登录华为账号", "使用其他华为账号"}:
-        return "account_select", None
-    if "motor_pwd_input" in app.targets and resolve_target(app, "motor_pwd_input", tree, obs)[2].get("status") == "found":
-        return "password_form", None
-    if "密码登录" in texts:
-        return "method_select", None
-    if "其他登录方式" in texts:
-        return "one_click", None
-    if texts & {"登录/注册", "注册/登录", "点击登录"}:
-        return "logged_out_my", None
-    state = (obs.get("page") or {}).get("state")
-    if state in {"car_tab", "my_tab", "settings"} and not (texts & {"登录/注册", "注册/登录", "点击登录", "本机号码一键登录"}):
-        return "logged_in", None
-    if state in {"fx_tab", "jx_tab", "gc_tab", "fw_tab"}:
-        return "landing_tab", None
-    return "unknown", None
-
-
-def capability_target_refs(spec: dict) -> tuple[str, ...]:
+def capability_target_refs(spec: dict, app=None) -> tuple[str, ...]:
     """Return all app.targets IDs resolved by a normalized capability spec."""
     cap = spec.get("capability")
-    meta = CAPABILITY_SPECS.get(cap)
-    if not meta:
+    if cap not in CAPABILITY_SPECS:
         return ()
     if cap == "logged_in":
         return ()  # Validated dynamically per app profile in login.py
-    refs: list[str] = list(meta.get("targets", ()))
+    refs: list[str] = list(_capability_targets(cap, owner_cap=cap, app=app))
     if cap == "search_spot":
-        refs.extend(CAPABILITY_SPECS["vpd_ready"].get("targets", ()))
+        refs.extend(_capability_targets("vpd_ready", owner_cap=cap, app=app))
         if spec.get("vin_tail") not in (None, ""):
-            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+            refs.extend(_capability_targets("vehicle_vin", owner_cap=cap, app=app))
     elif cap == "start_plan":
-        refs.extend(CAPABILITY_SPECS["vpd_ready"].get("targets", ()))
+        refs.extend(_capability_targets("vpd_ready", owner_cap=cap, app=app))
         if spec.get("mode") == "search":
-            refs.extend(CAPABILITY_SPECS["search_spot"].get("targets", ()))
+            refs.extend(_capability_targets("search_spot", owner_cap=cap, app=app))
         if spec.get("vin_tail") not in (None, ""):
-            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+            refs.extend(_capability_targets("vehicle_vin", owner_cap=cap, app=app))
     elif cap == "vpd_ready":
         if spec.get("vin_tail") not in (None, ""):
-            refs.extend(CAPABILITY_SPECS["vehicle_vin"].get("targets", ()))
+            refs.extend(_capability_targets("vehicle_vin", owner_cap=cap, app=app))
         if spec.get("auto_login") is True:
-            refs.extend(CAPABILITY_SPECS["logged_in"].get("targets", ()))
+            refs.extend(_capability_targets("logged_in", owner_cap=cap, app=app))
     return tuple(dict.fromkeys(refs))
 
 
@@ -481,7 +473,7 @@ class CapabilityRuntime:
         return cls(
             ws, app, device, store, ctx,
             capability=capability, prefix=prefix, sleep=sleep,
-            classify=classify or classify_qiankun_screen,
+            classify=classify or classify_app_screen,
             t0=time.monotonic() if t0 is None else t0,
         )
 

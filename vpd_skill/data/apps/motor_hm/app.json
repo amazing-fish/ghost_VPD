@@ -27,5 +27,37 @@
   "extension_points": {
     "android": "新增 devices/android_u2.py 实现同一 Device 接口（复用 uiautomator2 与 app/config/*_ANDROID_CONFIG），再新增 apps/<id>/",
     "other_apps": "按 apps/motor_hm 的结构新增 app.json / targets.json / states.json，选择器可用 knowledge import-repo 从原工程导入"
+  },
+  "capabilities": {
+    "supported": ["logged_in"],
+    "targets": {
+      "logged_in": [
+        "motor_pwd_input",
+        "motor_login_register",
+        "motor_account_select_other",
+        "motor_login_other_method",
+        "motor_pwd_login",
+        "motor_account_input",
+        "motor_manual_btn",
+        "motor_protocol_unchecked",
+        "motor_login_btn",
+        "motor_kick_confirm_btn"
+      ]
+    },
+    "login": {
+      "account_secret": "MOTOR_PHONE",
+      "password_secret": "MOTOR_PASSWORD",
+      "select_overlay_target": null,
+      "tab_my": "tab_my",
+      "login_register": "motor_login_register",
+      "account_select_other": "motor_account_select_other",
+      "other_method": "motor_login_other_method",
+      "pwd_login": "motor_pwd_login",
+      "number_input": "motor_account_input",
+      "pwd_input": "motor_pwd_input",
+      "manual_btn": "motor_manual_btn",
+      "protocol_unchecked": "motor_protocol_unchecked",
+      "login_btn": "motor_login_btn"
+    }
   }
 }

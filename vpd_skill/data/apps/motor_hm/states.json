@@ -310,5 +310,14 @@
     ],
     "review": "reviewed",
     "review_note": "2026-11-21 维护者（amazing-fish）批准 Issue #282 并要求简化非 VPD 弹窗阻塞；对齐 qiankun_hm 按 Dialog 结构 + 安全推迟按钮兜底关闭，不触碰确认/下载/更新按钮"
+  },
+  "screen_classifier": {
+    "kick_confirm_target": "motor_kick_confirm_btn",
+    "account_select_texts": ["选择账号登录", "使用已登录华为账号", "使用其他华为账号"],
+    "pwd_input_target": "motor_pwd_input",
+    "logged_out_texts": ["登录/注册", "注册/登录", "点击登录"],
+    "logged_in_states": ["car_tab", "my_tab", "settings"],
+    "login_block_texts": ["登录/注册", "注册/登录", "点击登录", "本机号码一键登录"],
+    "landing_states": ["fx_tab", "jx_tab", "gc_tab", "fw_tab"]
   }
 }
