@@ -117,8 +117,12 @@ def test_b7_wait_fails_closed_on_precheck_lock_and_mid_wait_lock(ws, tmp_path):
     assert "post" not in timed_att
 
 
-def test_b7_wait_zero_duration_post_poll_fails_closed_when_locked_mid_poll(ws, tmp_path):
-    spec = _world(tmp_path, "wait_zero_mid_poll_lock", locked=False, screen_on=True)
+@pytest.mark.parametrize("expect_text,expected_post_status", [
+    ("支持区域", "ok"),
+    ("不存在的页面文本", "postcondition_not_met"),
+])
+def test_b7_wait_zero_duration_post_poll_fails_closed_when_locked_mid_poll(ws, tmp_path, expect_text, expected_post_status):
+    spec = _world(tmp_path, f"wait_zero_mid_poll_lock_{expected_post_status}", locked=False, screen_on=True)
     dev, ctx = _open_ctx(ws, spec)
     orig_observe = ctx.observe
 
@@ -133,8 +137,8 @@ def test_b7_wait_zero_duration_post_poll_fails_closed_when_locked_mid_poll(ws, t
         "id": "W0_POLL",
         "action": "wait",
         "duration_s": 0,
-        "timeout_s": 5,
-        "expect_text": "支持区域",
+        "timeout_s": 0.1,
+        "expect_text": expect_text,
         "retry": 0,
     }, "session")
     att = res["attempts"][0]
@@ -144,7 +148,7 @@ def test_b7_wait_zero_duration_post_poll_fails_closed_when_locked_mid_poll(ws, t
     assert att["state_check"]["stage"] == "screen_locked_after_wait"
     assert att["operation_condition"]["screen_locked"] is True
     assert att["operation_condition"]["screen_locked_after_wait"] is True
-    assert att["post"]["status"] == "ok" and att["obs_after"] == att["post"]["obs_id"]
+    assert att["post"]["status"] == expected_post_status and att["obs_after"] == att["post"]["obs_id"]
 
 
 def test_b7_read_fails_closed_as_state_indeterminate_on_screen_query_error(ws, tmp_path):

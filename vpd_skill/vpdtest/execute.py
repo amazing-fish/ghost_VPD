@@ -682,7 +682,8 @@ class Executor:
         if (
             kind == "wait"
             and not safety
-            and post.get("status") == "ok"
+            and post.get("status") not in ("device_error", "anomaly")
+            and not post.get("suspected_crash")
             and (not step.get("duration_s") or post.get("polls", 0) > 1)
         ):
             after_locked = ctx.device.screen_locked()
