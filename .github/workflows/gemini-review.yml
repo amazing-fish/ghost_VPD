@@ -126,6 +126,7 @@ jobs:
           persist-credentials: false
 
       - name: 'Prepare prompt context'
+        id: prepare
         if: steps.check_secret.outputs.has_key == 'true' && steps.resolve.outputs.should_run == 'true'
         env:
           EVENT_NAME: '${{ github.event_name }}'
@@ -135,6 +136,7 @@ jobs:
           ADDITIONAL_CONTEXT_INPUT: '${{ inputs.additional_context }}'
         run: |-
           set -euo pipefail
+          echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "${GITHUB_OUTPUT}"
           mkdir -p .gemini
           ADDITIONAL_CONTEXT="${ADDITIONAL_CONTEXT_INPUT}"
           if [[ "${EVENT_NAME}" == "issue_comment" ]]; then
@@ -195,10 +197,47 @@ jobs:
                 }
               },
               "tools": {
-                "core": []
+                "core": [
+                  "mcp_github_*"
+                ]
               }
             }
           prompt: '/vpd-pr-review'
+
+      - name: 'Verify review landed on PR'
+        id: verify_review
+        if: steps.check_secret.outputs.has_key == 'true' && steps.resolve.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
+          REPOSITORY: '${{ github.repository }}'
+          PR_NUMBER: '${{ steps.resolve.outputs.pr_number }}'
+          STARTED_AT: '${{ steps.prepare.outputs.started_at }}'
+          EVENT_NAME: '${{ github.event_name }}'
+          COMMENT_ID: '${{ github.event.comment.id }}'
+          GEMINI_ERROR: '${{ steps.gemini_pr_review.outputs.error }}'
+          GEMINI_SUMMARY: '${{ steps.gemini_pr_review.outputs.summary }}'
+        run: |-
+          set -euo pipefail
+          landed_url="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and .state != \"PENDING\" and (.submitted_at // \"\") >= \"${STARTED_AT}\")] | last | .html_url // \"\"")"
+          if [[ -z "${landed_url}" ]]; then
+            echo "::error::Gemini CLI exited 0 but no submitted review by github-actions[bot] landed on PR #${PR_NUMBER} since ${STARTED_AT}."
+            if [[ -n "${GEMINI_ERROR}" ]]; then
+              echo "Gemini CLI error output:"
+              printf '%s\n' "${GEMINI_ERROR}" | head -c 2000
+              echo
+            fi
+            if [[ -n "${GEMINI_SUMMARY}" ]]; then
+              echo "Gemini CLI summary output (first 2000 chars):"
+              printf '%s\n' "${GEMINI_SUMMARY}" | head -c 2000
+              echo
+            fi
+            exit 1
+          fi
+          echo "Verified landed Gemini review: ${landed_url}"
+          if [[ "${EVENT_NAME}" == "issue_comment" && -n "${COMMENT_ID}" ]]; then
+            gh api -X POST "repos/${REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content=rocket >/dev/null || true
+          fi
 
       - name: 'Notify on failure'
         if: |-
@@ -214,4 +253,4 @@ jobs:
           set -euo pipefail
           gh pr comment "${PR_NUMBER}" \
             --repo "${REPOSITORY}" \
-            --body "Gemini PR Review 运行失败，请查看工作流日志：${RUN_URL}"
+            --body "Gemini PR Review 运行失败或未产出正式审查评论，请查看工作流日志：${RUN_URL}"
