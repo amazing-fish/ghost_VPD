@@ -1438,12 +1438,7 @@
         {
           "kind": "xpath",
           "value": "//*[@id=\"area_name\"]",
-          "source": "无 VPD_HOME_VIEW 包装时的兼容容器"
-        },
-        {
-          "kind": "xpath",
-          "value": "//*[@id=\"VPD_HOME_VIEW\"]",
-          "source": "1.0.26 地图页无 area_name id 时的兼容后备"
+          "source": "无 VPD_HOME_VIEW 包装时的兼容容器（不兜底退化为整页根容器）"
         }
       ]
     }

@@ -598,3 +598,13 @@ def test_issue340_355_dec247_tc247_list_to_map_cross_park_calibration(ws, park):
     # Counterexample 2: search input still present on page -> A3 fails
     map_with_search = _make_map_tree(park, with_search_input=True)
     assert evaluate_assertion(a3, step_results, lambda _: (observed, map_with_search), kn, app)["result"] == "fail"
+
+    # Counterexample 3: missing area_name container must NOT degrade to matching VPD_HOME_VIEW root
+    map_stray_root = UiTree({
+        "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,0][1008,2232]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": park, "bounds": "[46,1819][368,1873]"}, "children": []},
+        ],
+    })
+    ev_no_area = evaluate_assertion(a2, step_results, lambda _: (observed, map_stray_root), kn, app)
+    assert ev_no_area["result"] == "undeterminable" and ev_no_area.get("observed_holds") is not True
