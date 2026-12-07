@@ -220,6 +220,11 @@ def _open_session(ws, a):
         tr = trail(store.dir, expect={k: ident[k] for k in IDENTITY_KEYS})
     except SessionMismatch as e:
         store.event("session_mismatch_rejected", diff=e.diff)
+        if a.device is None and "device" in e.diff:
+            raise SessionMismatch(
+                f"{e}（本次未传 --device，当前设备解析自 config.local.json 默认配置 {dev.spec}）",
+                e.diff,
+            ) from e
         raise
     ctx = RunContext(ws, app, dev, store, ExperienceStore(ws.root, app.id).overlay(), mode="agent")
     _session_params(ws, ctx, store)
@@ -303,7 +308,14 @@ def _last_window(store) -> Optional[list]:
 def _budget_status(ctx, result: dict) -> dict:
     """Project the existing physical-action count; never reset or exempt it."""
     used, maximum = ctx.actions, ctx.policy.max_actions_per_run
-    out = {"budget": {"used": used, "max": maximum, "remaining": max(0, maximum - used)}}
+    out = {
+        "budget": {"used": used, "max": maximum, "remaining": max(0, maximum - used)},
+        "budget_meta": {
+            "scope": "session",
+            "session": ctx.store.run_id,
+            "reset_hint": "会话动作预算按 --session 累计单步物理动作；更换新 --session <名称> 或使用 `vpdtest run` 执行独立回归用例可获得独立预算",
+        },
+    }
     if used >= maximum:
         out["budget_warning"] = f"会话动作预算已用尽（{used}/{maximum}）；本步执行结果见 result"
         out["hint"] = ("先核对当前现场、未完成副作用及人工交接；确认可继续后使用新的 --session <名称> 获得新会话预算。"

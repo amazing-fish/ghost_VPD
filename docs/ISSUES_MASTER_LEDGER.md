@@ -99,7 +99,7 @@
 
 - **工作机 `main@9678be02` 实机进展（[#355#issuecomment-7483729334](https://github.com/amazing-fish/ghost_VPD/issues/355#issuecomment-7483729334)）**：`TC-QK-246`（`GATE-246-SPLIT` 经维护者授权按方案 A）与 `TC-QK-248`（`DEC-248`）均已真机通过并在工作机侧晋级 `regression`（工作机本地 `approved_regression` 由 `6/23` 升至 **`8/23`**，待同步本轮修复后提交合入）；同轮补采到 `TC-QK-247`（`DEC-247` 方案 A）列表与地图页两帧只读树，确认 `TC-QK-245` S11 锚点实机生效并定位到 `S_CITY_READY` 等待过严问题。`#344` 与 `#345` 因本轮未出现退化态与跨版本旧重放继续保持 `OPEN` 待再复现验关。
 - **本轮纯零代码校准（`Δvpdtest_LOC = 0`）**：依据实测树完成 `TC-QK-247`（`DEC-247` 方案 A 列表直点进地图 + 动态园区归属）与 `TC-QK-245`（`S_CITY_READY` 兼容切城后结果行 `共 [1-9][0-9]* 个`，未修改 `K-QK-IDX-245/247`）纯 JSON 定标并保持 `approved`，使工作机在合入后可直冲 **`10/23`**。
-- **新增开放 Issue [`#371`](https://github.com/amazing-fish/ghost_VPD/issues/371)（`P1-blocker`，开放总数增至 `27`）**：
-  - `[#371#comment-1](https://github.com/amazing-fish/ghost_VPD/issues/371#issuecomment-7484003382)` **已在本轮按方案 1 解除阻断**：放开 `test_step1_hash_and_p1_blockers.py` 与 `test_workmachine_acceptance_fixes.py` 对 `candidate + 重放不足 blocked` 的真机进度兼容校验，并修复 `test_install_python.py` Windows `UTF-8` 解码，解除工作机发 PR 卡点；
-  - **B6（`act` 不跨设备继承，根因系 `test_cli_contract.py` 设计契约叠加本地旧 `config.local.json` 残余序列号）/ B7（`FOREGROUND_BOUND` 缺 `read`/`wait` 致锁屏下树面假通过）/ B3（`run`/`act` 预算帮助提示）**：已完成代码根因定位；严守 **KC-3 执行引擎净增冻结令**，本轮不改 `vpdtest/*.py`，该三项引擎增强暂缓至工作机完成 `8/23 → 10/23` 落地后（或维护者显式解冻）单独立 PR 交付。
+- **新增开放 Issue [`#371`](https://github.com/amazing-fish/ghost_VPD/issues/371)（`P1-blocker`，经维护者显式解冻专项修复）**：
+  - [#371#comment-1](https://github.com/amazing-fish/ghost_VPD/issues/371#issuecomment-7484003382) **已按方案 1 解除阻断**：已在 PR #372 放开 `test_step1_hash_and_p1_blockers.py` 与 `test_workmachine_acceptance_fixes.py` 对 `candidate + 重放不足 blocked` 的真机进度兼容校验，并修复 `test_install_python.py` Windows `UTF-8` 解码，解除工作机发 PR 卡点；
+  - **B6 / B7 / B3 引擎增强（已获维护者解冻授权专项交付）**：B7 为 `read`/`wait` 增加执行前及 `wait` 耗时后锁屏/息屏 fail-closed 拦截（`screen_locked` / `state_indeterminate`）并记录步级 `operation_condition`；B6 在保持 `ValueError("未指定设备")` 及身份校验契约不退化的前提下，在 `SessionMismatch` 提示原会话 `--device` 并点明 `config.local.json` 默认设备来源；B3 在 `act` 输出追加 `budget_meta`（保留 `budget` 既有 3 键契约）并澄清 `act --session` 与 `vpdtest run` 各自独立预算边界，待工作机同步实测复核后关单 `#371`。
 

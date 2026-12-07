@@ -78,6 +78,8 @@ STATUS_MAP = {
 }
 # 这些动作会作用到"当前前台"：前台不是被测 APP 时不下发，避免点到/输入到用户正在用的其他应用
 FOREGROUND_BOUND = ("tap", "input", "swipe", "back", "home")
+# 这些纯观测/等待动作虽不绑定前台 APP，但息屏或锁屏时树与状态不可信，必须 fail-closed（#371 B7）
+SCREEN_GUARDED_OBSERVE = ("read", "wait")
 
 
 def classify(att: dict) -> tuple:
@@ -310,6 +312,34 @@ class Executor:
                 break
         return self._summarize(step, attempts, recoveries)
 
+    def _reject_locked_screen(self, att: dict, locked, *, stage: str) -> bool:
+        """Fail closed when read/wait sees a locked screen, screen-off, or unreadable lock state."""
+        if locked is False:
+            return False
+        if locked is True:
+            att.update(
+                status="screen_locked",
+                error_class="screen_locked",
+                action_required=True,
+                state_check={"query": "screen_locked", "result": True, "expected": False, "stage": stage},
+            )
+            return True
+        error = getattr(self.ctx.device, "screen_query_error", None)
+        if error:
+            att["execution_error"] = {
+                **error,
+                "stage": stage,
+                "attribution": error_attribution(error.get("error_class")),
+                "evidence": {"query": "screen_locked", "result": locked, "detail": error},
+            }
+        att.update(
+            status="state_indeterminate",
+            error_class="state_query_failed",
+            action_required=True,
+            state_check={"query": "screen_locked", "result": locked, "expected": False, "stage": stage},
+        )
+        return True
+
     # ---- 单次尝试 ----
     def _attempt(self, step: dict, n: int, case_id: str) -> dict:
         if "capture_transient" not in step:
@@ -358,8 +388,15 @@ class Executor:
         att["motion_mark"] = mark
         if kind == "monitor":
             return self._monitor(step, att, mark)
-        if kind in FOREGROUND_BOUND and ctx.device.screen_locked() is True:
-            if not self._foreground_ok(att):
+        if kind in FOREGROUND_BOUND:
+            locked = ctx.device.screen_locked()
+            att["operation_condition"] = {"screen_locked": locked}
+            if locked is True and not self._foreground_ok(att):
+                return att
+        elif not safety and kind in SCREEN_GUARDED_OBSERVE:
+            locked = ctx.device.screen_locked()
+            att["operation_condition"] = {"screen_locked": locked}
+            if self._reject_locked_screen(att, locked, stage=f"{kind}_precheck"):
                 return att
         obs, tree = ctx.observe(f"{step['id']}#{n}:before")
         att.update(obs_before=obs["obs_id"], state_before=obs["page"]["state"])
@@ -512,6 +549,15 @@ class Executor:
                 ctx.sleep(min(1.0, dur - waited))
                 waited += min(1.0, dur - waited)
             att["waited_s"] = round(waited, 2)
+            if not safety:
+                after_locked = ctx.device.screen_locked()
+                att["operation_condition"] = {
+                    **(att.get("operation_condition") or {}),
+                    "screen_locked": after_locked,
+                    "screen_locked_after_wait": after_locked,
+                }
+                if self._reject_locked_screen(att, after_locked, stage="screen_locked_after_wait"):
+                    return att
         elif kind in ("back", "home"):
             if step.get("_obstructed_input") and not self._obstruction_matches(step["_obstructed_input"],
                     step["when"], obs, tree):
@@ -633,6 +679,21 @@ class Executor:
                 att.update(status="device_error", error_class=res.error_class, obs_after=o["obs_id"])
                 return att
         post = self._post(step, n, case_id, was_in_app=att["state_before"] != "out_of_app", mark=mark)
+        if (
+            kind == "wait"
+            and not safety
+            and post.get("status") == "ok"
+            and (not step.get("duration_s") or post.get("polls", 0) > 1)
+        ):
+            after_locked = ctx.device.screen_locked()
+            att["operation_condition"] = {
+                **(att.get("operation_condition") or {}),
+                "screen_locked": after_locked,
+                "screen_locked_after_wait": after_locked,
+            }
+            if self._reject_locked_screen(att, after_locked, stage="screen_locked_after_wait"):
+                att.update(post=post, obs_after=post["obs_id"])
+                return att
         stop_sc = post.pop("stop_check", None)
         att.update(post=post, obs_after=post["obs_id"], status=post["status"])
         if stop_sc is not None:

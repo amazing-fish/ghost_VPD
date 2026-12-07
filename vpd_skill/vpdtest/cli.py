@@ -108,7 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--session", default="default")
     o.add_argument("--label")
 
-    a = sub.add_parser("act", help="执行一个受约束的动作并观测结果")
+    a = sub.add_parser("act", help="执行一个受约束的动作并观测结果（按 --session 累计会话动作预算）")
     a.add_argument("action", choices=["tap", "back", "home", "swipe", "launch", "resume", "stop_app", "input", "wait",
                                       "monitor"])
     a.add_argument("--app", help="省略时沿用会话 APP；新会话默认 motor_hm")
@@ -144,7 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--supervisor", help="在场监护人：授予 vehicle_motion/vehicle_control 时必填")
     a.add_argument("--step-id")
 
-    r = sub.add_parser("run", help="回归执行一条用例")
+    r = sub.add_parser("run", help="回归执行一条用例（每次 run 拥有独立动作预算，不计入 act --session）")
     r.add_argument("case")
     r.add_argument("--device")
     r.add_argument("--env", action="append", type=_kv, help="声明环境事实 key=value，如 account_state=logged_out")
