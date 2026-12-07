@@ -463,3 +463,138 @@ def test_gate246_split_and_dec248_signoff_verification(ws):
     ev_empty = evaluate_assertion(a2, _steps("obs-search"), lambda _: (observed, empty_result_tree), kn, app)
     assert ev_empty["result"] == "undeterminable" and ev_empty.get("observed_holds") is not True
 
+
+def test_issue355_tc245_city_ready_accepts_204_city_filtered_rows_and_rejects_empty():
+    import re
+
+    case_path = REPO / "vpd_skill" / "data" / "cases" / "TC-QK-245.json"
+    c245 = read_json(case_path)
+    s_city_ready = next(s for s in c245["steps"] if s["id"] == "S_CITY_READY")
+    pat = re.compile(s_city_ready["expect_text"])
+
+    real_204_text = (
+        "ADS 5m 回自车 支持区域 上海 "
+        "上海苏意实业有限公司 62km 共 1 个 可用 L1/共 1 层 "
+        "中铁十五局集团第二工程有限公司 59.1km 共 5 个 可用 L1/共 1 层"
+    )
+    assert pat.search(real_204_text)
+    assert pat.search("金桥出口加工区 当前位置 共 748 个")
+    assert pat.search("以上为附近的泊车代驾停车场")
+    assert not pat.search("支持区域 上海")
+    assert not pat.search("支持区域 上海 上海某园区 共 0 个")
+
+
+@pytest.mark.parametrize("park", ["金桥出口加工区", AREA])
+def test_issue340_355_dec247_tc247_list_to_map_cross_park_calibration(ws, park):
+    """Issue #340/#355 DEC-247 Scheme A: current-park list row -> park map with dynamic park binding."""
+    from vpdtest import readrefs
+
+    kn = KnowledgeStore(ws.root).bind({"app": "qiankun_hm"})
+    app = ws.app("qiankun_hm")
+    c247 = ws.load_case("TC-QK-247")
+    assert lint(c247, app, kn, ws.policy(), runs_dir=None) == []
+    assert review_status(ws, c247, kn)["state"] == "approved"
+    assert readrefs.structure_issues(c247, app) == []
+    assert "由度金闽园" not in str(c247["steps"])
+    assert "由度金闽园" not in str(c247["assertions"])
+    assert "由度金闽园" not in str(c247["test_data"])
+
+    steps_by_id = {s["id"]: s for s in c247["steps"]}
+    assert "S_READY" in steps_by_id and "S14" not in steps_by_id and "S16" not in steps_by_id
+
+    # Frame 1 (obs-0010): Support Area list with current park row
+    frame1 = UiTree({
+        "attributes": {"type": "Column", "id": "list_box", "bounds": "[0,0][1008,2232]"},
+        "children": [
+            {
+                "attributes": {"type": "ListItem", "clickable": "false", "bounds": "[46,1421][962,1637]"},
+                "children": [
+                    {
+                        "attributes": {"type": "__Common__", "clickable": "true", "bounds": "[46,1421][962,1637]"},
+                        "children": [
+                            {
+                                "attributes": {"type": "Row", "id": "area_name", "bounds": "[46,1467][962,1521]"},
+                                "children": [
+                                    {"attributes": {"type": "Text", "text": park, "bounds": "[46,1467][400,1521]"}, "children": []},
+                                    {"attributes": {"type": "Text", "text": "当前位置", "bounds": "[420,1467][620,1521]"}, "children": []},
+                                ],
+                            },
+                            {
+                                "attributes": {"type": "Row", "id": "floors", "bounds": "[46,1544][618,1590]"},
+                                "children": [
+                                    {"attributes": {"type": "Text", "text": "共 748 个", "bounds": "[46,1544][260,1590]"}, "children": []},
+                                    {"attributes": {"type": "Text", "text": "可用 L1、B1/共 2 层", "bounds": "[280,1544][618,1590]"}, "children": []},
+                                ],
+                            },
+                        ],
+                    }
+                ],
+            }
+        ],
+    })
+    st_res, m_res = _read(ws, "TC-QK-247", "S_PARK_RESULT", frame1)
+    assert st_res == "found" and m_res["value"] == park
+    s18_loc = resolve("S18", steps_by_id["S18"]["target"], frame1, None, app.dir)
+    assert s18_loc["status"] == "found" and s18_loc["strategy_index"] == 0
+    assert next(a for a in s18_loc["attempts"] if a["status"] == "found")["node"]["type"] == "__Common__"
+
+    # Frame 2 (obs-0014): Park Map page after clicking current park row
+    def _make_map_tree(map_park_name: str, *, with_search_input: bool = False):
+        children = [
+            {
+                "attributes": {"type": "Column", "id": "right_icon_btn", "clickable": "false", "bounds": "[840,1480][960,1740]"},
+                "children": [
+                    {
+                        "attributes": {"type": "__Common__", "clickable": "true", "bounds": "[860,1660][950,1730]"},
+                        "children": [
+                            {"attributes": {"type": "Text", "text": "列表", "bounds": "[873,1678][937,1715]"}, "children": []},
+                        ],
+                    }
+                ],
+            },
+            {
+                "attributes": {"type": "Row", "id": "area_name", "bounds": "[46,1819][400,1873]"},
+                "children": [
+                    {
+                        "attributes": {"type": "__Common__", "clickable": "true", "bounds": "[46,1819][400,1873]"},
+                        "children": [
+                            {"attributes": {"type": "Text", "text": map_park_name, "bounds": "[46,1819][368,1873]"}, "children": []},
+                        ],
+                    }
+                ],
+            },
+        ]
+        if with_search_input:
+            children.append({
+                "attributes": {"type": "TextInput", "id": "__SearchField__search_input", "text": map_park_name, "bounds": "[100,140][900,240]"},
+                "children": [],
+            })
+        return UiTree({"attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,0][1008,2232]"}, "children": children})
+
+    observed = {"obs_id": "obs-0014", "fresh": True, "tree": {"status": "ok", "path": "synthetic.json"}}
+    step_results = {
+        "S_PARK_RESULT": {
+            "action": "read",
+            "outcome": "passed",
+            "final_obs": "obs-0010",
+            "measurement": {"name": "s_park_result", "value": park},
+            "read_binding": {"status": "available", "obs": "obs-0010", "value": park},
+        },
+        "S18": {"action": "tap", "outcome": "passed", "final_obs": "obs-0014"},
+    }
+    a1 = next(a for a in c247["assertions"] if a["id"] == "A1")
+    a2 = next(a for a in c247["assertions"] if a["id"] == "A2")
+    a3 = next(a for a in c247["assertions"] if a["id"] == "A3")
+
+    map_ok = _make_map_tree(park)
+    assert evaluate_assertion(a1, step_results, lambda _: (observed, map_ok), kn, app)["result"] == "pass"
+    assert evaluate_assertion(a2, step_results, lambda _: (observed, map_ok), kn, app)["result"] == "pass"
+    assert evaluate_assertion(a3, step_results, lambda _: (observed, map_ok), kn, app)["result"] == "pass"
+
+    # Counterexample 1: map header shows wrong park -> A2 fails
+    map_wrong_park = _make_map_tree("其他园区停车场")
+    assert evaluate_assertion(a2, step_results, lambda _: (observed, map_wrong_park), kn, app)["result"] == "fail"
+
+    # Counterexample 2: search input still present on page -> A3 fails
+    map_with_search = _make_map_tree(park, with_search_input=True)
+    assert evaluate_assertion(a3, step_results, lambda _: (observed, map_with_search), kn, app)["result"] == "fail"

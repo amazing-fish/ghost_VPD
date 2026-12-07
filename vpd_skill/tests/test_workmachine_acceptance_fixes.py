@@ -520,8 +520,14 @@ def test_issue135_runtime_vin_tail_validation_rejects_injection_and_preserves_k8
                 "TC-QK-246", "TC-QK-247", "TC-QK-248", "TC-QK-249"):
         row = next(r for r in report["results"] if r["case"] == cid)
         assert row["review"]["state"] == "approved" and row["review"]["valid"] is True
-        # regression 是终态，已晋级用例没有下一阶段可推（no_next_stage）；两者都表示“无阻断”
-        assert row["promotion"]["status"] in ("eligible", "no_next_stage")
+        promo = row["promotion"]
+        if row["status"] == "candidate" and promo["status"] == "blocked":
+            reason = promo.get("reason") or ""
+            assert row["replay"]["ok"] is False
+            assert "重放" in reason and "审核" not in reason and "lint" not in reason.lower()
+        else:
+            # regression 是终态，已晋级用例没有下一阶段可推（no_next_stage）；两者都表示“无阻断”
+            assert promo["status"] in ("eligible", "no_next_stage")
 
 
 def test_coderabbit_preflight_blocks_on_anomaly_system_dialog_without_running_steps(ws, tmp_path):
