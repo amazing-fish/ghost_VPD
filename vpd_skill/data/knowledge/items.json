@@ -2805,7 +2805,7 @@
       "id": "K-QK-IDX-246",
       "kind": "requirement",
       "subject": "qiankun_hm.k89_batch.246",
-      "statement": "候选子范围：输入园区关键词并显式提交搜索后，实际查询值正确，独立唯一结果行显示该园区名称、当前位置、车位数和楼层；不能只用输入文字或邻行字段证明命中。",
+      "statement": "候选子范围（2026-12-07 GATE-246-SPLIT 裁定拆分）：支持区域列表页当前园区唯一行显示园区名称、当前位置、车位数和楼层；进入独立搜索页输入园区关键词并显式提交搜索后，搜索页输入框实际查询值正确，独立搜索结果行命中该园区名称子串；不能只用输入框文字或邻行字段证明命中。",
       "applies_to": {
         "app": "qiankun_hm"
       },
@@ -2835,6 +2835,13 @@
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
           "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+        },
+        {
+          "ts": "2026-12-07T10:53:00Z",
+          "event": "human_ruling_applied",
+          "by": "用户（Mode A 审批回执 GATE-246-SPLIT / DEC-246 @ main 1ed43013）",
+          "previous_statement": "候选子范围：输入园区关键词并显式提交搜索后，实际查询值正确，独立唯一结果行显示该园区名称、当前位置、车位数和楼层；不能只用输入文字或邻行字段证明命中。",
+          "why": "2.0.4.100 实机复核（#355）确认 SearchParkingPage 结果行仅显示园区名称、完整字段位于支持区域列表页；经用户签字授权 GATE-246-SPLIT 按新版页面职责拆分判据，不降低核验强度。"
         }
       ],
       "confirmed_by": "用户（当前会话）",
@@ -2885,7 +2892,7 @@
       "id": "K-QK-IDX-248",
       "kind": "requirement",
       "subject": "qiankun_hm.k89_batch.248",
-      "statement": "当前园区由度金闽园地下停车场的名称行显示位置图标及当前位置；其他园区的公里距离只属于其自己的列表行。当前场景下华为练秋湖研发中心的63.7km不是当前园区距离。不据此证明图标像素形状、真实测距或车辆图内。",
+      "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
       "applies_to": {
         "app": "qiankun_hm"
       },
@@ -2922,6 +2929,13 @@
           "by": "用户（Issue #335 裁定 / amazing-fish）",
           "previous_app_version": "1.0.26.100",
           "why": "Issue #335 用户裁定「version 并不重要，最多保留两类样式匹配，持续迭代」：业务需求本身归属 app=qiankun_hm 全局适用，移除 app_version 硬绑定；两类 UI 样式（style_a/style_b）由 qiankun_hm/states.json 与 targets.json 定位层承接，解除 2.0.4.102 等小版本升级导致的 A1 恒 pending 死锁。"
+        },
+        {
+          "ts": "2026-12-07T10:53:00Z",
+          "event": "human_ruling_applied",
+          "by": "用户（Mode A 审批回执 DEC-248 @ main 1ed43013）",
+          "previous_statement": "当前园区由度金闽园地下停车场的名称行显示位置图标及当前位置；其他园区的公里距离只属于其自己的列表行。当前场景下华为练秋湖研发中心的63.7km不是当前园区距离。不据此证明图标像素形状、真实测距或车辆图内。",
+          "why": "经用户签字确认 DEC-248 跨园区口径：参考园区在自身列表行显示正数距离，同时兼容近距米（含 <100m）与远距公里（km），拒接零值与错行归属。"
         }
       ],
       "confirmed_by": "用户（当前会话）",

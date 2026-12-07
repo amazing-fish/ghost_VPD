@@ -39,7 +39,8 @@ def _read(ws, case_id, step_id, tree):
     case = ws.load_case(case_id)
     app = ws.app(case["app"])
     step = next(s for s in case["steps"] if s["id"] == step_id)
-    target = Params(case["test_data"], {}, "synthetic").subst(step["target"])
+    _, raw_target = app.target(step["target"])
+    target = Params(case["test_data"], {}, "synthetic").subst(raw_target)
     loc = resolve("synthetic-case-read", target, tree, None, app.dir)
     if loc["status"] != "found":
         return loc["status"], None
@@ -109,7 +110,7 @@ def test_historical_acceptance_stays_valid_across_state_tuning_but_blocks_escala
 
 @pytest.mark.parametrize("case_id,step_id,typ,good_fields,anchor_only", [
     ("TC-QK-241", "S_COUNT", "Row", ["泊车代驾", "共 695 个"], ["泊车代驾"]),
-    ("TC-QK-246", "S_PARK_RESULT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
+    ("TC-QK-246", "S_LIST_ROW", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
     ("TC-QK-248", "S_CURRENT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
     ("TC-QK-249", "S_INFO_COUNT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
     ("TC-QK-249", "S_INFO_FLOORS", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
@@ -177,18 +178,36 @@ def test_issue340_track15_204_support_area_and_cross_park_reads(ws):
         st = next(s for s in c245["steps"] if s["id"] == sid)
         assert "当前位置" in st["expect_text"]
 
-    # TC-QK-246: live-filter TextInput (no submit button S16) & cross-park query/result reads
+    # TC-QK-246 (GATE-246-SPLIT): S_LIST_ROW checks Support-Area full row; S16 submit + SearchParkingPage query/result
     c246 = ws.load_case("TC-QK-246")
-    assert all(s["id"] != "S16" for s in c246["steps"])
+    assert any(s["id"] == "S16" for s in c246["steps"])
     assert any(s["id"] == "R_PARK" and s["target"] == "qk_home_park_name" for s in c246["steps"])
     support_tree = _tree([
         {"attributes": {"type": "TextInput", "id": "", "hint": "请输入停车场名称", "text": park, "bounds": "[236,100][963,180]"}, "children": []},
         _row(park, ["当前位置", "共 748 个", "可用 L1、B1/共 2 层"], 220, "ListItem"),
     ])
-    st_q, m_q = _read(ws, "TC-QK-246", "S_PARK_QUERY", support_tree)
+    st_list, m_list = _read(ws, "TC-QK-246", "S_LIST_ROW", support_tree)
+    assert st_list == "found" and m_list["value"] == park
+
+    search_tree = _tree([
+        {
+            "attributes": {"type": "RelativeContainer", "id": "SearchParkingPage", "bounds": "[0,0][1008,2232]"},
+            "children": [
+                {"attributes": {"type": "SearchField", "id": "__SearchField__search_input", "hint": "请输入停车场名称", "text": park, "bounds": "[236,160][750,260]"}, "children": []},
+                {"attributes": {"type": "Button", "id": "__SearchField__Button__search_input", "text": "搜索", "bounds": "[760,160][960,260]"}, "children": []},
+                {
+                    "attributes": {"type": "List", "bounds": "[0,300][1008,800]"},
+                    "children": [
+                        _row(f"{park}地下停车场", [], 320, "ListItem"),
+                    ],
+                },
+            ],
+        },
+    ])
+    st_q, m_q = _read(ws, "TC-QK-246", "S_PARK_QUERY", search_tree)
     assert st_q == "found" and m_q["value"] == park
-    st_r, m_r = _read(ws, "TC-QK-246", "S_PARK_RESULT", support_tree)
-    assert st_r == "found" and m_r["value"] == park
+    st_r, m_r = _read(ws, "TC-QK-246", "S_PARK_RESULT", search_tree)
+    assert st_r == "found" and park in m_r["value"]
 
     # TC-QK-249: cross-park count + floor reads on 2.0.4.102 Support-Area row
     for sid, expected in (("S_INFO_COUNT", "748"), ("S_INFO_FLOORS", "可用 L1、B1/共 2 层")):
@@ -351,4 +370,96 @@ def test_issue355_204_tc245_clickable_row_and_tc248_cross_park_distance(ws):
         ev_bad = evaluate_assertion(a2, {"S_DISTANCE": {"outcome": "passed", "measurement": m_bad}},
                                     lambda _, tt=t: (observed, tt), kn, app)
         assert ev_bad["result"] == "fail" and ev_bad["observed_holds"] is False
+
+
+def test_gate246_split_and_dec248_signoff_verification(ws):
+    """Mode A GATE-246-SPLIT & DEC-248: verify updated knowledge history, TC-QK-246 split assertions, and anti-leak guards."""
+    kn = KnowledgeStore(ws.root).bind({"app": "qiankun_hm"})
+    app = ws.app("qiankun_hm")
+
+    for kid, stmt_marker, hist_marker in (
+        ("K-QK-IDX-246", "GATE-246-SPLIT", "GATE-246-SPLIT"),
+        ("K-QK-IDX-248", "近距米/<100m", "DEC-248"),
+    ):
+        item = kn.get(kid)
+        assert item["status"] == "confirmed", kid
+        assert stmt_marker in item["statement"], kid
+        assert any(
+            h.get("event") == "human_ruling_applied" and hist_marker in (h.get("by", "") + h.get("why", ""))
+            for h in item.get("history") or []
+        ), kid
+
+    c246 = ws.load_case("TC-QK-246")
+    assert lint(c246, app, kn, ws.policy(), runs_dir=None) == []
+    assert review_status(ws, c246, kn)["state"] == "approved"
+
+    steps_by_id = {s["id"]: s for s in c246["steps"]}
+    assert steps_by_id["S14"]["expect_text"] == "^搜索$"
+    assert "S_SEARCH_READY" not in steps_by_id
+    assert "SearchParkingPage" in steps_by_id["S16"]["target"]["strategies"][0]["value"]
+
+    park = "金桥出口加工区"
+
+    def _make_search_page_tree(field_text, result_texts):
+        list_items = [
+            {
+                "attributes": {"type": "ListItem", "bounds": f"[46,{320 + i * 160}][962,{450 + i * 160}]"},
+                "children": [
+                    {"attributes": {"type": "Text", "text": txt, "bounds": f"[46,{340 + i * 160}][700,{400 + i * 160}]"}, "children": []},
+                ],
+            }
+            for i, txt in enumerate(result_texts)
+        ]
+        return UiTree({
+            "attributes": {"type": "Column", "bounds": "[0,0][1008,2232]"},
+            "children": [
+                # Stale Support-Area input outside SearchParkingPage must be ignored by SearchParkingPage container scoping.
+                {"attributes": {"type": "TextInput", "id": "__SearchField__search_input", "hint": "请输入停车场名称", "text": "旧残留", "bounds": "[236,80][750,150]"}, "children": []},
+                {
+                    "attributes": {"type": "RelativeContainer", "id": "SearchParkingPage", "bounds": "[0,0][1008,2232]"},
+                    "children": [
+                        {"attributes": {"type": "SearchField", "id": "__SearchField__search_input", "hint": "请输入停车场名称", "text": field_text, "bounds": "[236,160][750,260]"}, "children": []},
+                        {"attributes": {"type": "Button", "id": "__SearchField__Button__search_input", "text": "搜索", "bounds": "[760,160][960,260]"}, "children": []},
+                        {"attributes": {"type": "List", "bounds": "[0,300][1008,1600]"}, "children": list_items},
+                    ],
+                },
+            ],
+        })
+
+    a1 = next(a for a in c246["assertions"] if a["id"] == "A1")
+    a2 = next(a for a in c246["assertions"] if a["id"] == "A2")
+    observed = {"obs_id": "obs-search", "fresh": True, "tree": {"status": "ok", "path": "synthetic.json"}}
+
+    def _steps(obs_id):
+        return {
+            "R_PARK": {
+                "action": "read",
+                "outcome": "passed",
+                "final_obs": "obs-home",
+                "measurement": {"name": "current_park", "value": park},
+                "read_binding": {"status": "available", "obs": "obs-home", "value": park},
+            },
+            "S_PARK_QUERY": {"action": "read", "outcome": "passed", "final_obs": obs_id},
+            "S_PARK_RESULT": {"action": "read", "outcome": "passed", "final_obs": obs_id},
+        }
+
+    # Verify S16 button + A1 pass + A2 pass on genuine SearchParkingPage hit
+    good_tree = _make_search_page_tree(park, [f"{park}地下停车场"])
+    s16_loc = resolve("S16", steps_by_id["S16"]["target"], good_tree, None, app.dir)
+    assert s16_loc["status"] == "found" and s16_loc["strategy_index"] == 0
+    assert evaluate_assertion(a1, _steps("obs-search"), lambda _: (observed, good_tree), kn, app)["result"] == "pass"
+    assert evaluate_assertion(a2, _steps("obs-search"), lambda _: (observed, good_tree), kn, app)["result"] == "pass"
+
+    # Wrong actual input query in SearchParkingPage -> A1 fails
+    mismatch_tree = _make_search_page_tree("其他园区", [f"{park}地下停车场"])
+    assert evaluate_assertion(a1, _steps("obs-search"), lambda _: (observed, mismatch_tree), kn, app)["result"] == "fail"
+
+    # Unrelated result ListItem ("反馈 上海 搜索") -> A2 fails even though input box has park name
+    unrelated_tree = _make_search_page_tree(park, ["反馈 上海 搜索"])
+    assert evaluate_assertion(a2, _steps("obs-search"), lambda _: (observed, unrelated_tree), kn, app)["result"] == "fail"
+
+    # Empty result list -> A2 cannot pass from SearchField input text (remains undeterminable)
+    empty_result_tree = _make_search_page_tree(park, [])
+    ev_empty = evaluate_assertion(a2, _steps("obs-search"), lambda _: (observed, empty_result_tree), kn, app)
+    assert ev_empty["result"] == "undeterminable" and ev_empty.get("observed_holds") is not True
 
