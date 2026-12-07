@@ -37,6 +37,12 @@ def stale(obs) -> bool:
     return not obs or obs.get("fresh") is False or (obs.get("tree") or {}).get("status") == "stale"
 
 
+def usable_tree(obs, tree) -> bool:
+    """观测新鲜、无页面级采集错误且 UI 树状态为 ok 时方可用于语义判定。"""
+    return bool(not stale(obs) and not (obs.get("page") or {}).get("observation_error")
+                and tree is not None and getattr(tree, "status", None) == "ok")
+
+
 def observation_tree_relative(observed: dict, obs_id: str) -> str:
     """Only the two collector-owned filenames in this observation are selectable."""
     import re

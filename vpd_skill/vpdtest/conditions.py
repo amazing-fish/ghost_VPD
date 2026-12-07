@@ -10,6 +10,10 @@ import math
 import re
 from json import JSONDecodeError
 
+from .locate import resolve
+from .outcomes import PASSED, collection_error, stale as _stale
+from .safety import TREE_KINDS
+
 KINDS = {"page", "account", "vehicle", "task"}
 CHECKS = {"text_present", "text_present_any", "target_present", "state_is"}
 REQUIRED_SCOPE = {"page": set(), "account": {"account"}, "vehicle": {"vehicle"}, "task": {"vehicle", "task"}}
@@ -26,7 +30,6 @@ def definitions(case: dict, app):
 
 
 def _tree_target_problems(ref, app, field):
-    from .safety import TREE_KINDS
     target = app.targets.get(ref) if isinstance(ref, str) and ref else None
     strategies = target.get("strategies") if isinstance(target, dict) else None
     if (not isinstance(strategies, list) or not strategies
@@ -151,7 +154,6 @@ def _visible_evidence(tree, node) -> bool:
 
 
 def _target_evidence(ref, obs, tree, app, stage):
-    from .locate import resolve
     evidence = {"target": ref, "locate": "unavailable"}
     if tree is None or tree.status != "ok":
         return None, evidence, None
@@ -285,8 +287,6 @@ def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, t
     status=true/false describes the guard expression, value is the measured fact.
     Unknown, stale, conflict and errors never authorize a skipped product check.
     """
-    from .outcomes import PASSED, collection_error
-    from .outcomes import stale as _stale
     referenced = guard if isinstance(guard, dict) else {}
     record = {"condition": referenced.get("condition"), "equals": referenced.get("equals"),
               "status": "unknown", "value": None, "source": "observation", "target_obs": (obs or {}).get("obs_id"),

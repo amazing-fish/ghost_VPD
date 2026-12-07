@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from .outcomes import iter_case_steps
+from .outcomes import iter_case_steps, stale
 from .safety import TREE_KINDS
 
 READ_REF = re.compile(r"\$\{read:([A-Za-z0-9_-]+)\}")
@@ -172,8 +172,7 @@ def qualify(tree, loc, step, obs, measurement):
     """Leave historical measurements alone; grant only a strict self-read source."""
     out = {"status": "unavailable", "obs": obs.get("obs_id"), "reason": "读取须来自新鲜、唯一树定位的 self 子树"}
     if (step.get("read_scope") != "self" or loc.get("basis") != "tree"
-            or loc.get("status") != "found" or not tree or tree.status != "ok"
-            or obs.get("fresh") is False or (obs.get("tree") or {}).get("status") == "stale"):
+            or loc.get("status") != "found" or not tree or tree.status != "ok" or stale(obs)):
         return out
     attempt = next((a for a in loc.get("attempts", []) if a.get("status") == "found"), None) or {}
     hit = attempt.get("node")

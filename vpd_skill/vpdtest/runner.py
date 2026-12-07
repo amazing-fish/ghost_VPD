@@ -6,7 +6,12 @@ from typing import Optional
 from . import __version__
 from . import layout as layout_mod
 from . import safety as safety_mod
+from . import sysdialog as sysdialog_mod
+from . import unlock as unlock_mod
+from .capability_runtime import CHALLENGE_HALT_STATUSES
 from .cases import (
+    assertion_spec_hash,
+    assertions_semantic_hash,
     case_capability_authorizations,
     condition_issues,
     content_hash,
@@ -26,6 +31,7 @@ from .outcomes import PASSED, load_observation
 from .params import Params
 from . import runtime_data
 from .report import render_run
+from .run_diagnostic import RunDiagnostic
 from .util import now_iso, read_json, read_jsonl, write_json
 from .verdict import (
     ATTR_LABEL,
@@ -88,7 +94,6 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         oracle_guards(item.get("oracle_refs", []), knowledge)  # 定义错误在任何设备操作之前拒绝。
     context = review_context(ws, app)
     asset_review = (require_review if require_asset_review else review_status)(ws, case, knowledge, app, policy, context)
-    from .run_diagnostic import RunDiagnostic
     diagnostic = RunDiagnostic()
     try:
         store = RunStore(ws.runs_dir, run_id, kind="run", on_allocated=diagnostic.allocated)
@@ -121,9 +126,8 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         screen_checks = {"screen_awake", "screen_unlocked"}
         if envc["ok"] and not any(c.get("execution_error") for c in pre["checks"]) and any(c["check"] in screen_checks and not c["ok"] for c in pre["checks"]) and all(
                 c["ok"] for c in pre["checks"] if c["check"] not in screen_checks):
-            from .unlock import unlock_device
             before_checks = [dict(c) for c in pre["checks"]]
-            unlocked = unlock_device(ws, device, store, dispatcher=ctx.dispatcher)
+            unlocked = unlock_mod.unlock_device(ws, device, store, dispatcher=ctx.dispatcher)
             if unlocked["status"] == "unlocked":
                 pre = device.preflight(app.bundle)
                 facts = run_facts(app, pre, declared)
@@ -140,8 +144,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         # preflight 全绿却两次阻塞 S1）。先按窗口名快查已登记弹窗，命中才做整屏诊断并用原子能力关闭；
         # 未命中/查询失败不阻塞，动作后的 unobservable 恢复会用完整诊断兜底。
         if pre.get("ok") and envc["ok"]:
-            from .sysdialog import preflight_dialog_check
-            pre["system_dialog"] = preflight_dialog_check(ws, device, store, dispatcher=ctx.dispatcher,
+            pre["system_dialog"] = sysdialog_mod.preflight_dialog_check(ws, device, store, dispatcher=ctx.dispatcher,
                                                          dialogs=ctx.observer.dialogs, app_id=app.id)
             dialog = pre["system_dialog"]
             dispatches = dialog.get("dispatches", [dialog["dismiss"]] if "dismiss" in dialog else [])
@@ -290,7 +293,6 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 if ctx.motion.locked() or (ctx.motion.armed and (case.get("safety") or {}).get("stop_at_end", True)):
                     safety_stops.append(safety_mod.safe_stop(ex, "motion_timeout" if ctx.motion.locked()
                                                              else "case_end_still_moving"))
-                from .capability_runtime import CHALLENGE_HALT_STATUSES
                 cap_challenge_halt = (
                     halted is not None
                     and halted.get("capability_status") in CHALLENGE_HALT_STATUSES
@@ -338,7 +340,6 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 bind_step_scenes(result.get("sub_steps") or [], result.get("oracle_refs") or inherited)
         bind_step_scenes(steps)
 
-        from .cases import assertion_spec_hash
         assertions = [
             evaluate_assertion(
                 runtime_data.bind_assertion(a, runtime_values),
@@ -365,7 +366,6 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                       else "未按已知特征复现：可能已修复、路径变化或本次被其他问题挡住，需人工核对"}
         refs = sorted({r for x in case.get("assertions", []) + [s for s, _, _ in iter_case_steps(case, app)]
                        for r in x.get("oracle_refs", [])})
-        from .cases import assertions_semantic_hash
         run = {"run_id": store.run_id, "skill_version": __version__, "started": started, "finished": now_iso(),
                "validation_level": "offline_replay" if device.kind == "replay" else "real_device",
                "case": {"id": case["id"], "title": case.get("title"), "version": case.get("version"),

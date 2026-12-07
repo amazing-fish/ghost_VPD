@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 
+from .verdict import LABEL as VERDICT_LABEL
+
 OUTCOME = {"passed": "通过", "passed_after_adaptation": "通过（定位适配）", "passed_after_recovery": "通过（经恢复）",
            "fail_candidate": "失败候选", "error": "执行错误", "blocked": "阻塞", "not_run": "未执行",
            "skipped": "未执行（操作条件不满足）", "pending": "待确认"}
-RESULT = {"pass": "通过", "fail": "失败", "pending": "待确认", "undeterminable": "不可判定", "not_run": "未执行",
-          "passed": "通过", "failed": "失败", "error": "执行错误", "blocked": "阻塞", "not_verified": "未验证",
-          "not_applicable": "不涉及"}
+RESULT = {**VERDICT_LABEL, "pass": "通过", "fail": "失败", "undeterminable": "不可判定",
+          "not_run": "未执行", "not_verified": "未验证"}
 CONDITION = {"true": "满足", "false": "明确不满足", "unknown": "未知", "error": "取证异常"}
 
 

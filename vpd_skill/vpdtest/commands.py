@@ -7,21 +7,30 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from . import __version__, cases as case_mod, search as search_mod
+from . import __version__, cases as case_mod, scope_inspection as scope_inspection_mod, search as search_mod, unlock as unlock_mod
+from .capability_runtime import validate_vin_tail
+from .case_readiness import readiness
+from .case_templates import build_case
 from .execute import Executor
 from .experience import ExperienceStore
 from .explore import explore
 from .knowledge import KnowledgeStore, import_repo_selectors
+from .login import login_app
 from .observe import RunStore, observation_number
 from .outcomes import PASSED
 from .params import Params
+from .review_routing import route
 from .runner import run_case
 from .session import (IDENTITY_KEYS, SessionMismatch, append_blocker, dispatched, effect_unknown, from_session, next_seq,
-                      parse_select, summarize, trail, session_lock, step_options, swipe_options_error,
-                      relative_swipe_options)
+                      parse_select, relative_scope_target, relative_swipe_options, session_lock, step_options,
+                      summarize, swipe_options_error, swipe_scope_definition_error, trail)
+from .sysdialog import diagnose_cover, load_dialogs, resolve_screen_cover
 from .templates import crop
 from .transient import options_error as transient_options_error
-from .util import append_jsonl, now_iso, read_json, read_jsonl, write_json
+from .util import (SecretFormatError, append_jsonl, extract_secret_strings, now_iso, read_json, read_jsonl,
+                   unwrap_secret_value, write_json)
+from .verdict import project_assertions
+from .vpd_nav import enter_vpd_app, search_spot_app, start_plan_app, switch_vehicle_app
 from .workspace import RunContext, Workspace
 
 
@@ -46,14 +55,12 @@ def cmd_doctor(ws: Workspace, a) -> dict:
 
 
 def cmd_unlock(ws: Workspace, a) -> dict:
-    from .unlock import unlock_device
     store = RunStore(ws.runs_dir, kind="unlock")
     dev = ws.device(a.device)
-    return {"run": store.run_id, **unlock_device(ws, dev, store, getattr(a, "lock_secret", None))}
+    return {"run": store.run_id, **unlock_mod.unlock_device(ws, dev, store, getattr(a, "lock_secret", None))}
 
 
 def cmd_login(ws: Workspace, a) -> dict:
-    from .login import login_app
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="login")
     dev = ws.device(a.device)
@@ -68,8 +75,6 @@ def cmd_login(ws: Workspace, a) -> dict:
 
 
 def cmd_switch_vehicle(ws: Workspace, a) -> dict:
-    from .capability_runtime import validate_vin_tail
-    from .vpd_nav import switch_vehicle_app
     vin_tail = validate_vin_tail(a.vin_tail)
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="switch_vehicle")
@@ -84,8 +89,6 @@ def cmd_switch_vehicle(ws: Workspace, a) -> dict:
 
 
 def cmd_enter_vpd(ws: Workspace, a) -> dict:
-    from .capability_runtime import validate_vin_tail
-    from .vpd_nav import enter_vpd_app
     raw_vin = getattr(a, "vin_tail", None)
     vin_tail = validate_vin_tail(raw_vin) if raw_vin is not None else None
     app = ws.app(a.app)
@@ -102,11 +105,7 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
     )
 
 
-
-
 def cmd_search_spot(ws: Workspace, a) -> dict:
-    from .capability_runtime import validate_vin_tail
-    from .vpd_nav import search_spot_app
     raw_vin = getattr(a, "vin_tail", None)
     vin_tail = validate_vin_tail(raw_vin) if raw_vin is not None else None
     app = ws.app(a.app)
@@ -125,8 +124,6 @@ def cmd_search_spot(ws: Workspace, a) -> dict:
 
 
 def cmd_start_plan(ws: Workspace, a) -> dict:
-    from .capability_runtime import validate_vin_tail
-    from .vpd_nav import start_plan_app
     raw_vin = getattr(a, "vin_tail", None)
     vin_tail = validate_vin_tail(raw_vin) if raw_vin is not None else None
     app = ws.app(a.app)
@@ -147,7 +144,6 @@ def cmd_sysdiag(ws: Workspace, a) -> dict:
     """只读整屏诊断：窗口表 + 整屏布局树 + 截图（APP 白名单） + 已登记系统弹窗比对。
     用途：登记新系统弹窗时取证；排查"preflight 全绿但屏幕被盖住"的现场。
     --dismiss 时对命中且已评审（class=benign, review=reviewed）的弹窗执行原子能力关闭。"""
-    from .sysdialog import diagnose_cover, load_dialogs, resolve_screen_cover
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="sysdiag")
     dev = ws.device(a.device)
@@ -238,7 +234,6 @@ def _open_session(ws, a):
 
 
 def _secret_names(ws) -> set:
-    from .util import SecretFormatError, unwrap_secret_value
     names = {k[len("VPD_SECRET_"):] for k, v in os.environ.items() if k.startswith("VPD_SECRET_") and v}
     for k, raw in (ws.config.get("secrets") or {}).items():
         try:
@@ -251,7 +246,6 @@ def _secret_names(ws) -> set:
 
 def _session_params(ws, ctx, store) -> None:
     """加载外置密钥引用，仅用于参数和可复用输入分类；不修改或扣留现场证据。"""
-    from .util import extract_secret_strings
     names = _secret_names(ws)
     if names:
         p = Params({n: {"secret": n} for n in names}, ws.config.get("secrets"), store.run_id)
@@ -338,7 +332,6 @@ def _capture_request(a):
 
 
 def cmd_act(ws: Workspace, a) -> dict:
-    from .session import relative_scope_target, swipe_scope_definition_error
     sdir = _session_dir(ws, a.session)
     error = swipe_options_error(vars(a))
     if error is None and relative_scope_target(vars(a)) is not None:
@@ -404,7 +397,6 @@ def _cmd_act(ws: Workspace, a) -> dict:
 
 
 def _act_step(ctx, store, a, step_id: str) -> dict:
-    from .session import swipe_scope_definition_error
     error = swipe_options_error(vars(a)) or swipe_scope_definition_error(vars(a), ctx.app)
     if error:
         raise ValueError(error)
@@ -585,9 +577,7 @@ def _run_brief(run: dict) -> dict:
             "action_required": v.get("action_required"), "product_failed": v.get("product_failed"),
             "product_verdict": v.get("product_verdict"), "execution": v.get("execution"),
             "coverage": v.get("coverage"),
-            "assertions": [{k: a[k] for k in ("id", "at", "type", "result", "advisory", "verified", "guard",
-                                              "oracle_refs", "reason", "evidence") if k in a}
-                           for a in run.get("assertions", [])],
+            "assertions": project_assertions(run.get("assertions", [])),
             "operation_conditions": _operation_conditions(run.get("steps", []))
                                     + _operation_conditions(run.get("cleanup", []), phase="cleanup"),
             "not_verified": [x["id"] for x in v.get("not_verified") or []], "known_issue": v.get("known_issue"),
@@ -736,10 +726,10 @@ def cmd_case(ws: Workspace, a) -> dict:
         # Reject unusable identities before loading dependencies, sources or taking locks.
         case_mod.validate_case_id(a.new_id)
     if a.case_cmd == "inspect-scope":
-        from .scope_inspection import inspect_saved_scope, read_scope_input
-        return inspect_saved_scope(ws.app("qiankun_hm"), read_scope_input(a.input), a.evidence_dir, a.obs_id)
+        return scope_inspection_mod.inspect_saved_scope(
+            ws.app("qiankun_hm"), scope_inspection_mod.read_scope_input(a.input), a.evidence_dir, a.obs_id
+        )
     if a.case_cmd == "instantiate":
-        from .case_templates import build_case
         app = ws.app("qiankun_hm")
         case = build_case(app, read_json(a.input))
         knowledge, policy = KnowledgeStore(ws.root), ws.policy()
@@ -764,7 +754,6 @@ def cmd_case(ws: Workspace, a) -> dict:
                 "asset_review": {"required": True, "valid": False, "state": "revoked",
                                  "revocation": case["asset_review"]["revocation"]}}
     if a.case_cmd == "readiness":
-        from .case_readiness import readiness
         return readiness(ws, a.cases, to=a.to, reviewer=a.reviewer,
                          allow_offline=a.allow_offline, known_issue=a.known_issue,
                          role=a.role)
@@ -773,7 +762,6 @@ def cmd_case(ws: Workspace, a) -> dict:
         case = ws.load_case(a.case)
         return {"case": a.case, "status": case.get("status"), "asset_review": case_mod.review_status(ws, case, kn)}
     if a.case_cmd == "review-route":
-        from .review_routing import route
         case = ws.load_case(a.case)
         return {"case": a.case, **route(ws, case, kn.snapshot(), ws.app(case["app"]), ws.policy(), a.evidence_run)}
     if a.case_cmd == "approve":

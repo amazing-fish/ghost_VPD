@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import layout as layout_mod
+from .outcomes import usable_tree as usable  # noqa: F401 - canonical re-export
 from .tree import UiTree
 import inspect
 import re

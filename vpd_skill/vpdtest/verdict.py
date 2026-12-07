@@ -17,6 +17,22 @@ RANK = {"error": 0, "failed": 1, "blocked": 2, "pending": 3, "passed": 4}
 LABEL = {"passed": "通过", "not_applicable": "不涉及", "failed": "失败", "error": "执行错误", "blocked": "阻塞", "pending": "待确认"}
 ATTR_LABEL = {"product": "产品", "tool": "工具", "environment": "环境", "requirement_unclear": "需求不明确"}
 GENERIC_CRASH = "K-GEN-001"
+ASSERTION_SUMMARY_KEYS = ("id", "at", "type", "result", "advisory", "verified", "guard", "oracle_refs", "reason", "evidence")
+
+
+def project_assertions(assertions: list) -> list:
+    """CLI 与 Console 共用的单源断言摘要投影。"""
+    return [{k: a[k] for k in ASSERTION_SUMMARY_KEYS if k in a} for a in assertions or []]
+
+
+def run_summary(run: dict) -> dict:
+    """CLI / Console 共用的单源 run 结论投影（只读，不重判）。"""
+    v = run.get("verdict") or {}
+    out = {"verdict": v.get("verdict"), "verdict_label": v.get("label"), "attribution": v.get("attribution")}
+    for key in ("validation_level", "informal", "asset_review"):
+        if key in run:
+            out[key] = run[key]
+    return out
 
 
 def _execution_findings(results: list, kind: str, ancestors: tuple = (), cleanup_required=None) -> list:

@@ -10,6 +10,7 @@ import re
 import time
 from typing import Optional
 
+from . import sysdialog as sysdialog_mod
 from .capability_runtime import (
     CAPABILITY_SPECS,
     VIN_TAIL_RE,
@@ -17,15 +18,21 @@ from .capability_runtime import (
     validate_capability_spec,
 )
 from .cases import execution_structure_issues, iter_case_steps
+from .conditions import validate_input_obstruction
 from .devices import LAUNCHER, DeviceResult
 from .dispatch import auxiliary_dispatches, dispatch_effect_unknown
-from .layout import key as layout_key
-from .layout import resolve_scope
+from .layout import key as layout_key, resolve_scope
 from .locate import resolve
+from .login import login_app
+from .outcomes import PASSED, collection_error, error_attribution, execution_error, load_observation, usable_tree
+from .params import with_params
+from .readrefs import has_read_ref, qualify, resolve_text, structure_issues as read_reference_issues, used_sources
 from .session import (relative_scope_target, relative_swipe_options, swipe_options_error,
                       swipe_scope_definition_error, swipe_scope_target_error)
+from .transient import TransientCapture
 from .util import now_iso
-from .outcomes import PASSED, collection_error, error_attribution, execution_error, load_observation
+from .verdict import select_applicability
+from .vpd_nav import enter_vpd_app, search_spot_app, start_plan_app, switch_vehicle_app
 
 ENV_ERRORS = {"screen_locked", "screen_off", "device_offline", "app_missing", "tool_missing", "transport_unavailable"}
 STATUS_MAP = {
@@ -128,7 +135,6 @@ class Executor:
         return [*step.get("_condition_guards", []), *([step["when"]] if step.get("when") is not None else [])]
 
     def _operation_condition(self, step, obs, tree):
-        from .verdict import select_applicability
         ctx = self.ctx
         def load(oid):
             return load_observation(ctx.store.dir, oid)
@@ -184,7 +190,6 @@ class Executor:
     def run_step(self, step: dict, case_id: str) -> dict:
         """Operation selection never substitutes for an executed product check."""
         ctx, condition = self.ctx, None
-        from .readrefs import has_read_ref, resolve_text, structure_issues as read_reference_issues
         # Invalid references fail before observation. Selected inputs with missing
         # data cannot trigger positioning, clearing, or dialog recovery.
         if has_read_ref(step) and not ctx.safety_hold:
@@ -259,7 +264,6 @@ class Executor:
         return result
 
     def _run_step(self, step: dict, case_id: str) -> dict:
-        from .conditions import validate_input_obstruction
         att = {"n": 1, "action": step["action"], "step_id": step["id"], "_safety": bool(step.get("_safety"))}
         held = self.ctx.dispatcher.held_step(att)
         if held is not None:
@@ -310,7 +314,6 @@ class Executor:
     def _attempt(self, step: dict, n: int, case_id: str) -> dict:
         if "capture_transient" not in step:
             return self._attempt_plain(step, n, case_id)
-        from .transient import TransientCapture
         ctx = self.ctx
         # Do not start collection for a held or motion-limited attempt.
         if ctx.safety_hold or ctx.motion.locked() or ctx.actions >= ctx.policy.max_actions_per_run:
@@ -405,7 +408,6 @@ class Executor:
                 att["condition"] = loc["condition"]
             if loc["status"] != "found":
                 att["status"] = _unresolved(loc)
-                from .readrefs import used_sources
                 if step["id"] in used_sources(getattr(ctx, "read_case", None) or {}):
                     if loc["status"] == "error" and not loc.get("execution_error"):
                         att.update(status="observation_failed", obs_after=obs["obs_id"],
@@ -427,7 +429,6 @@ class Executor:
                 if not self._check_condition(step, obs, tree, "read", att, condition):
                     return att
             att["measurement"] = _measure(tree, loc, step)
-            from .readrefs import qualify, used_sources
             att["read_binding"] = qualify(tree, loc, step, obs, att["measurement"])
             ctx.store.event("measure", step=step["id"], **{k: v for k, v in att["measurement"].items() if k != "raw"})
             if att["read_binding"]["status"] == "absent":
@@ -542,7 +543,6 @@ class Executor:
         elif kind == "input":
             tid, target = self._target(step)
             raw = step.get("text", "")
-            from .readrefs import has_read_ref
             binding = getattr(ctx, "read_inputs", {}).get(step["id"]) if has_read_ref(raw) else None
             text = binding["text"] if binding else ctx.params.subst(raw, step.get("_flow_params")) if ctx.params else raw
             if binding:
@@ -896,7 +896,7 @@ class Executor:
 
         if target.get("secret") or (att.get("input") or {}).get("secret"):
             return unknown("secret_not_read")
-        if tree is None or tree.status != "ok" or obs.get("fresh") is False or collection_error(obs):
+        if not usable_tree(obs, tree) or collection_error(obs):
             return unknown("observation_unusable")
         node = _tree_node(tree, loc)
         if node is None or node.type not in ("TextInput", "TextArea", "SearchField") or not tree.shown(node):
@@ -1085,7 +1085,6 @@ class Executor:
         """取目标并代入参数（流程参数 ${param:x}、用例数据 ${var:x}）。"""
         tid, target = self.ctx.app.target(step["target"])
         if self.ctx.params is not None:
-            from .params import with_params
             target = with_params(target, self.ctx.params, step.get("_flow_params"))
         return tid, target
 
@@ -1145,7 +1144,6 @@ class Executor:
         if tid is not None:
             target = ctx.app.targets[tid]
             if ctx.params is not None:
-                from .params import with_params
                 target = with_params(target, ctx.params, step.get("_flow_params"))
             error = swipe_scope_target_error(target)
             if error:
@@ -1378,8 +1376,7 @@ class Executor:
                 "require_selected_text", "forbid_text", "forbid_text_pattern")
         signature = {key: list(spec[key]) for key in keys if key in spec}
         page, meta = obs.get("page") or {}, obs.get("tree") or {}
-        available = bool(tree is not None and tree.status == "ok" and meta.get("status") == "ok"
-                         and obs.get("fresh") is not False and not collection_error(obs))
+        available = bool(usable_tree(obs, tree) and meta.get("status") == "ok" and not collection_error(obs))
         required = list(spec.get("require_text") or [])
         texts = set(tree.visible_texts()) if available else set()
         return {"diag_only": True, "expected": expect, "signature": signature, "obs": obs["obs_id"],
@@ -1601,8 +1598,7 @@ class Executor:
             # 动作后取不到可判定的观测：先整屏诊断覆盖物。命中已登记且已评审的良性系统弹窗
             #（system_dialogs.json）时用原子能力关掉再重试；锁屏/未知覆盖物不属于允许的恢复范围。
             # 2026-10-08 真机：USB 连接方式弹窗以此路径两次阻塞 S1 后补的能力。
-            from .sysdialog import resolve_screen_cover
-            res = resolve_screen_cover(ctx.ws, ctx.device, ctx.store, dispatcher=ctx.dispatcher,
+            res = sysdialog_mod.resolve_screen_cover(ctx.ws, ctx.device, ctx.store, dispatcher=ctx.dispatcher,
                                        dialogs=ctx.observer.dialogs, app_id=ctx.app.id)
             dispatches = res.get("dispatches", [res["dismiss"]] if "dismiss" in res else [])
             rec = {"action": "dismiss_system_dialog" if "dismiss" in res else "none",
@@ -2018,7 +2014,6 @@ class Executor:
 
         try:
             if cap_name == "logged_in":
-                from .login import login_app
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 15.0
                 cap_res = login_app(
                     ctx.ws, ctx.app, ctx.device,
@@ -2031,7 +2026,6 @@ class Executor:
                     _ctx=ctx,
                 )
             elif cap_name == "vehicle_vin":
-                from .vpd_nav import switch_vehicle_app
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 15.0
                 cap_res = switch_vehicle_app(
                     ctx.ws, ctx.app, ctx.device,
@@ -2043,7 +2037,6 @@ class Executor:
                     _ctx=ctx,
                 )
             elif cap_name == "search_spot":
-                from .vpd_nav import search_spot_app
                 q_val = ctx.params.subst(spec["query"], params_local) if ctx.params else spec["query"]
                 ep_raw = spec.get("expect_park")
                 ep_val = (ctx.params.subst(ep_raw, params_local) if (ctx.params and ep_raw is not None) else ep_raw)
@@ -2059,7 +2052,6 @@ class Executor:
                     store=ctx.store, sleep=ctx.sleep, _ctx=ctx,
                 )
             elif cap_name == "start_plan":
-                from .vpd_nav import start_plan_app
                 q_raw = spec.get("query")
                 q_val = (ctx.params.subst(q_raw, params_local) if (ctx.params and q_raw) else q_raw)
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 25.0
@@ -2073,7 +2065,6 @@ class Executor:
                     store=ctx.store, sleep=ctx.sleep, _ctx=ctx,
                 )
             elif cap_name == "vpd_ready":
-                from .vpd_nav import enter_vpd_app
                 auto_login = bool(spec.get("auto_login", False))
                 vpd_auth = ctx.authorized if auto_login else (ctx.authorized - {"account_state"})
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 25.0

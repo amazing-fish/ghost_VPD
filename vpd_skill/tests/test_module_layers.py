@@ -187,9 +187,10 @@ def test_audit_entropy_script_passes_ratchet():
 
 
 def test_audit_entropy_check_ratchet_fails_closed():
-    """Verify every ratchet dimension rejects regressions (top/any cycle, deferred imports, literals)."""
+    """Verify every ratchet dimension rejects regressions (top/any cycle, deferred imports, literals, dead configs)."""
     audit = _load_audit_module()
     assert audit.MAX_SCC_COUNT == 0 and audit.MAX_SCC_MODULES == 0 and audit.LEGACY_SCCS == ()
+    assert audit.MAX_DEAD_CONFIG_KEYS == 0
     base = {
         "top_level_sccs": [],
         "sccs": [],
@@ -198,6 +199,7 @@ def test_audit_entropy_check_ratchet_fails_closed():
         "deferred_imports_internal": audit.MAX_DEFERRED_INTERNAL_IMPORTS,
         "app_id_literal_lines": audit.MAX_APP_ID_LITERAL_LINES,
         "screen_id_literal_lines": audit.MAX_SCREEN_ID_LITERAL_LINES,
+        "dead_config_keys": [],
     }
     assert audit.check_ratchet(base) == []
     assert audit.check_ratchet({**base, "top_level_sccs": [["vpdtest.a", "vpdtest.b"]]})
@@ -205,3 +207,42 @@ def test_audit_entropy_check_ratchet_fails_closed():
     assert audit.check_ratchet({**base, "deferred_imports_internal": audit.MAX_DEFERRED_INTERNAL_IMPORTS + 1})
     assert audit.check_ratchet({**base, "app_id_literal_lines": audit.MAX_APP_ID_LITERAL_LINES + 1})
     assert audit.check_ratchet({**base, "screen_id_literal_lines": audit.MAX_SCREEN_ID_LITERAL_LINES + 1})
+    assert audit.check_ratchet({**base, "dead_config_keys": ["policy.json:explore_allows"]})
+
+
+def test_track2_prb_single_source_helpers_and_zero_dead_configs():
+    """Track 2 PR-B: single-source usable/run_summary/project_assertions/labels and zero dead config keys."""
+    from types import SimpleNamespace
+    from vpdtest import observe, outcomes, report, verdict
+
+    audit = _load_audit_module()
+    assert audit.collect_entropy()["dead_config_keys"] == []
+
+    # observe.usable is canonical re-export of outcomes.usable_tree
+    assert observe.usable is outcomes.usable_tree
+    ok_tree = SimpleNamespace(status="ok")
+    assert observe.usable({"fresh": True, "page": {}, "tree": {"status": "ok"}}, ok_tree) is True
+    assert observe.usable({"fresh": False, "page": {}, "tree": {"status": "ok"}}, ok_tree) is False
+    assert observe.usable({"fresh": True, "page": {"observation_error": "offline"}}, ok_tree) is False
+    assert observe.usable({"fresh": True, "page": {}}, SimpleNamespace(status="empty")) is False
+
+    # report.RESULT inherits verdict.LABEL without drift
+    for key, label in verdict.LABEL.items():
+        assert report.RESULT[key] == label
+
+    # Single-source run_summary & project_assertions
+    summary = verdict.run_summary({
+        "verdict": {"verdict": "passed", "label": "通过", "attribution": None},
+        "validation_level": "real_device",
+        "informal": False,
+    })
+    assert summary == {
+        "verdict": "passed",
+        "verdict_label": "通过",
+        "attribution": None,
+        "validation_level": "real_device",
+        "informal": False,
+    }
+    projected = verdict.project_assertions([{"id": "A1", "result": "pass", "extra_ignored": 123}])
+    assert projected == [{"id": "A1", "result": "pass"}]
+
