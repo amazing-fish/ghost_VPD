@@ -800,6 +800,12 @@ def cmd_case(ws: Workspace, a) -> dict:
         case = case_mod.promote(ws, a.case, a.to, kn, a.reviewer, a.allow_offline, a.known_issue)
         return {"case": a.case, "status": case["status"], "product_status": case.get("product_status"),
                 "history": case["history"][-1]}
+    if a.case_cmd == "recover-known-failure":
+        case = case_mod.recover_known_failure(
+            ws, a.case, kn, reviewer=a.reviewer, basis=a.basis, allow_offline=a.allow_offline,
+        )
+        return {"case": a.case, "status": case["status"], "product_status": case.get("product_status"),
+                "history": case["history"][-1]}
     raise ValueError(a.case_cmd)
 
 

@@ -139,7 +139,7 @@ def _one(ws, cid, knowledge, policy, to, reviewer, allow_offline, known_issue,
         stage = "replay"
         basis = C.replay_basis(case)
         row["replay"] = {k: basis[k] for k in
-                         ("ok", "why", "hash", "count", "replays", "ignored", "coverage", "product", "signature", "conflicts")
+                         ("ok", "why", "hash", "count", "replays", "ignored", "coverage", "product", "signature", "conflicts", "version_diff")
                          if k in basis}
         row["replay_basis_scope"] = {
             "source": "asset_replay_records_for_current_definition",
@@ -148,6 +148,21 @@ def _one(ws, cid, knowledge, policy, to, reviewer, allow_offline, known_issue,
         product = case.get("product_status")
         row["recorded_product_status"] = ({k: product[k] for k in ("status", "issue", "signature", "since_hash")
                                            if k in product} if isinstance(product, dict) else None)
+        if row["status"] == "regression" and isinstance(product, dict) and product.get("status") == "known_failure":
+            rec = C.known_failure_recovery_basis(case)
+            if rec["ok"]:
+                try:
+                    C._verify_regression_oracles(case, rec["rows"], knowledge, allow_offline)
+                except PermissionError as exc:
+                    row["known_failure_recovery"] = {"status": "blocked", "reason": str(exc)}
+                else:
+                    row["known_failure_recovery"] = {
+                        "status": "eligible",
+                        "replays": rec["replays"],
+                        "hash": rec["hash"],
+                    }
+            else:
+                row["known_failure_recovery"] = {"status": "blocked", "reason": rec["why"]}
         row["recorded_validation_levels"] = dict(sorted(Counter(
             r.get("validation_level") if isinstance(r.get("validation_level"), str) else "unspecified"
             for r in case.get("replays", [])).items()))

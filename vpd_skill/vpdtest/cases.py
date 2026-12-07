@@ -1312,12 +1312,7 @@ def _assertion_replay_coverage(case: dict, rows: list, history: list | None = No
     return {"ok": not gaps, "coverage": evidence, "why": "；".join(gaps)}
 
 
-def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
-    """用例成熟度与产品状态分开判断（废除 content_hash / dependency_hash 对历史有效重放的连坐清空）。
-    最近一次待确认/阻塞的重放之后至少 2 次来自不同运行、结论确定的重放，且所有确定结论一致：
-    全部通过 → conforming；全部失败且失败特征相同 → known_failure（需登记缺陷单）。"""
-    h = content_hash(case)
-    history = case.get("replays", [])
+def _index_and_validate_replays(history: list) -> tuple[dict, Optional[dict]]:
     runs, differences = {}, {}
     for row in history:
         run_id = row["run_id"]
@@ -1327,17 +1322,88 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
             fields = _replay_difference_fields(runs[run_id], row)
             if fields:
                 differences.setdefault(run_id, set()).update(fields)
-    out = {"hash": h, "replays": list(runs), "count": len(runs)}
+    base = {"replays": list(runs), "count": len(runs)}
     if differences:
         conflicts = [{"run_id": run_id, "fields": sorted(fields)} for run_id, fields in differences.items()]
-        return {**out, "ok": False, "conflicts": conflicts, "why": _replay_conflict_reason(conflicts)}
+        return runs, {**base, "ok": False, "conflicts": conflicts, "why": _replay_conflict_reason(conflicts)}
     timing_issues = [{"run_id": row["run_id"], "reason": error} for row in runs.values()
                      if (error := _replay_interval(row)[2])]
     if timing_issues:
-        return {**out, "ok": False, "timing_issues": timing_issues,
-                "why": "重放运行时间无效：" + "；".join(f"{i['run_id']} ({i['reason']})" for i in timing_issues)}
+        return runs, {**base, "ok": False, "timing_issues": timing_issues,
+                      "why": "重放运行时间无效：" + "；".join(f"{i['run_id']} ({i['reason']})" for i in timing_issues)}
+    return runs, None
+
+
+def _verify_regression_oracles(case: dict, rows: list[dict], knowledge, allow_offline: bool) -> None:
+    # 判据适用性按计入晋级/恢复的重放里实际测到的事实判断（优先真机）
+    ordered = sorted(rows, key=lambda r: (r["validation_level"] == "real_device", r["ts"]))
+    for assertion in [a for a in case["assertions"] if not a.get("advisory")]:
+        aid = assertion["id"]
+        candidates = []
+        for row in ordered:
+            actual = next((a for a in (row.get("coverage") or {}).get("assertions") or [] if a.get("id") == aid), None)
+            if actual and not (actual.get("verified") is True and actual.get("applicable") is True):
+                continue
+            snapshot = next((a for a in row.get("assertions") or [] if a.get("id") == aid), {})
+            # New runs bind Oracle facts at assertion time. Never restore a
+            # business --env declaration from the legacy flat run facts.
+            facts = snapshot.get("facts")
+            if facts is None:
+                facts = row.get("oracle_facts")
+            if facts is None and "coverage" not in row:
+                facts = row.get("facts")
+            candidates.append((row, snapshot, facts or {}))
+        if not candidates:
+            if assertion.get("optional_if_read_absent") is True:
+                fallback_facts = ordered[-1].get("oracle_facts") or {}
+                st = knowledge.oracle_status(assertion["oracle_refs"], facts=fallback_facts)
+                if st["status"] != "confirmed":
+                    raise PermissionError(f"断言 {aid} 判据未全部确认：{st['reason']}")
+                continue
+            raise PermissionError(f"断言 {aid} 没有适用且已验证的判据上下文")
+        _, snapshot, facts = candidates[-1]
+        st = knowledge.oracle_status(assertion["oracle_refs"], facts=facts)
+        if st["status"] != "confirmed":
+            raise PermissionError(f"断言 {aid} 判据未全部确认：{st['reason']}")
+        # The runtime snapshot also records conditional scope and conflicts;
+        # a coarse app/build fact map cannot replace that evidence.
+        if snapshot.get("oracle") and snapshot["oracle"].get("status") != "confirmed":
+            raise PermissionError(f"断言 {aid} 重放时的判据未确认或不适用")
+    if not allow_offline and not any(r["validation_level"] == "real_device" for r in ordered):
+        raise PermissionError("没有真机重放；如确需仅凭离线回放晋级，请显式 --allow-offline 并在评审中说明")
+
+
+def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
+    """用例成熟度与产品状态分开判断（废除 content_hash / dependency_hash 对历史有效重放的连坐清空）。
+    最近一次待确认/阻塞的重放之后至少 2 次来自不同运行、结论确定的重放，且所有确定结论一致：
+    全部通过 → conforming；全部失败且失败特征相同 → known_failure（需登记缺陷单）。"""
+    h = content_hash(case)
+    history = case.get("replays", [])
+    runs, err = _index_and_validate_replays(history)
+    out = {"hash": h, "replays": list(runs), "count": len(runs)}
+    if err is not None:
+        return {"hash": h, **err}
+    stale_rows = [
+        r for r in history
+        if isinstance(r.get("hash"), str) and r.get("hash") and r.get("hash") != h
+    ]
+    stale_hashes = sorted({r["hash"] for r in stale_rows})
+
+    def _with_version_diff(payload: dict) -> dict:
+        if not stale_hashes:
+            return payload
+        stale_count = len(stale_rows)
+        vd = {
+            "current_hash": h,
+            "replays_found": stale_count,
+            "replays_bound_to": stale_hashes,
+            "action": "用例内容已变更，需在新版本下重新执行至少 2 次 --record-replay",
+        }
+        suffix = f"（另有 {stale_count} 条历史重放绑定旧内容版本 {stale_hashes}，用例内容已变更，需在新版本下重新执行至少 2 次 --record-replay）"
+        return {**payload, "version_diff": vd, "why": payload["why"] + suffix}
+
     if len(runs) < 2:
-        return {**out, "ok": False, "why": f"当前内容版本 {h} 下的重放不足 2 次（现有 {len(runs)}）"}
+        return _with_version_diff({**out, "ok": False, "why": f"当前内容版本 {h} 下的重放不足 2 次（现有 {len(runs)}）"})
     # 待确认/阻塞/含人工接管信号的重放后重新计独立重放次数；之前的确定结论仍参与全版本一致性核对。
     # 判据确认或偶发人工接管/恢复之前的运行因此不会永久挡住晋级，只要求在其完成之后完成 ≥2 次干净重放
     order = list(runs.values())  # Preserve stored history, not an execution order.
@@ -1356,12 +1422,12 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
             alert_note = "（含人工接管信号）" if any(r.get("alerts") for r in resets) else ""
             why = (f"当前内容版本 {h} 下不确定重放{alert_note}之后给出确定结论的重放只有 {len(rows)} 次："
                    f"重放不足，需至少 2 次；{_replay_time_reason(timing)}")
-        return {**out, "ok": False, "why": why}
+        return _with_version_diff({**out, "ok": False, "why": why})
     out["replays"] = [r["run_id"] for r in rows]
     coverage = _assertion_replay_coverage(case, rows, order)
     out["coverage"] = coverage["coverage"]
     if not coverage["ok"]:
-        return {**out, "ok": False, "why": "断言分支重放不足或不一致：" + coverage["why"]}
+        return _with_version_diff({**out, "ok": False, "why": "断言分支重放不足或不一致：" + coverage["why"]})
     if coverage["coverage"]:
         qualified_ids = {rid for ev in coverage["coverage"].values() for rid in ev.get("runs") or []}
         qualifying_rows = [r for r in rows if r["run_id"] in qualified_ids]
@@ -1377,6 +1443,95 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
             return {**out, "ok": True, "product": "known_failure", "signature": list(next(iter(sigs))), "rows": qualifying_rows}
         return {**out, "ok": False, "why": f"失败重放的失败特征不一致 {sorted(sigs)}：还不能稳定复现"}
     return {**out, "ok": False, "why": f"重放结论不一致或不确定 {sorted(verdicts)}：还不能稳定复测"}
+
+
+def known_failure_recovery_basis(case: dict) -> dict:
+    """DEC-248 受控恢复前置核验：regression + known_failure 须有最近一次失败/重置之后 ≥2 次干净通过重放。"""
+    if case.get("status") != "regression" or (case.get("product_status") or {}).get("status") != "known_failure":
+        return {"ok": False, "why": "仅处于 regression 且 product_status=known_failure 的用例可执行已知失败恢复"}
+    h = content_hash(case)
+    history = case.get("replays", [])
+    runs, err = _index_and_validate_replays(history)
+    if err is not None:
+        return {"hash": h, **err}
+    order = list(runs.values())
+    passed_decisive = [r for r in order if r.get("verdict") == "passed" and not has_execution_error(r) and not r.get("alerts")]
+    blockers = [r for r in order if r not in passed_decisive and not _preflight_only_replay(r)]
+    post_fix, timing = _replays_after_resets(passed_decisive, blockers)
+    if len(post_fix) < 2:
+        why = f"最近一次失败/重置之后仅 {len(post_fix)} 次干净通过重放（恢复为 conforming 须至少 2 次恢复后通过重放）"
+        if blockers and timing:
+            why += f"；{_replay_time_reason(timing)}"
+        return {"ok": False, "hash": h, "replays": [r["run_id"] for r in post_fix],
+                **({"timing": timing} if timing else {}), "why": why}
+    coverage = _assertion_replay_coverage(case, post_fix, post_fix)
+    if not coverage["ok"] or any("fail" in (ev.get("results") or ()) for ev in coverage["coverage"].values()):
+        return {"ok": False, "hash": h, "replays": [r["run_id"] for r in post_fix],
+                "coverage": coverage["coverage"], "why": "恢复期断言覆盖不足或仍含失败：" + coverage["why"]}
+    if coverage["coverage"]:
+        qualified_ids = {rid for ev in coverage["coverage"].values() for rid in ev.get("runs") or []}
+        qualifying_rows = [r for r in post_fix if r["run_id"] in qualified_ids]
+    else:
+        qualifying_rows = post_fix
+    return {"ok": True, "hash": h, "replays": [r["run_id"] for r in qualifying_rows],
+            "coverage": coverage["coverage"], "rows": qualifying_rows}
+
+
+@_case_update
+def recover_known_failure(ws, case_id: str, knowledge, *, reviewer: str, basis: str,
+                          allow_offline: bool = False, dry_run: bool = False, app=None,
+                          policy=None, context=None, engine_files=None) -> dict:
+    """将已知产品缺陷用例（regression + known_failure）在修复后受控恢复为 conforming，完整保留历史失败重放。"""
+    case = ws.load_case(case_id)
+    if dry_run:
+        case = deepcopy(case)
+    reviewer_s = reviewer.strip() if isinstance(reviewer, str) else ""
+    basis_s = basis.strip() if isinstance(basis, str) else ""
+    if not reviewer_s or not basis_s:
+        raise PermissionError("已知失败恢复必须提供非空评审人 --reviewer 与依据 --basis")
+    app = app or ws.app(case["app"])
+    policy = policy or ws.policy()
+    require_review(ws, case, knowledge, app=app, policy=policy, context=context, engine_files=engine_files)
+    issues = lint(case, app, knowledge, policy)
+    if issues:
+        raise PermissionError(f"用例存在校验问题，不能恢复：{issues}")
+    rec = known_failure_recovery_basis(case)
+    if not rec["ok"]:
+        raise PermissionError(rec["why"])
+    _verify_regression_oracles(case, rec["rows"], knowledge, allow_offline)
+    old_ps = deepcopy(case.get("product_status") or {})
+    ts = now_iso()
+    new_ps = {
+        "status": "conforming",
+        "since_hash": rec["hash"],
+        "recovered_from": {
+            "status": "known_failure",
+            "issue": old_ps.get("issue"),
+            "signature": old_ps.get("signature"),
+            "since_hash": old_ps.get("since_hash"),
+            "reviewer": reviewer_s,
+            "basis": basis_s,
+            "ts": ts,
+            "replays": rec["replays"],
+        },
+    }
+    if dry_run:
+        return {"case": case_id, "from_product_status": "known_failure", "to_product_status": "conforming",
+                "hash": rec["hash"], "replays": rec["replays"], "product_status": new_ps}
+    case["product_status"] = new_ps
+    case["history"] = case.get("history", []) + [{
+        "ts": ts,
+        "event": "known_failure_recovered",
+        "from_product_status": "known_failure",
+        "to_product_status": "conforming",
+        "known_issue": old_ps.get("issue"),
+        "by": reviewer_s,
+        "basis": basis_s,
+        "hash": rec["hash"],
+        "replays": rec["replays"],
+    }]
+    write_json(ws.case_path(case_id), case)
+    return case
 
 
 @_case_update
@@ -1411,42 +1566,7 @@ def promote(ws, case_id: str, to: str, knowledge, reviewer: Optional[str] = None
     if to == "regression":
         if not reviewer:
             raise PermissionError("晋级正式回归用例需要评审人 --reviewer")
-        # 判据适用性按计入晋级的重放里实际测到的事实判断（优先真机）
-        rows = sorted(basis["rows"], key=lambda r: (r["validation_level"] == "real_device", r["ts"]))
-        for assertion in [a for a in case["assertions"] if not a.get("advisory")]:
-            aid = assertion["id"]
-            candidates = []
-            for row in rows:
-                actual = next((a for a in (row.get("coverage") or {}).get("assertions") or [] if a.get("id") == aid), None)
-                if actual and not (actual.get("verified") is True and actual.get("applicable") is True):
-                    continue
-                snapshot = next((a for a in row.get("assertions") or [] if a.get("id") == aid), {})
-                # New runs bind Oracle facts at assertion time. Never restore a
-                # business --env declaration from the legacy flat run facts.
-                facts = snapshot.get("facts")
-                if facts is None:
-                    facts = row.get("oracle_facts")
-                if facts is None and "coverage" not in row:
-                    facts = row.get("facts")
-                candidates.append((row, snapshot, facts or {}))
-            if not candidates:
-                if assertion.get("optional_if_read_absent") is True:
-                    fallback_facts = rows[-1].get("oracle_facts") or {}
-                    st = knowledge.oracle_status(assertion["oracle_refs"], facts=fallback_facts)
-                    if st["status"] != "confirmed":
-                        raise PermissionError(f"断言 {aid} 判据未全部确认：{st['reason']}")
-                    continue
-                raise PermissionError(f"断言 {aid} 没有适用且已验证的判据上下文")
-            _, snapshot, facts = candidates[-1]
-            st = knowledge.oracle_status(assertion["oracle_refs"], facts=facts)
-            if st["status"] != "confirmed":
-                raise PermissionError(f"断言 {aid} 判据未全部确认：{st['reason']}")
-            # The runtime snapshot also records conditional scope and conflicts;
-            # a coarse app/build fact map cannot replace that evidence.
-            if snapshot.get("oracle") and snapshot["oracle"].get("status") != "confirmed":
-                raise PermissionError(f"断言 {aid} 重放时的判据未确认或不适用")
-        if not allow_offline and not any(r["validation_level"] == "real_device" for r in rows):
-            raise PermissionError("没有真机重放；如确需仅凭离线回放晋级，请显式 --allow-offline 并在评审中说明")
+        _verify_regression_oracles(case, basis["rows"], knowledge, allow_offline)
     if dry_run:
         return {"case": case_id, "from": cur, "to": to, "hash": h, "replays": basis["replays"],
                 "product_status": case.get("product_status")}

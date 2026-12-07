@@ -226,6 +226,11 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--reviewer")
     x.add_argument("--allow-offline", action="store_true")
     x.add_argument("--known-issue", help="重放稳定复现产品失败时登记的缺陷单/Issue（用例照常判失败，不改预期）")
+    x = csub.add_parser("recover-known-failure", help="将 regression+known_failure 用例在修复复验后受控恢复为 conforming")
+    x.add_argument("case")
+    x.add_argument("--reviewer", required=True)
+    x.add_argument("--basis", required=True)
+    x.add_argument("--allow-offline", action="store_true")
 
     ss = sub.add_parser("session", help="查看 observe/act 会话的完整轨迹")
     ss.add_argument("session")
