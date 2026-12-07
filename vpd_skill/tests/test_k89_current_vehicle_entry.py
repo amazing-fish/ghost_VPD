@@ -33,8 +33,16 @@ def _header(name="Different vehicle", *, clickable="true"):
 def test_k89_case_opens_header_without_assuming_target_is_selected(ws, cid, current_name):
     app = ws.app("qiankun_hm")
     case = ws.load_case(cid)
-    step = next(s for s in case["steps"] if s["id"] == "S4")
-    if step["action"] == "flow":
+    step = next((s for s in case["steps"] if s["id"] == "S4"), None)
+    if step is None:
+        assert any(
+            isinstance(cap, dict)
+            and cap.get("capability") in ("vpd_ready", "vehicle_vin")
+            and cap.get("vin_tail")
+            for cap in (case.get("requires_capabilities") or [])
+        )
+        step = next(s for s in app.flows["switch_vehicle"]["steps"] if s.get("target") == "qk_car_select")
+    elif step["action"] == "flow":
         step = next(s for s in app.flows[step["flow"]]["steps"] if s.get("target") == "qk_car_select")
     target = step["target"] if isinstance(step["target"], dict) else app.targets[step["target"]]
     tree = UiTree(_node("Stack", _header(current_name)))

@@ -22,36 +22,12 @@
     "vpd_entry",
     "route_planning"
   ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready"
+    }
+  ],
   "steps": [
-    {
-      "id": "S1",
-      "action": "stop_app",
-      "desc": "冷启动前置"
-    },
-    {
-      "id": "S2",
-      "action": "launch",
-      "expect_state": "@in_app",
-      "timeout_s": 15,
-      "desc": "拉起乾崑 APP"
-    },
-    {
-      "id": "S3",
-      "action": "tap",
-      "target": "qk_tab_car",
-      "timeout_s": 10,
-      "critical": true,
-      "desc": "进「爱车」页"
-    },
-    {
-      "id": "S4",
-      "action": "tap",
-      "target": "qk_ads",
-      "timeout_s": 15,
-      "critical": true,
-      "desc": "点 ADS 进入泊车代驾首页",
-      "expect_state": "qk_vpd_home"
-    },
     {
       "id": "S5",
       "action": "wait",

@@ -38,7 +38,8 @@ def test_230_reaches_second_search_without_backing_out_of_home(ws, tmp_path, mon
     ctx.params.vars.update({"fav_waypoint": "合成回程目标"})
     executor = Executor(ctx)
     results = []
-    for step in case["steps"][7:]:
+    s8_idx = next(i for i, s in enumerate(case["steps"]) if s["id"] == "S8")
+    for step in case["steps"][s8_idx:]:
         result = executor.run_step(step, case["id"])
         results.append(result)
         assert result["outcome"] == "passed", (step["id"], result)

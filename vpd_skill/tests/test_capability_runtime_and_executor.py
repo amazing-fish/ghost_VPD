@@ -285,12 +285,20 @@ def test_capability_validation_lint_and_zero_hash_drift_on_existing_cases(ws):
     assert any("safe_stop" in x["field"] for x in issues)
     assert any(x["field"] == "authorizations" and "account_state" in x["problem"] for x in issues)
 
-    # Existing workspace cases remain structurally clean and keep identical hashes
+    # Existing workspace cases remain structurally clean; non-adopting cases keep zero hash drift,
+    # while cases adopting non-empty requires_capabilities bind preconditions into content_hash.
+    adopted_ids = set()
     for p in sorted((ws.root / "cases").glob("*.json")):
         c = read_json(p)
         app = app_qk if c["app"] == "qiankun_hm" else app_motor
         assert cases_mod.capability_issues(c, app) == []
-        assert cases_mod.content_hash(c) == cases_mod.content_hash({k: v for k, v in c.items() if k != "requires_capabilities"})
+        without_caps = {k: v for k, v in c.items() if k != "requires_capabilities"}
+        if c.get("requires_capabilities"):
+            adopted_ids.add(c["id"])
+            assert cases_mod.content_hash(c) != cases_mod.content_hash(without_caps)
+        else:
+            assert cases_mod.content_hash(c) == cases_mod.content_hash(without_caps)
+    assert {"TC-QK-214", "TC-QK-230", "TC-QK-242"}.issubset(adopted_ids)
 
     # Capability failure also stops missing_secret cleanly through login_app reuse
     spec_lo = _build_login_world(ws.runs_dir, start="logged_out")

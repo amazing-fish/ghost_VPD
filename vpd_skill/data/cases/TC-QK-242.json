@@ -34,74 +34,13 @@
     "vehicle_selection",
     "user_data"
   ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
   "steps": [
-    {
-      "id": "S1",
-      "action": "stop_app",
-      "timeout_s": 15.0,
-      "retry": 0,
-      "critical": true,
-      "oracle_refs": [],
-      "from_session": {
-        "session": "session-k89-entry-cold-20261025",
-        "seq": 1,
-        "step": "A1",
-        "outcome": "passed",
-        "effect_unknown": false,
-        "obs_before": "obs-0001",
-        "obs_after": "obs-0002"
-      }
-    },
-    {
-      "id": "S2",
-      "action": "launch",
-      "timeout_s": 15.0,
-      "retry": 0,
-      "critical": true,
-      "oracle_refs": [],
-      "from_session": {
-        "session": "session-k89-entry-cold-20261025",
-        "seq": 2,
-        "step": "A2",
-        "outcome": "passed",
-        "effect_unknown": false,
-        "obs_before": "obs-0003",
-        "obs_after": "obs-0005"
-      },
-      "expect_state": "@in_app"
-    },
-    {
-      "id": "S4",
-      "action": "flow",
-      "flow": "switch_vehicle",
-      "params": {
-        "vin_tail": "${var:vin_tail}"
-      },
-      "timeout_s": 15.0,
-      "retry": 0,
-      "critical": true,
-      "oracle_refs": [],
-      "desc": "复用既有选车能力：从当前车型打开列表，必要时滚动，并唯一选择本轮 --data vin_tail=<尾号> 指定的目标车辆"
-    },
-    {
-      "id": "S6",
-      "action": "tap",
-      "timeout_s": 15.0,
-      "retry": 0,
-      "critical": true,
-      "oracle_refs": [],
-      "from_session": {
-        "session": "session-k89-entry-cold-20261025",
-        "seq": 6,
-        "step": "A6",
-        "outcome": "passed",
-        "effect_unknown": false,
-        "obs_before": "obs-0014",
-        "obs_after": "obs-0016"
-      },
-      "expect_state": "qk_vpd_home",
-      "target": "qk_ads"
-    },
     {
       "id": "S_SEARCH_INITIAL",
       "action": "tap",
