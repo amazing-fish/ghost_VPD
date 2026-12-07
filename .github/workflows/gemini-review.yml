@@ -20,10 +20,6 @@ on:
         default: ''
         type: string
 
-concurrency:
-  group: 'gemini-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}'
-  cancel-in-progress: true
-
 permissions:
   contents: read
   issues: write
@@ -52,6 +48,9 @@ jobs:
           startsWith(github.event.comment.body, '/gemini review')
         )
       )
+    concurrency:
+      group: 'gemini-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}'
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
