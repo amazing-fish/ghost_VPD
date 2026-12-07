@@ -110,7 +110,7 @@ def test_historical_acceptance_stays_valid_across_state_tuning_but_blocks_escala
 @pytest.mark.parametrize("case_id,step_id,typ,good_fields,anchor_only", [
     ("TC-QK-241", "S_COUNT", "Row", ["泊车代驾", "共 695 个"], ["泊车代驾"]),
     ("TC-QK-246", "S_PARK_RESULT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
-    ("TC-QK-248", "S_CURRENT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], []),
+    ("TC-QK-248", "S_CURRENT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
     ("TC-QK-249", "S_INFO_COUNT", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
     ("TC-QK-249", "S_INFO_FLOORS", "ListItem", ["当前位置", "共 695 个", "可用 L1、B1/共 2 层"], ["当前位置"]),
 ])
@@ -211,4 +211,144 @@ def test_issue355_k89_preconditions_unpinned_and_regressions_preserved(ws):
         assert case["status"] == "regression"
         assert review_status(ws, case, kn)["state"] == "approved"
         assert cases.replay_basis(case)["ok"] is True
+
+
+def test_issue355_204_tc245_clickable_row_and_tc248_cross_park_distance(ws):
+    """Issue #355: verify 2.0.4.100 clickable city Row (TC-QK-245 S11) and Jinqiao cross-park reads (TC-QK-248)."""
+    kn = KnowledgeStore(ws.root).bind({"app": "qiankun_hm"})
+    app = ws.app("qiankun_hm")
+    observed = {"obs_id": "fixture", "fresh": True, "tree": {"status": "ok", "path": "synthetic.json"}}
+
+    for cid in ("TC-QK-245", "TC-QK-248"):
+        case = ws.load_case(cid)
+        assert lint(case, app, kn, ws.policy(), runs_dir=None) == [], cid
+        assert review_status(ws, case, kn)["state"] == "approved", cid
+
+    # TC-QK-245 S11: 2.0.4.100 clickable Row parent -> strategy_index 0; 1.0.26 Column fallback -> strategy_index 1
+    c245 = ws.load_case("TC-QK-245")
+    s11_target = next(s["target"] for s in c245["steps"] if s["id"] == "S11")
+    tree_204_city = UiTree({
+        "attributes": {"type": "Column", "bounds": "[0,0][1008,2232]"},
+        "children": [
+            {
+                "attributes": {"type": "Row", "clickable": "true", "bounds": "[46,1225][179,1272]"},
+                "children": [
+                    {"attributes": {"type": "Text", "text": "上海", "clickable": "false", "bounds": "[46,1225][133,1272]"}, "children": []},
+                    {"attributes": {"type": "Image", "clickable": "false", "bounds": "[144,1231][179,1266]"}, "children": []},
+                ],
+            },
+            {
+                "attributes": {"type": "ListItem", "bounds": "[46,1800][962,1930]"},
+                "children": [
+                    {"attributes": {"type": "Text", "text": "上海交运汽车动力系统有限公司(金穗路)", "bounds": "[46,1819][839,1873]"}, "children": []},
+                ],
+            },
+        ],
+    })
+    loc_204 = resolve("S11", s11_target, tree_204_city, None, app.dir)
+    assert loc_204["status"] == "found"
+    assert loc_204["strategy_index"] == 0
+    hit_204 = next(a for a in loc_204["attempts"] if a["status"] == "found")
+    assert hit_204["node"]["type"] == "Row" and hit_204["node"]["clickable"] is True
+
+    tree_1026_city = UiTree({
+        "attributes": {"type": "Column", "bounds": "[0,0][1280,2800]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": "上海", "clickable": "false", "bounds": "[54,1775][156,1830]"}, "children": []},
+        ],
+    })
+    loc_1026 = resolve("S11", s11_target, tree_1026_city, None, app.dir)
+    assert loc_1026["status"] == "found"
+    assert loc_1026["strategy_index"] == 1
+
+    # TC-QK-248: 2.0.4.100 Jinqiao support-area list (3 ListItems per #340 §2 + #355 comment 7478659345)
+    c248 = ws.load_case("TC-QK-248")
+    a1 = next(a for a in c248["assertions"] if a["id"] == "A1")
+    a_icon = next(a for a in c248["assertions"] if a["id"] == "A_CURRENT_ICON")
+    a2 = next(a for a in c248["assertions"] if a["id"] == "A2")
+
+    def _other_row(name, dist, count, floors, y):
+        children = [{"attributes": {"type": "Text", "text": name, "bounds": f"[46,{y}][700,{y+50}]"}, "children": []}]
+        if dist is not None:
+            children.append({"attributes": {"type": "Text", "text": dist, "bounds": f"[850,{y+5}][962,{y+45}]"}, "children": []})
+        children.extend([
+            {"attributes": {"type": "Text", "text": count, "bounds": f"[58,{y+70}][279,{y+110}]"}, "children": []},
+            {"attributes": {"type": "Text", "text": floors, "bounds": f"[303,{y+70}][618,{y+110}]"}, "children": []},
+        ])
+        return {"attributes": {"type": "ListItem", "bounds": f"[46,{y}][962,{y+130}]"}, "children": children}
+
+    def _current_row(name, count, floors, y):
+        return {
+            "attributes": {"type": "ListItem", "bounds": f"[46,{y}][962,{y+130}]"},
+            "children": [
+                {
+                    "attributes": {"type": "Row", "id": "area_name", "bounds": f"[46,{y}][962,{y+60}]"},
+                    "children": [
+                        {"attributes": {"type": "Text", "text": name, "bounds": f"[46,{y}][368,{y+54}]"}, "children": []},
+                        {"attributes": {"type": "Image", "bounds": f"[770,{y+10}][810,{y+50}]"}, "children": []},
+                        {"attributes": {"type": "Text", "text": "当前位置", "bounds": f"[819,{y+7}][957,{y+47}]"}, "children": []},
+                    ],
+                },
+                {
+                    "attributes": {"type": "Row", "id": "floors", "bounds": f"[58,{y+70}][618,{y+120}]"},
+                    "children": [
+                        {"attributes": {"type": "Text", "text": count, "bounds": f"[58,{y+70}][279,{y+114}]"}, "children": []},
+                        {"attributes": {"type": "Text", "text": floors, "bounds": f"[303,{y+72}][618,{y+112}]"}, "children": []},
+                    ],
+                },
+            ],
+        }
+
+    jinqiao_tree = UiTree({
+        "attributes": {"type": "List", "bounds": "[0,0][1008,2232]"},
+        "children": [
+            _other_row("集安暂落", "<100m", "共 9 个", "可用 L1/共 1 层", 200),
+            _current_row("金桥出口加工区", "共 748 个", "可用 L1、B1/共 2 层", 400),
+            _other_row("上海交运汽车动力系统有限公司(金穗路)", "208m", "共 167 个", "可用 L1/共 1 层", 600),
+        ],
+    })
+
+    st_curr, m_curr = _read(ws, "TC-QK-248", "S_CURRENT", jinqiao_tree)
+    assert st_curr == "found" and m_curr["value"] == "金桥出口加工区 当前位置"
+    res_a1 = evaluate_assertion(a1, {"S_CURRENT": {"outcome": "passed", "measurement": m_curr}},
+                                lambda _: (observed, jinqiao_tree), kn, app)
+    assert res_a1["result"] == "pass" and res_a1["observed_holds"] is True
+
+    res_icon = evaluate_assertion(a_icon, {"S_CURRENT_ICON": {"outcome": "passed", "final_obs": "fixture"}},
+                                  lambda _: (observed, jinqiao_tree), kn, app)
+    assert res_icon["result"] == "pass" and res_icon["observed_holds"] is True
+
+    st_dist, m_dist = _read(ws, "TC-QK-248", "S_DISTANCE", jinqiao_tree)
+    assert st_dist == "found" and m_dist["value"] == "<100m"
+    res_a2 = evaluate_assertion(a2, {"S_DISTANCE": {"outcome": "passed", "measurement": m_dist}},
+                                lambda _: (observed, jinqiao_tree), kn, app)
+    assert res_a2["result"] == "pass" and res_a2["observed_holds"] is True
+
+    for valid_dist in ("208m", "63.7km"):
+        t = UiTree({
+            "attributes": {"type": "List", "bounds": "[0,0][1008,2232]"},
+            "children": [
+                _current_row("金桥出口加工区", "共 748 个", "可用 L1、B1/共 2 层", 200),
+                _other_row("参考园区", valid_dist, "共 167 个", "可用 L1/共 1 层", 400),
+            ],
+        })
+        st_d, m_d = _read(ws, "TC-QK-248", "S_DISTANCE", t)
+        assert st_d == "found" and m_d["value"] == valid_dist
+        ev = evaluate_assertion(a2, {"S_DISTANCE": {"outcome": "passed", "measurement": m_d}},
+                                lambda _, tt=t: (observed, tt), kn, app)
+        assert ev["result"] == "pass" and ev["observed_holds"] is True
+
+    for bad_dist in ("0m", "0.0km", "<0m", None):
+        t = UiTree({
+            "attributes": {"type": "List", "bounds": "[0,0][1008,2232]"},
+            "children": [
+                _other_row("集安暂落", bad_dist, "共 9 个", "可用 L1/共 1 层", 200),
+                _current_row("金桥出口加工区", "共 748 个", "可用 L1、B1/共 2 层", 400),
+            ],
+        })
+        st_bad, m_bad = _read(ws, "TC-QK-248", "S_DISTANCE", t)
+        assert st_bad == "found" and m_bad["value"] is None
+        ev_bad = evaluate_assertion(a2, {"S_DISTANCE": {"outcome": "passed", "measurement": m_bad}},
+                                    lambda _, tt=t: (observed, tt), kn, app)
+        assert ev_bad["result"] == "fail" and ev_bad["observed_holds"] is False
 

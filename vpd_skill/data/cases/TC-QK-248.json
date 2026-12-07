@@ -17,8 +17,6 @@
   ],
   "env_requirements": {},
   "test_data": {
-    "parking_area": "由度金闽园地下停车场",
-    "other_parking_area": "华为练秋湖研发中心",
     "vin_tail": {
       "runtime": true
     }
@@ -156,7 +154,7 @@
       "id": "S_READY",
       "action": "wait",
       "duration_s": 0,
-      "expect_text": "^以上为附近的泊车代驾停车场$",
+      "expect_text": "当前位置|以上为附近的泊车代驾停车场",
       "timeout_s": 15,
       "critical": true,
       "retry": 0,
@@ -172,13 +170,13 @@
         "strategies": [
           {
             "kind": "xpath",
-            "value": "//ListItem[.//Text[@text=\"${var:parking_area}\"]]"
+            "value": "//ListItem[.//Text[@text=\"当前位置\"]]"
           }
         ],
-        "source": "本轮K89实机树的结构性读数；仅读当前唯一可见容器，不读取整页凑字段"
+        "source": "2026-12-02 Issue #340 / 2026-12-07 Issue #355 实测 2.0.4.100 支持区域当前园区唯一列表行（Row[id=area_name] 含园区名 + Image + 当前位置，Row[id=floors] 含共 N 个 + 可用楼层），跨园区适用。"
       },
       "read_scope": "self",
-      "pattern": "^(由度金闽园地下停车场 当前位置)(?: |$)",
+      "pattern": "^(.+? 当前位置) 共 [1-9][0-9]* 个 可用 .+/共 [1-9][0-9]* 层$",
       "measure": "s_current",
       "critical": true,
       "retry": 0,
@@ -197,19 +195,19 @@
       "id": "S_DISTANCE",
       "action": "read",
       "target": {
-        "label": "参考园区唯一列表行",
+        "label": "非当前园区首条列表行",
         "side_effect": "read_only",
         "forbid_tap": true,
         "strategies": [
           {
             "kind": "xpath",
-            "value": "//ListItem[.//Text[@text=\"${var:other_parking_area}\"]]"
+            "value": "(//ListItem[not(ancestor-or-self::*[@visible=\"false\"]) and not(.//Text[@text=\"当前位置\"]) and .//Text[contains(@text, \"共 \") and contains(@text, \" 个\")]])[1]"
           }
         ],
-        "source": "本轮K89实机树的结构性读数；仅读当前唯一可见容器，不读取整页凑字段"
+        "source": "2026-12-02 Issue #340 / 2026-12-07 Issue #355 实测 2.0.4.100 支持区域非当前园区列表行（含园区名 + 距离如 <100m / 208m / 63.7km + 共 N 个），跨园区不写死参考园区名。"
       },
       "read_scope": "self",
-      "pattern": "^华为练秋湖研发中心 ([0-9]+(?:\\.[0-9]+)?km)(?: |$)",
+      "pattern": "^.+? (<[1-9][0-9]*(?:\\.[0-9]+)?k?m|(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)k?m)(?: |$)",
       "measure": "s_distance",
       "critical": true,
       "retry": 0,
@@ -221,7 +219,7 @@
       "id": "A1",
       "at": "S_CURRENT",
       "type": "value_present",
-      "pattern": "由度金闽园地下停车场\\ 当前位置",
+      "pattern": "^\\S.+ 当前位置$",
       "desc": "当前标识归属正确园区",
       "oracle_refs": [
         "K-QK-IDX-248"
@@ -242,18 +240,18 @@
         "strategies": [
           {
             "kind": "xpath",
-            "value": "//ListItem[.//Text[@text=\"由度金闽园地下停车场\"]]//*[@id=\"area_name\"]//Row[Text[@text=\"当前位置\"]]/Image"
+            "value": "//ListItem[.//Text[@text=\"当前位置\"]]//*[@id=\"area_name\"]//Row[Text[@text=\"当前位置\"]]/Image | //ListItem[.//Text[@text=\"当前位置\"]]//*[@id=\"area_name\"][Text[@text=\"当前位置\"]]/Image[following-sibling::*[1][self::Text and @text=\"当前位置\"]]"
           }
         ],
-        "source": "run-20261026-020259-3bef / obs-0022：当前园区area_name中位置Image与当前位置Text同属Row；只证明独立图标节点存在，不声称识别像素形状。"
+        "source": "run-20261026-020259-3bef / obs-0022（1.0.26 嵌套 Row）与 Issue #355 comment 7478659345（2.0.4.100 扁平 Row[id=area_name]：园区名 + Image + 当前位置）；只证明独立图标节点存在，不声称识别像素形状。"
       }
     },
     {
       "id": "A2",
       "at": "S_DISTANCE",
       "type": "value_present",
-      "pattern": "(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)km",
-      "desc": "另一明确园区显示正数公里距离",
+      "pattern": "^(?:<[1-9][0-9]*(?:\\.[0-9]+)?k?m|(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)k?m)$",
+      "desc": "另一明确园区在自身列表行显示正数距离（兼容近距 m / <100m 与远距 km）",
       "oracle_refs": [
         "K-QK-IDX-248"
       ]

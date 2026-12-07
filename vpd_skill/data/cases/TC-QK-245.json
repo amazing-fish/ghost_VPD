@@ -183,6 +183,10 @@
         "label": "select:text=上海",
         "strategies": [
           {
+            "kind": "xpath",
+            "value": "//Row[@clickable=\"true\"][Text[@text=\"上海\"]]"
+          },
+          {
             "kind": "text",
             "value": "上海"
           }
