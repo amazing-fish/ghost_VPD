@@ -175,6 +175,11 @@ def test_known_failure_recovery_fail_closed_gates(tmp_path):
         _make_replay_row(c_off, "run-20261207-100600-p2", verdict="passed", ts_min=6, validation_level="offline_replay"),
     ])
     write_json(ws_off.case_path(NAV_CASE), c_off)
+    inv_off_blocked = readiness(ws_off, [NAV_CASE])["results"][0]
+    assert inv_off_blocked["known_failure_recovery"]["status"] == "blocked"
+    assert "没有真机重放" in inv_off_blocked["known_failure_recovery"]["reason"]
+    inv_off_allowed = readiness(ws_off, [NAV_CASE], allow_offline=True)["results"][0]
+    assert inv_off_allowed["known_failure_recovery"]["status"] == "eligible"
     with pytest.raises(PermissionError, match="没有真机重放"):
         recover_known_failure(ws_off, NAV_CASE, kn_off, reviewer="bob", basis="offline check")
     rec_off = recover_known_failure(ws_off, NAV_CASE, kn_off, reviewer="bob", basis="offline ok", allow_offline=True)
@@ -184,7 +189,7 @@ def test_known_failure_recovery_fail_closed_gates(tmp_path):
     with pytest.raises(PermissionError, match="known_failure"):
         recover_known_failure(ws_off, NAV_CASE, kn_off, reviewer="bob", basis="twice", allow_offline=True)
 
-    # Unconfirmed oracle blocks recovery
+    # Unconfirmed oracle blocks recovery in both readiness and recover_known_failure
     ws_unconf, kn_unconf = _seed_known_failure_regression(tmp_path / "unconf")
     c_u = ws_unconf.load_case(NAV_CASE)
     bad_facts = {"app": "motor_hm", "app_version": "9.9.9"}
@@ -193,6 +198,9 @@ def test_known_failure_recovery_fail_closed_gates(tmp_path):
         _make_replay_row(c_u, "run-20261207-100600-p2", verdict="passed", ts_min=6, facts=bad_facts),
     ])
     write_json(ws_unconf.case_path(NAV_CASE), c_u)
+    inv_unconf = readiness(ws_unconf, [NAV_CASE])["results"][0]
+    assert inv_unconf["known_failure_recovery"]["status"] == "blocked"
+    assert "判据未全部确认" in inv_unconf["known_failure_recovery"]["reason"]
     with pytest.raises(PermissionError, match="判据未全部确认"):
         recover_known_failure(ws_unconf, NAV_CASE, kn_unconf, reviewer="bob", basis="scope mismatch")
 
@@ -238,6 +246,21 @@ def test_issue345_replay_basis_version_diff_when_case_content_changes(tmp_path):
     }
     assert old_hash in b2["why"]
 
+    # Mixed history (1 stale-hash + 1 current-hash replay): replays_found must count only stale rows
+    cur1 = _make_replay_row(edited, "run-20261207-100300-cur1", verdict="passed", ts_min=3, hash_override=new_hash)
+    edited["replays"] = [copy.deepcopy(r1), cur1]
+    b_mix = replay_basis(edited)
+    assert not b_mix["ok"]
+    assert b_mix["coverage"]["A1"]["count"] == 1
+    assert b_mix["version_diff"] == {
+        "current_hash": new_hash,
+        "replays_found": 1,
+        "replays_bound_to": [old_hash],
+        "action": "用例内容已变更，需在新版本下重新执行至少 2 次 --record-replay",
+    }
+    assert "另有 1 条历史重放绑定旧内容版本" in b_mix["why"]
+
+    edited["replays"] = [copy.deepcopy(r1), copy.deepcopy(r2)]
     write_json(ws.case_path(NAV_CASE), edited)
     with pytest.raises(PermissionError, match=old_hash):
         cases.promote(ws, NAV_CASE, "replay_verified", kn)

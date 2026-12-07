@@ -150,10 +150,19 @@ def _one(ws, cid, knowledge, policy, to, reviewer, allow_offline, known_issue,
                                            if k in product} if isinstance(product, dict) else None)
         if row["status"] == "regression" and isinstance(product, dict) and product.get("status") == "known_failure":
             rec = C.known_failure_recovery_basis(case)
-            row["known_failure_recovery"] = (
-                {"status": "eligible", "replays": rec["replays"], "hash": rec["hash"]}
-                if rec["ok"] else {"status": "blocked", "reason": rec["why"]}
-            )
+            if rec["ok"]:
+                try:
+                    C._verify_regression_oracles(case, rec["rows"], knowledge, allow_offline)
+                except PermissionError as exc:
+                    row["known_failure_recovery"] = {"status": "blocked", "reason": str(exc)}
+                else:
+                    row["known_failure_recovery"] = {
+                        "status": "eligible",
+                        "replays": rec["replays"],
+                        "hash": rec["hash"],
+                    }
+            else:
+                row["known_failure_recovery"] = {"status": "blocked", "reason": rec["why"]}
         row["recorded_validation_levels"] = dict(sorted(Counter(
             r.get("validation_level") if isinstance(r.get("validation_level"), str) else "unspecified"
             for r in case.get("replays", [])).items()))

@@ -1383,21 +1383,23 @@ def replay_basis(case: dict, deps: Optional[str] = None) -> dict:
     out = {"hash": h, "replays": list(runs), "count": len(runs)}
     if err is not None:
         return {"hash": h, **err}
-    stale_hashes = sorted({
-        r.get("hash") for r in history
+    stale_rows = [
+        r for r in history
         if isinstance(r.get("hash"), str) and r.get("hash") and r.get("hash") != h
-    })
+    ]
+    stale_hashes = sorted({r["hash"] for r in stale_rows})
 
     def _with_version_diff(payload: dict) -> dict:
         if not stale_hashes:
             return payload
+        stale_count = len(stale_rows)
         vd = {
             "current_hash": h,
-            "replays_found": len(history),
+            "replays_found": stale_count,
             "replays_bound_to": stale_hashes,
             "action": "用例内容已变更，需在新版本下重新执行至少 2 次 --record-replay",
         }
-        suffix = f"（另有 {len(history)} 条历史重放绑定旧内容版本 {stale_hashes}，用例内容已变更，需在新版本下重新执行至少 2 次 --record-replay）"
+        suffix = f"（另有 {stale_count} 条历史重放绑定旧内容版本 {stale_hashes}，用例内容已变更，需在新版本下重新执行至少 2 次 --record-replay）"
         return {**payload, "version_diff": vd, "why": payload["why"] + suffix}
 
     if len(runs) < 2:
