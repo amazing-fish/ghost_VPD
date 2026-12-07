@@ -53,3 +53,29 @@
 | **KC-3** | 未来 2–3 个云端 PR 引擎净增（`scripts/audit_entropy.py --base debff5c5`） | 累计 `ΔLOC ≤ 0`（净删 ≥ 200 行）且至少 2 个 PR 单 PR 净减 | 累计仍净增 `> +200 LOC` 或连续 2 PR 各增 `> +100 LOC` 且无新增回归 → 强制冻结 `vpdtest/*.py` |
 | **KC-4** | AST 结构熵硬退坡（`scripts/audit_entropy.py --json`） | SCC 模块数 `11 → ≤ 5`（目标 0）；内部延迟导入 `104 → ≤ 72` | 2 个引擎 PR 后 SCC 仍 `≥ 11` 或内部延迟导入 `> 110` → 禁合新文件/新命令，强制先斩断两条核心环边 |
 | **KC-5** | 业务特例收敛与能力层真实消费 | app 硬编码 `≤ 20`、屏名 `≤ 2`、重复正则与死配置清零；`requires_capabilities` 在回归用例中接入 `≥ 3` | 3 PR 后硬编码不降反升（`> 45` 或 `> 12`），或 `requires_capabilities` 接入仍 `0/43` 且能力层继续膨胀 → 冻结并瘦身能力层回薄封装 |
+
+---
+
+## 5. 2026-12-07 实测收敛进度与 KC-1 ~ KC-5 对账（锚定 `main@d7f4be4d`）
+
+> 增量基线：由 [`debff5c5`](https://github.com/amazing-fish/ghost_VPD/commit/debff5c529dcfbad9fe36914a108eb2643707269) 推进至 [`d7f4be4d`](https://github.com/amazing-fish/ghost_VPD/commit/d7f4be4d435ba48ccbba039cca7b6d5cedbb5480) 并叠加本轮零引擎改动 PR（`Δvpdtest_LOC = 0`）。
+
+### 结构熵棘轮实测演进
+
+| 指标 | `281e420` (11-09) | `debff5c5` (12-02) | `d7f4be4d` + 本轮 KC-5 (12-07) | 目标 / 棘轮状态 |
+| --- | ---: | ---: | ---: | --- |
+| 顶层 import SCC | 0 | 0 | **0** | 达标（上限 `0`） |
+| 全图 SCC 数量 / 模块数 | 1 / 12 | 2 / 11 | **0 / 0** | [PR #358](https://github.com/amazing-fish/ghost_VPD/pull/358) 清零并锁紧棘轮 |
+| 内部函数内延迟导入数 | 72 | 104 | **43** | 远低于目标 `≤ 72`（棘轮已锁 `43`） |
+| 引擎 `app_id` 硬编码行 | 14 | 41 | **20** | [PR #368](https://github.com/amazing-fish/ghost_VPD/pull/368) 达标（上限 `20`） |
+| 引擎 VPD 屏名硬编码行 | 1 | 10 | **0** | [PR #368](https://github.com/amazing-fish/ghost_VPD/pull/368) 清零（上限 `0`） |
+| 已知零读取死配置键 | 2 | 2 | **0** | [PR #361](https://github.com/amazing-fish/ghost_VPD/pull/361) 清零（上限 `0`） |
+| `requires_capabilities` 接入用例 | 0 / 43 | 0 / 43 | **3 / 43** | 本轮 `TC-QK-214/230/242` 草案落盘并受 Tier-0 CI 守卫 |
+
+### KC-1 ~ KC-5 实证对账单
+
+- **KC-1（已证实 · 超额达标）**：`approved_regression` 已由 `0/23` 提升至 **`6/23`**（`TC-QK-240/241/243/244/249` + `TC-QK-230-SPOT-NAME`，`0` 条过期审核）；[`#336`](https://github.com/amazing-fish/ghost_VPD/issues/336) 已通过工作机真机重放验关关闭。
+- **KC-2（推进中 · 工作机即将在下轮跨线）**：[PR #366](https://github.com/amazing-fish/ghost_VPD/pull/366) 与 [PR #367](https://github.com/amazing-fish/ghost_VPD/pull/367) 以 **`0 LOC/例`** 完成 `TC-QK-245`、`TC-QK-246`（`GATE-246-SPLIT` 拆分授权）与 `TC-QK-248`（`DEC-248` 近距米数兼容）纯 JSON 校准并保持 `approved`；工作机补跑该 3 条各 2 次实机重放即可直接晋级 **`9/23`**（跨过 `8/23` 门槛），`TC-QK-247`（`DEC-247`）补采列表入地图结构后冲刺 **`10/23`**。
+- **KC-3（触发警戒 · 启动下一阶段 `vpdtest/*.py` 净增冻结）**：Track 2 三连偿债 PR 均严格达成单 PR `Δvpdtest_LOC ≤ 0`（[PR #358](https://github.com/amazing-fish/ghost_VPD/pull/358) `-8`、[PR #361](https://github.com/amazing-fish/ghost_VPD/pull/361) `-8`、[PR #368](https://github.com/amazing-fish/ghost_VPD/pull/368) `-25`，合计 `-41 LOC`）；但计入前序工作机现场止血 PR（`#341` `+34`、`#349/#351` `+19`、`#354` `+47`）及 `DEC-248`/`#345` 门禁功能 [PR #369](https://github.com/amazing-fish/ghost_VPD/pull/369)（`+146`）后，`debff5c5 → d7f4be4d` 累计 **`Δvpdtest_LOC = +205`**（引擎 `51` 文件 / `19,937 LOC`），已触及 KC-3 `>+200 LOC` 警戒阈值。**治理决议**：即日起至工作机实测将 `approved_regression` 推至 `≥ 9/23` 之前，对 `vpd_skill/vpdtest/*.py` 启动净增冻结——云端仅允许 `Δvpdtest_LOC ≤ 0` 的纯偿债 PR 或 `Δvpdtest_LOC = 0` 的资产/文档/测试修复 PR。
+- **KC-4（已证实 · 全面达标）**：全图 SCC 模块数 `11 → 0`，内部延迟导入 `104 → 43`，AST 棘轮已固化于 `scripts/audit_entropy.py` 与 `vpd_skill/tests/test_module_layers.py`。
+- **KC-5（结构清零已达标 · 能力消费首期 3 例草案落盘）**：`app_id` 硬编码 `41 → 20`、`screen_id` `10 → 0`、重复正则与死配置全部清零；本轮已在 `TC-QK-214`、`TC-QK-230`、`TC-QK-242` 3 条非冻结业务草案用例接入 `requires_capabilities: vpd_ready` 并移除冗余冷启动/进首页前缀（`capability_adopted_cases = 3/43`）。诚实口径提示：上述 3 条目前仍处于 `draft` 阶段，待工作机实测并通过人审晋级 `regression` 后，方构成 KC-5 所要求的“回归用例消费 `≥ 3`”最终闭环。

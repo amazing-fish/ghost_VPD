@@ -30,36 +30,18 @@
   "authorizations": [
     "vpd_entry"
   ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready"
+    }
+  ],
   "steps": [
     {
-      "id": "S1",
-      "action": "stop_app",
-      "desc": "冷启动前置：结束目标 APP，获得确定的起点（不登出、不切车）"
-    },
-    {
-      "id": "S2",
-      "action": "launch",
-      "expect_state": "@in_app",
-      "timeout_s": 15,
-      "desc": "拉起乾崑 APP（资源包等已登记良性弹窗由执行器按登记处置）"
-    },
-    {
-      "id": "S3",
-      "action": "tap",
-      "target": "qk_tab_car",
-      "timeout_s": 10,
-      "critical": true,
-      "expect_state": "qk_car_tab",
-      "desc": "进「爱车」页"
-    },
-    {
       "id": "S4",
-      "action": "tap",
-      "target": "qk_ads",
-      "timeout_s": 20,
-      "critical": true,
+      "action": "wait",
+      "duration_s": 0,
       "expect_state": "qk_vpd_home",
-      "desc": "点 ADS 进入泊车代驾地图（原用例前置：进入泊车代驾功能；qk_vpd_home 签名含搜索入口且排除已知停车场加载失败）"
+      "desc": "前置 vpd_ready 就绪后留存 VPD 首页观察帧供 A3 裁决材料使用"
     },
     {
       "id": "S5",

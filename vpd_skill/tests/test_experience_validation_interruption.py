@@ -10,7 +10,7 @@ from verdict_fixtures import make_verdict_workspace, NAV_CASE
 from vpdtest import cli, experience, workspace
 from vpdtest.experience import ExperienceStore
 from vpdtest.locate import locator_fingerprint
-from vpdtest.util import SKILL_ROOT, write_json
+from vpdtest.util import SKILL_ROOT, read_json, write_json
 
 XID = 'XP-interruption'
 CASES = ['origin', 'independent']
@@ -20,7 +20,9 @@ TARGET = {'strategies': [{'kind': 'text', 'value': 'a'}, {'kind': 'text', 'value
 
 def seed(root, status='candidate'):
     store = ExperienceStore(root, 'motor_hm')
-    write_json(store.targets_path, {'targets': {'tab_my': TARGET}})
+    targets = read_json(store.targets_path, {'targets': {}})
+    targets.setdefault('targets', {})['tab_my'] = TARGET
+    write_json(store.targets_path, targets)
     store.save_item({'id': XID, 'kind': 'locator_preference',
                      'change': {'target': 'tab_my', 'prefer_strategy_index': 1, 'locator_fingerprint': locator_fingerprint(TARGET)},
                      'status': 'candidate', 'requires_review': False, 'origin_case': 'origin',

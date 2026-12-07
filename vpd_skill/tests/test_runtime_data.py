@@ -17,7 +17,8 @@ def test_data_is_run_only_and_does_not_change_case_hash(ws):
     values = runtime_data.prepare(case, VALUES)
     assert execution_structure_issues(case, ws.app(case['app'])) == []
     params = Params(case['test_data'], {}, 'run-synthetic'); params.vars.update(values)
-    assert params.subst(case['steps'][5]['text']) == VALUES['fav_spot']
+    s6 = next(s for s in case['steps'] if s['id'] == 'S6')
+    assert params.subst(s6['text']) == VALUES['fav_spot']
     assertions = {a['id']: runtime_data.bind_assertion(a, values) for a in case['assertions']}
     assert assertions['A1-query']['expected'] == VALUES['fav_spot']
     assert assertions['A1']['text'] == VALUES['fav_spot_number']
@@ -30,7 +31,7 @@ def test_invalid_values_rejected(ws, bad):
 
 @pytest.mark.parametrize('key', ['target', 'expect_state', 'when', 'side_effect', 'text_suffix'])
 def test_cannot_use_runtime_data_to_change_step_semantics(ws, key):
-    c=ws.load_case('TC-QK-230'); c['steps'][5][key]='${var:fav_spot}'
+    c=ws.load_case('TC-QK-230'); next(s for s in c['steps'] if s['id'] == 'S6')[key]='${var:fav_spot}'
     assert runtime_data.structure_issues(c, ws.app(c['app']))
 
 def test_cannot_bind_runtime_data_in_target_strategy(ws):

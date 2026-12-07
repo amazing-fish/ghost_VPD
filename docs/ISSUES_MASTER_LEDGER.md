@@ -63,3 +63,34 @@
 | [#134](https://github.com/amazing-fish/ghost_VPD/issues/134) | `P2-hybrid-gesture`, `area:qiankun_hm` | `/bin/uinput -T` 双指缩放（pinch）手势原语（仅涉未建资产原表 3 行） |
 | [#58](https://github.com/amazing-fish/ghost_VPD/issues/58) | `P2-hybrid-gesture`, `area:qiankun_hm` | 地图/3D 表面相对拖动实机校准（仅次级影响深水区 `102`） |
 | [#254](https://github.com/amazing-fish/ghost_VPD/issues/254) | `P3-ops-tooling` | 需人工介入时经外部 bot 触发 WeLink 主动提醒（非核心覆盖路径，保持冻结） |
+
+---
+
+## 四、2026-12-07 增量对账与活跃队列更新（锚定 `main@d7f4be4d`）
+
+> 增量基线：由 `debff5c5`（19 开放）推进至 [`d7f4be4d`](https://github.com/amazing-fish/ghost_VPD/commit/d7f4be4d435ba48ccbba039cca7b6d5cedbb5480) 并叠加本轮零引擎改动 PR。
+
+### 1. 本周期关键指标实测对比
+
+| 维度 | `main@debff5c5` (12-02) | `main@d7f4be4d` + KC-5 (12-07) | 核心变化 |
+| --- | --- | --- | --- |
+| 开放 Issues 总数 | 19 个 | **26 个**（-1 已关 +8 新增） | 队列 A1 `#336` 已实机 PASS 关单；新开 8 单（`#340/#343/#344/#345/#346/#347/#352/#355`）全量建账纳管 |
+| 资产 `stale` 过期审核数 | 0 条 | **0 条**（11 份 `approved` / 0 过期） | `case readiness` 全库 43 条用例 `analysis_errors = 0` |
+| L4 正式业务回归覆盖 | `0 / 23` | **`6 / 23`**（主干就绪待重放 `9 / 23`） | K89 已晋级 5 条（`240/241/243/244/249`）+ 核心 `230-SPOT-NAME`；`245/246/248` 已完成校准待补跑重放 |
+| 引擎结构熵棘轮 | `2` SCC（`11` 模块）/ `104` 延迟导入 | **`0` SCC / `43` 延迟导入 / `0` 屏名硬编码** | Track 2 [PR #358](https://github.com/amazing-fish/ghost_VPD/pull/358)、[#361](https://github.com/amazing-fish/ghost_VPD/pull/361)、[#368](https://github.com/amazing-fish/ghost_VPD/pull/368) 净减 `41 LOC`；因 `#341/#349/#351/#354/#369` 累计 `ΔLOC = +205` 启动下一波引擎净增冻结 |
+| 能力前置接入（KC-5） | `0 / 43` | **`3 / 43`**（草案接入） | `TC-QK-214/230/242` 接入 `requires_capabilities: vpd_ready`，待工作机实测晋级闭合回归指标 |
+
+### 2. 新增 8 个开放 Issue 分类对账清单（`19 - 1 + 8 = 26`）
+
+- **队列 A1/A2 验关推进中的前序闭环单**：[`#336`](https://github.com/amazing-fish/ghost_VPD/issues/336) 已在 `TC-QK-230-SPOT-NAME` 真机回归 PASS 后关单；`#335/#332/#333/#326/#247/#64` 与 `#135/#111` 随下轮工作机重放推进至 `9/23` 后成组收口。
+
+| Issue | 当前队列归属 | 已合入主干 PR 进展 | 下一步唯一动作 |
+| --- | --- | --- | --- |
+| [#340](https://github.com/amazing-fish/ghost_VPD/issues/340) | Track 1.5 采集（待验关） | [PR #366](https://github.com/amazing-fish/ghost_VPD/pull/366) + [PR #367](https://github.com/amazing-fish/ghost_VPD/pull/367) 已吸收列表/搜索控件结构 | 工作机补采 `TC-QK-247`（`DEC-247`）地图页签树结构后核销关单 |
+| [#343](https://github.com/amazing-fish/ghost_VPD/issues/343) | Track 1.5 资产债（`needs-human-ruling`） | [PR #341](https://github.com/amazing-fish/ghost_VPD/pull/341) 已临时解除 `TC-QK-240/243/244` 选车阻断 | 若后续扩展启境等 `Image` 车型，按 OH-7 策略在用例/选择器层统一收敛 |
+| [#344](https://github.com/amazing-fish/ghost_VPD/issues/344) | 队列 A1 待实机验关 | [PR #349](https://github.com/amazing-fish/ghost_VPD/pull/349) + [PR #351](https://github.com/amazing-fish/ghost_VPD/pull/351) 已合入降级 VPD/充电站容器结构fail-closed校验 | 工作机复测非可用态拒止门禁 PASS 后关单 |
+| [#345](https://github.com/amazing-fish/ghost_VPD/issues/345) | 队列 A1 待工作机确认关单 | [PR #369](https://github.com/amazing-fish/ghost_VPD/pull/369)（[`d7f4be4d`](https://github.com/amazing-fish/ghost_VPD/commit/d7f4be4d435ba48ccbba039cca7b6d5cedbb5480)）已交付 `replay.version_diff` 诊断 | 工作机确认旧重放失效报错可读性后关单 |
+| [#352](https://github.com/amazing-fish/ghost_VPD/issues/352) | Track 3 低优待办（冻结期内不动引擎） | — | 在引擎净增解冻前保持挂起，避免为纯 `description` 加载态节点打零散补丁 |
+| [#355](https://github.com/amazing-fish/ghost_VPD/issues/355) | Track 1.5 + Track 2 协调主单 | 已合 [#356](https://github.com/amazing-fish/ghost_VPD/pull/356)/[#357](https://github.com/amazing-fish/ghost_VPD/pull/357)/[#361](https://github.com/amazing-fish/ghost_VPD/pull/361)/[#362](https://github.com/amazing-fish/ghost_VPD/pull/362)/[#366](https://github.com/amazing-fish/ghost_VPD/pull/366)/[#367](https://github.com/amazing-fish/ghost_VPD/pull/367)/[#368](https://github.com/amazing-fish/ghost_VPD/pull/368)/[#369](https://github.com/amazing-fish/ghost_VPD/pull/369) 与本 PR | 工作机完成 `TC-QK-245/246/248` 实机重放推至 `9/23` 后关单 |
+| [#346](https://github.com/amazing-fish/ghost_VPD/issues/346) | Track 3 暂缓（`approved_regression < 8/23`） | — | AA 树零命中的「亲友正在用车/停泊中」画面层卡片，与 `#347` 协同待 `≥ 8/23` 解冻 |
+| [#347](https://github.com/amazing-fish/ghost_VPD/issues/347) | Track 3 暂缓（平台能力增强） | — | 画面层 OCR 定位与验证能力；严格在 `8/23` 站稳且引擎净增解冻后整体立项，严禁零散打补丁 |
