@@ -46,6 +46,13 @@ def test_aggressive_hash_removal_unlocks_all_k89_reviews_and_preserves_replays(w
 def test_k89_candidate_replay_shortfall_readiness_separation(ws):
     from vpdtest.knowledge import KnowledgeStore
 
+    # Decouple fixture from future live promotions/replays on TC-QK-245 in data/cases/.
+    c245 = ws.load_case("TC-QK-245")
+    c245["status"] = "draft"
+    c245["replays"] = []
+    c245.pop("product_status", None)
+    write_json(ws.case_path("TC-QK-245"), c245)
+
     kn = KnowledgeStore(ws.root)
     C.promote(ws, "TC-QK-245", "candidate", kn)
     row = readiness(ws, ["TC-QK-245"])["results"][0]
