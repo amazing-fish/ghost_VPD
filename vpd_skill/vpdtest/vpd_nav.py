@@ -1,4 +1,4 @@
-"""可复用的快速原子导航能力（switch-vehicle / enter-vpd，当前支持 qiankun_hm）。
+"""可复用的快速原子导航能力（switch-vehicle / enter-vpd，配置由各 APP 的 app.json capabilities.vpd_nav 声明）。
 
 将多步手动 act 选车与进 VPD 收敛为单次受控能力调用，并列于 unlock 与 login：
 - 所有物理动作经 Dispatcher 下发，保留锁屏/前台复核、遮挡校验、policy 门禁与事件审计；
@@ -30,17 +30,34 @@ from .observe import RunStore
 from .workspace import RunContext
 
 
+def _vpd_nav_cfg(app) -> dict:
+    return (app.meta.get("capabilities") or {}).get("vpd_nav") or {}
+
+
+def _require_vpd_nav(app, cap: str) -> dict:
+    caps = app.meta.get("capabilities") or {}
+    nav = caps.get("vpd_nav")
+    if cap not in (caps.get("supported") or ()) or not isinstance(nav, dict):
+        raise ValueError(f"当前原子能力 {cap} 不支持 APP {app.id}")
+    return nav
+
+
 def _build_vin_target(app, vin_tail: str) -> tuple[str, dict]:
-    raw = copy.deepcopy(app.targets["qk_car_by_vin"])
+    target_id = _vpd_nav_cfg(app)["car_by_vin_target"]
+    raw = copy.deepcopy(app.targets[target_id])
     for st in raw.get("strategies") or []:
         if isinstance(st.get("value"), str):
             st["value"] = st["value"].replace("${param:vin_tail}", vin_tail)
-    return "qk_car_by_vin", raw
+    return target_id, raw
 
 
 def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple[dict, object, Optional[dict]]:
     """从任意已登录页快速收敛至爱车页或车辆入口；超时必回传最新观测并终止。"""
     app = rt.app
+    nav = _vpd_nav_cfg(app)
+    car_tab_state = nav["car_tab_state"]
+    car_select_target = nav["car_select_target"]
+    tab_car_target = nav["tab_car_target"]
     deadline = time.monotonic() + min(timeout_s, 10.0)
     for hop in range(5):
         halted = rt.check_challenge(obs, tree, check_logged_out=True, logged_out_reason="当前处于未登录状态，需要登录后再继续")
@@ -54,14 +71,14 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
                                             action_required=needs_human(rec), final_shot=True)
         else:
             page = obs.get("page") or {}
-            if app.states.is_state(page, "qk_car_tab"):
+            if app.states.is_state(page, car_tab_state):
                 return obs, tree, None
-            _, _, car_sel_loc = resolve_target(app, "qk_car_select", tree, obs)
+            _, _, car_sel_loc = resolve_target(app, car_select_target, tree, obs)
             if car_sel_loc.get("status") == "found":
                 return obs, tree, None
-            _, _, tab_loc = resolve_target(app, "qk_tab_car", tree, obs)
+            _, _, tab_loc = resolve_target(app, tab_car_target, tree, obs)
             if tab_loc.get("status") == "found":
-                ok, rec = rt.send_tap(f"tap_car_tab_{hop + 1}", "qk_tab_car", tree, obs)
+                ok, rec = rt.send_tap(f"tap_car_tab_{hop + 1}", tab_car_target, tree, obs)
                 if not ok:
                     return obs, tree, rt.finish("blocked", reason=f"切换爱车页失败：{rec['status']}",
                                                 action_required=needs_human(rec), final_shot=True)
@@ -76,9 +93,9 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
         if halted is not None:
             return obs, tree, halted
         page = obs.get("page") or {}
-        if app.states.is_state(page, "qk_car_tab"):
+        if app.states.is_state(page, car_tab_state):
             return obs, tree, None
-        _, _, car_sel_loc = resolve_target(app, "qk_car_select", tree, obs)
+        _, _, car_sel_loc = resolve_target(app, car_select_target, tree, obs)
         if car_sel_loc.get("status") == "found":
             return obs, tree, None
         if time.monotonic() >= deadline:
@@ -87,18 +104,16 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
 
 
 _VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点")
-_VPD_SUBPAGE_STATES = (
-    "qk_spot_search", "qk_route_planning", "qk_route_result", "qk_moving", "qk_paused", "qk_parked",
-)
 
 
 def _vpd_degraded_feature(app, obs, texts: set[str]) -> Optional[str]:
     """#344：按容器结构判定非加载、非首页、非已注册 VPD 子页且缺失泊车代驾入口的退化态。"""
     if not texts or any(m in texts for m in _VPD_ENTRY_TEXTS):
         return None
+    nav = _vpd_nav_cfg(app)
     page = obs.get("page") or {}
-    if page.get("state") and (app.states.is_state(page, "qk_vpd_home")
-                              or any(app.states.is_state(page, s) for s in _VPD_SUBPAGE_STATES)):
+    if page.get("state") and (app.states.is_state(page, nav["vpd_home_state"])
+                              or any(app.states.is_state(page, s) for s in nav["subpage_states"])):
         return None
     if any(k in t for t in texts for k in ("充电服务", "充电站", "扫码充电")):
         return "充电站/充电服务卡片"
@@ -108,14 +123,17 @@ def _vpd_degraded_feature(app, obs, texts: set[str]) -> Optional[str]:
 
 
 def _vpd_subpage_state(app, obs, tree) -> Optional[str]:
-    """#322/#344：仅在 VPD_HOME_VIEW 命中已注册 VPD 子页或 SearchPoiPage 且非退化页时识别子页身份。"""
+    """#322/#344：仅在主视图命中已注册 VPD 子页或搜索页且非退化页时识别子页身份。"""
     if tree is None or tree.status != "ok":
         return None
+    nav = _vpd_nav_cfg(app)
     page = obs.get("page") or {}
-    matched = next((s for s in _VPD_SUBPAGE_STATES if page.get("state") and app.states.is_state(page, s)), None)
-    if any(n.id == "SearchPoiPage" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes):
-        return matched or "SearchPoiPage"
-    if matched and any(n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes):
+    search_page_id = nav["search_page_id"]
+    home_view_id = nav["home_view_id"]
+    matched = next((s for s in nav["subpage_states"] if page.get("state") and app.states.is_state(page, s)), None)
+    if any(n.id == search_page_id and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes):
+        return matched or search_page_id
+    if matched and any(n.id == home_view_id and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes):
         return matched
     return None
 
@@ -133,8 +151,9 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
         return "sms_required", "命中短信验证码页，已原地保留现场等待人工接管", True
     if "停车场信息加载失败" in texts:
         return "load_failed", "VPD 页面显示「停车场信息加载失败」", False
-    if tree is not None and tree.status == "ok" and not any("正在加载" in t or "加载中" in t for t in texts):
-        vpd_views = [n for n in tree.nodes if n.id == "VPD_HOME_VIEW" and tree.visible_rect(n) and tree.visible_lineage(n)]
+    home_view_id = _vpd_nav_cfg(app).get("home_view_id")
+    if home_view_id and tree is not None and tree.status == "ok" and not any("正在加载" in t or "加载中" in t for t in texts):
+        vpd_views = [n for n in tree.nodes if n.id == home_view_id and tree.visible_rect(n) and tree.visible_lineage(n)]
         if vpd_views:
             if "定位权限未开启" in texts:
                 return "location_permission_required", "ADS/VPD 页面提示「定位权限未开启」，无法加载泊车代驾首页", True
@@ -149,10 +168,9 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
 def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                        timeout_s: float = 15.0, store: Optional[RunStore] = None,
                        sleep=None, _ctx: Optional[RunContext] = None) -> dict:
-    """原子按 VIN 尾号切车能力（当前支持 qiankun_hm）。"""
+    """原子按 VIN 尾号切车能力（配置由 app.json capabilities.vpd_nav 声明）。"""
     t0 = time.monotonic()
-    if app.id != "qiankun_hm":
-        raise ValueError(f"当前原子选车能力仅支持 qiankun_hm，收到 {app.id}")
+    nav = _require_vpd_nav(app, "vehicle_vin")
     vin = validate_vin_tail(vin_tail)
     timeout = validate_timeout(timeout_s, max_s=60.0)
 
@@ -221,7 +239,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         if halted is not None:
             return halted
         if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
-            ok, rec = rt.send_tap("open_vehicle_list", "qk_car_select", tree, obs)
+            ok, rec = rt.send_tap("open_vehicle_list", nav["car_select_target"], tree, obs)
             if not ok:
                 return finish("blocked", reason=f"打开车辆列表失败: {rec['status']}",
                               action_required=needs_human(rec), final_shot=True)
@@ -354,15 +372,15 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                       action_required=needs_human(rec), final_shot=True)
 
     def _confirm_car(o, t, k, d, pn):
-        if app.states.is_state(o.get("page"), "qk_car_tab"):
-            cur = read_target_text(app, "qk_car_select", t, o)
+        if app.states.is_state(o.get("page"), nav["car_tab_state"]):
+            cur = read_target_text(app, nav["car_select_target"], t, o)
             if bool(cur) and bool(selected_names) and cur.strip() in selected_names:
                 return finish("switched", current_vehicle=cur, final_shot=True)
         return None
 
     def _confirm_timeout(o, t, k, d):
-        if app.states.is_state(o.get("page"), "qk_car_tab"):
-            cur = read_target_text(app, "qk_car_select", t, o)
+        if app.states.is_state(o.get("page"), nav["car_tab_state"]):
+            cur = read_target_text(app, nav["car_select_target"], t, o)
             return finish(
                 "unconfirmed", current_vehicle=cur,
                 reason=f"已回到爱车页但当前车辆回读 [{cur or '空'}] 与所选车辆 {selected_names or vin} 不一致",
@@ -382,10 +400,9 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
                   account_secret: Optional[str] = None, password_secret: Optional[str] = None,
                   timeout_s: float = 25.0, store: Optional[RunStore] = None, sleep=None,
                   _ctx: Optional[RunContext] = None) -> dict:
-    """原子进入 VPD 首页能力（当前支持 qiankun_hm；可选顺带按 --vin-tail 切车与按 account_state 自动登录）。"""
+    """原子进入 VPD 首页能力（配置由 app.json capabilities.vpd_nav 声明；可选顺带按 --vin-tail 切车与按 account_state 自动登录）。"""
     t0 = time.monotonic()
-    if app.id != "qiankun_hm":
-        raise ValueError(f"当前原子进 VPD 能力仅支持 qiankun_hm，收到 {app.id}")
+    _require_vpd_nav(app, "vpd_ready")
     timeout = validate_timeout(timeout_s, max_s=120.0)
     vin = validate_vin_tail(vin_tail) if vin_tail is not None else None
 
@@ -631,8 +648,7 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
                     _ctx: Optional[RunContext] = None) -> dict:
     """P1 原子车位/路点搜索能力（含 #322 显式 ENTER 提交检索与 4 帧签名稳态判空修复）。"""
     t0 = time.monotonic()
-    if app.id != "qiankun_hm":
-        raise ValueError(f"当前 search-spot 仅支持 qiankun_hm，收到 {app.id}")
+    _require_vpd_nav(app, "search_spot")
     q = "" if query is None else str(query)
     if not q or any(ch.isspace() for ch in q):
         raise ValueError("--query 须为非空且不含空白字符的字符串")
@@ -797,8 +813,7 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
                    _ctx: Optional[RunContext] = None) -> dict:
     """P1 原子算路能力（只到算路结果页，绝不触碰「开始」控车；依赖 #321 卡片动作语义解耦）。"""
     t0 = time.monotonic()
-    if app.id != "qiankun_hm":
-        raise ValueError(f"当前 start-plan 仅支持 qiankun_hm，收到 {app.id}")
+    _require_vpd_nav(app, "start_plan")
     if mode not in ("default_spot", "search"):
         raise ValueError("--mode 须为 default_spot 或 search")
     if mode == "search" and (not query or any(ch.isspace() for ch in str(query))):

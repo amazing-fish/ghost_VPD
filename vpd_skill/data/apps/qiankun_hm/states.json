@@ -398,5 +398,13 @@
       "disposition": "not_registered",
       "why": "任务描述不是互斥阶段签名；原新增签名与planning/result/moving/paused重叠，未被case或flow引用。保留作者原文，不参与识别；沿途结果仍由既有qk_route_result及其^确定$运动分类约束。"
     }
+  },
+  "screen_classifier": {
+    "pwd_input_target": "qk_pwd_input",
+    "logged_out_texts": ["登录/注册"],
+    "logged_in_states": ["qk_vpd_home", "qk_car_tab", "qk_discover_tab"],
+    "login_block_texts": ["欢迎登录华为乾崑", "本机号码一键登录", "其他登录方式", "登录/注册", "密码登录"],
+    "logged_in_any_texts": ["我的车辆"],
+    "logged_in_all_text_groups": [["爱车", "ADS", "我的"]]
   }
 }

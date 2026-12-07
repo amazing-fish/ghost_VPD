@@ -1,8 +1,8 @@
-"""可复用的快速原子登录能力（支持 qiankun_hm / motor_hm）。
+"""可复用的快速原子登录能力（配置由各 APP 的 app.json capabilities.login 声明）。
 
 将多步手动 act 登录收敛为单次受控命令（理解界面后目标 <=10s 完成）：
 - 所有物理动作经 Dispatcher 下发，保留锁屏/前台复核、遮挡校验、policy 门禁与事件审计；
-- 凭据仅接受环境变量/本地配置键名（默认 QIANKUN_PHONE / QIANKUN_PASSWORD 或 MOTOR_PHONE / MOTOR_PASSWORD），
+- 凭据仅接受环境变量/本地配置键名（默认值由 app.json capabilities.login 声明），
   兼容标量与 {"value": "..."} 形态，严禁明文入参或落盘；已登录态零凭据读取；
 - 中间表单流转跳过截图（screenshot=False）以压缩 HDC I/O，仅在终态或人工接管时采证；
 - 遇密码保险箱「手动输入」优先关闭再输入（避免清空已填账号），遇 SelectOverlay / SheetWrapper 遮挡
@@ -16,8 +16,7 @@ from typing import Optional
 
 from .capability_runtime import (
     CapabilityRuntime,
-    classify_motor_screen,
-    classify_qiankun_screen,
+    classify_app_screen,
     hit_node,
     needs_human,
     resolve_secret,
@@ -33,50 +32,18 @@ from .workspace import RunContext
 _DISMISSIBLE_INPUT_OVERLAY_TYPES = frozenset({"SelectOverlay", "SheetWrapper"})
 _IME_BUNDLE_HINTS = ("inputmethod", "keyboard", "celia.input")
 
-_LOGIN_PROFILES = {
-    "qiankun_hm": {
-        "account_secret": "QIANKUN_PHONE",
-        "password_secret": "QIANKUN_PASSWORD",
-        "classify": classify_qiankun_screen,
-        "tab_my": None,
-        "login_register": "qk_login_register",
-        "account_select_other": None,
-        "other_method": "qk_login_other_method",
-        "pwd_login": "qk_pwd_login",
-        "number_input": "qk_number_input",
-        "pwd_input": "qk_pwd_input",
-        "manual_btn": "qk_manual_btn",
-        "protocol_unchecked": "qk_protocol_unchecked",
-        "login_btn": "qk_login_btn",
-    },
-    "motor_hm": {
-        "account_secret": "MOTOR_PHONE",
-        "password_secret": "MOTOR_PASSWORD",
-        "classify": classify_motor_screen,
-        "tab_my": "tab_my",
-        "login_register": "motor_login_register",
-        "account_select_other": "motor_account_select_other",
-        "other_method": "motor_login_other_method",
-        "pwd_login": "motor_pwd_login",
-        "number_input": "motor_account_input",
-        "pwd_input": "motor_pwd_input",
-        "manual_btn": "motor_manual_btn",
-        "protocol_unchecked": "motor_protocol_unchecked",
-        "login_btn": "motor_login_btn",
-    },
-}
-
 _visible_texts = visible_texts
 _resolve_target = resolve_target
 _hit_node = hit_node
-_classify_screen = classify_qiankun_screen
+_classify_screen = classify_app_screen
 
 
 def _has_select_overlay(app, tree, obs) -> bool:
     if tree is None or tree.status != "ok":
         return False
-    if "qk_login_system_selection_here" in app.targets:
-        _, _, loc = _resolve_target(app, "qk_login_system_selection_here", tree, obs)
+    sel_ref = ((app.meta.get("capabilities") or {}).get("login") or {}).get("select_overlay_target")
+    if sel_ref and sel_ref in app.targets:
+        _, _, loc = _resolve_target(app, sel_ref, tree, obs)
         if loc.get("status") == "found":
             return True
     return any(n.type == "SelectOverlay" and tree.visible_rect(n) and tree.visible_lineage(n) for n in tree.nodes)
@@ -123,14 +90,15 @@ def _target_clear_to_tap(app, target_ref: str, tree, obs) -> bool:
 def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] = None,
               password_secret: Optional[str] = None, timeout_s: float = 15.0,
               store: Optional[RunStore] = None, sleep=None, _ctx: Optional[RunContext] = None) -> dict:
-    """原子密码登录能力（支持 qiankun_hm / motor_hm）。返回结构化结果，不含明文凭据。"""
+    """原子密码登录能力（配置由 app.json capabilities.login 声明）。返回结构化结果，不含明文凭据。"""
     t0 = time.monotonic()
-    if app.id not in _LOGIN_PROFILES:
-        raise ValueError(f"当前原子登录能力仅支持 {sorted(_LOGIN_PROFILES)}，收到 {app.id}")
-    prof = _LOGIN_PROFILES[app.id]
+    caps = app.meta.get("capabilities") or {}
+    prof = caps.get("login")
+    if "logged_in" not in (caps.get("supported") or ()) or not isinstance(prof, dict):
+        raise ValueError(f"当前 APP {app.id} 未声明原子登录能力配置（app.json capabilities.login）")
     acc_key = validate_secret_key(account_secret, prof["account_secret"], "--account-secret")
     pwd_key = validate_secret_key(password_secret, prof["password_secret"], "--password-secret")
-    cls_fn = _classify_screen if app.id == "qiankun_hm" else prof["classify"]
+    cls_fn = _classify_screen
     timeout_s = validate_timeout(timeout_s, max_s=60.0)
 
     granted = set(authorize or [])

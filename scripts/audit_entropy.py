@@ -29,15 +29,15 @@ ROOT = Path(__file__).resolve().parents[1]
 VPDTEST_ROOT = ROOT / "vpd_skill" / "vpdtest"
 DATA_ROOT = ROOT / "vpd_skill" / "data"
 
-# Ratchet ceilings (anchored at debff5c5, tightened by Track 2 PR-A & PR-B).
+# Ratchet ceilings (anchored at debff5c5, tightened by Track 2 PR-A, PR-B & PR-C).
 # Lower these constants as Track 2 debt-paydown PRs land; never raise them.
 LEGACY_SCCS: tuple[frozenset[str], ...] = ()
 LEGACY_SCC_MODULES: frozenset[str] = frozenset().union(*LEGACY_SCCS)
 MAX_SCC_COUNT = len(LEGACY_SCCS)
 MAX_SCC_MODULES = len(LEGACY_SCC_MODULES)
 MAX_DEFERRED_INTERNAL_IMPORTS = 43
-MAX_APP_ID_LITERAL_LINES = 41
-MAX_SCREEN_ID_LITERAL_LINES = 10
+MAX_APP_ID_LITERAL_LINES = 20
+MAX_SCREEN_ID_LITERAL_LINES = 0
 MAX_DEAD_CONFIG_KEYS = 0
 
 _APP_ID_RE = re.compile(r"com\.huawei\.motortravel|motor_hm|qiankun_hm")

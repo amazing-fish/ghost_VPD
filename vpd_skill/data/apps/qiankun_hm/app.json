@@ -131,5 +131,50 @@
         "target": "qk_vpd_start_ready"
       }
     }
+  },
+  "capabilities": {
+    "supported": ["logged_in", "vehicle_vin", "vpd_ready", "search_spot", "start_plan"],
+    "targets": {
+      "logged_in": [
+        "qk_pwd_input",
+        "qk_login_system_selection_here",
+        "qk_login_register",
+        "qk_login_other_method",
+        "qk_pwd_login",
+        "qk_number_input",
+        "qk_manual_btn",
+        "qk_protocol_unchecked",
+        "qk_login_btn"
+      ],
+      "vehicle_vin": ["qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_car_by_vin"],
+      "vpd_ready": ["qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_ads", "qk_home_park_name"],
+      "search_spot": ["qk_search_entry", "qk_search_input", "qk_search_same_park_result_header", "qk_search_name_result_row"],
+      "start_plan": ["qk_default_spot", "qk_search_entry", "qk_search_input", "qk_spot_route_btn", "qk_start"]
+    },
+    "login": {
+      "account_secret": "QIANKUN_PHONE",
+      "password_secret": "QIANKUN_PASSWORD",
+      "select_overlay_target": "qk_login_system_selection_here",
+      "tab_my": null,
+      "login_register": "qk_login_register",
+      "account_select_other": null,
+      "other_method": "qk_login_other_method",
+      "pwd_login": "qk_pwd_login",
+      "number_input": "qk_number_input",
+      "pwd_input": "qk_pwd_input",
+      "manual_btn": "qk_manual_btn",
+      "protocol_unchecked": "qk_protocol_unchecked",
+      "login_btn": "qk_login_btn"
+    },
+    "vpd_nav": {
+      "car_tab_state": "qk_car_tab",
+      "vpd_home_state": "qk_vpd_home",
+      "home_view_id": "VPD_HOME_VIEW",
+      "search_page_id": "SearchPoiPage",
+      "car_select_target": "qk_car_select",
+      "tab_car_target": "qk_tab_car",
+      "car_by_vin_target": "qk_car_by_vin",
+      "subpage_states": ["qk_spot_search", "qk_route_planning", "qk_route_result", "qk_moving", "qk_paused", "qk_parked"]
+    }
   }
 }
