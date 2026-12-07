@@ -94,3 +94,12 @@
 | [#355](https://github.com/amazing-fish/ghost_VPD/issues/355) | Track 1.5 + Track 2 协调主单 | 已合 [#356](https://github.com/amazing-fish/ghost_VPD/pull/356)/[#357](https://github.com/amazing-fish/ghost_VPD/pull/357)/[#361](https://github.com/amazing-fish/ghost_VPD/pull/361)/[#362](https://github.com/amazing-fish/ghost_VPD/pull/362)/[#366](https://github.com/amazing-fish/ghost_VPD/pull/366)/[#367](https://github.com/amazing-fish/ghost_VPD/pull/367)/[#368](https://github.com/amazing-fish/ghost_VPD/pull/368)/[#369](https://github.com/amazing-fish/ghost_VPD/pull/369) 与本 PR | 工作机完成 `TC-QK-245/246/248` 实机重放推至 `9/23` 后关单 |
 | [#346](https://github.com/amazing-fish/ghost_VPD/issues/346) | Track 3 暂缓（`approved_regression < 8/23`） | — | AA 树零命中的「亲友正在用车/停泊中」画面层卡片，与 `#347` 协同待 `≥ 8/23` 解冻 |
 | [#347](https://github.com/amazing-fish/ghost_VPD/issues/347) | Track 3 暂缓（平台能力增强） | — | 画面层 OCR 定位与验证能力；严格在 `8/23` 站稳且引擎净增解冻后整体立项，严禁零散打补丁 |
+
+### 3. 2026-12-07 晚间工作机实测验收增量（`#355` 冲刺 + `#371` 建单）
+
+- **工作机 `main@9678be02` 实机进展（[#355#issuecomment-7483729334](https://github.com/amazing-fish/ghost_VPD/issues/355#issuecomment-7483729334)）**：`TC-QK-246`（`GATE-246-SPLIT` 经维护者授权按方案 A）与 `TC-QK-248`（`DEC-248`）均已真机通过并在工作机侧晋级 `regression`（工作机本地 `approved_regression` 由 `6/23` 升至 **`8/23`**，待同步本轮修复后提交合入）；同轮补采到 `TC-QK-247`（`DEC-247` 方案 A）列表与地图页两帧只读树，确认 `TC-QK-245` S11 锚点实机生效并定位到 `S_CITY_READY` 等待过严问题。`#344` 与 `#345` 因本轮未出现退化态与跨版本旧重放继续保持 `OPEN` 待再复现验关。
+- **本轮纯零代码校准（`Δvpdtest_LOC = 0`）**：依据实测树完成 `TC-QK-247`（`DEC-247` 方案 A 列表直点进地图 + 动态园区归属）与 `TC-QK-245`（`S_CITY_READY` 兼容切城后结果行 `共 [1-9][0-9]* 个`，未修改 `K-QK-IDX-245/247`）纯 JSON 定标并保持 `approved`，使工作机在合入后可直冲 **`10/23`**。
+- **新增开放 Issue [`#371`](https://github.com/amazing-fish/ghost_VPD/issues/371)（`P1-blocker`，开放总数增至 `27`）**：
+  - `[#371#comment-1](https://github.com/amazing-fish/ghost_VPD/issues/371#issuecomment-7484003382)` **已在本轮按方案 1 解除阻断**：放开 `test_step1_hash_and_p1_blockers.py` 与 `test_workmachine_acceptance_fixes.py` 对 `candidate + 重放不足 blocked` 的真机进度兼容校验，并修复 `test_install_python.py` Windows `UTF-8` 解码，解除工作机发 PR 卡点；
+  - **B6（`act` 不跨设备继承，根因系 `test_cli_contract.py` 设计契约叠加本地旧 `config.local.json` 残余序列号）/ B7（`FOREGROUND_BOUND` 缺 `read`/`wait` 致锁屏下树面假通过）/ B3（`run`/`act` 预算帮助提示）**：已完成代码根因定位；严守 **KC-3 执行引擎净增冻结令**，本轮不改 `vpdtest/*.py`，该三项引擎增强暂缓至工作机完成 `8/23 → 10/23` 落地后（或维护者显式解冻）单独立 PR 交付。
+

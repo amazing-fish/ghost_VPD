@@ -18,6 +18,19 @@ from vpdtest.util import write_json
 from vpdtest.vpd_nav import enter_vpd_app, search_spot_app, start_plan_app
 
 
+def _assert_k89_review_unblocked(row):
+    assert row["review"]["state"] == "approved" and row["review"]["valid"] is True, row["case"]
+    promo = row["promotion"]
+    # regression 是终态（no_next_stage），eligible 表示满足下阶段晋级，
+    # 而工作机将草案推入 candidate 后因真机重放尚不足 2 次显示 blocked 属正常进度状态，非审核/资产阻断。
+    if row["status"] == "candidate" and promo["status"] == "blocked":
+        reason = promo.get("reason") or ""
+        assert row["replay"]["ok"] is False, row["case"]
+        assert "重放" in reason and "审核" not in reason and "lint" not in reason.lower(), row["case"]
+    else:
+        assert promo["status"] in ("eligible", "no_next_stage"), row["case"]
+
+
 def test_aggressive_hash_removal_unlocks_all_k89_reviews_and_preserves_replays(ws):
     report = readiness(ws)
     assert report["summary"]["analysis_errors"] == 0
@@ -27,9 +40,32 @@ def test_aggressive_hash_removal_unlocks_all_k89_reviews_and_preserves_replays(w
     for cid in ("TC-QK-240", "TC-QK-241", "TC-QK-243", "TC-QK-244", "TC-QK-245",
                 "TC-QK-246", "TC-QK-247", "TC-QK-248", "TC-QK-249"):
         row = next(r for r in report["results"] if r["case"] == cid)
-        assert row["review"]["state"] == "approved" and row["review"]["valid"] is True
-        # regression 是终态，已晋级用例没有下一阶段可推（no_next_stage）；两者都表示“无阻断”
-        assert row["promotion"]["status"] in ("eligible", "no_next_stage")
+        _assert_k89_review_unblocked(row)
+
+
+def test_k89_candidate_replay_shortfall_readiness_separation(ws):
+    from vpdtest.knowledge import KnowledgeStore
+
+    # Decouple fixture from future live promotions/replays on TC-QK-245 in data/cases/.
+    c245 = ws.load_case("TC-QK-245")
+    c245["status"] = "draft"
+    c245["replays"] = []
+    c245.pop("product_status", None)
+    write_json(ws.case_path("TC-QK-245"), c245)
+
+    kn = KnowledgeStore(ws.root)
+    C.promote(ws, "TC-QK-245", "candidate", kn)
+    row = readiness(ws, ["TC-QK-245"])["results"][0]
+    assert row["status"] == "candidate"
+    assert row["promotion"]["status"] == "blocked"
+    _assert_k89_review_unblocked(row)
+
+    # Stale asset review binding must still be caught independently
+    c245 = ws.load_case("TC-QK-245")
+    c245["asset_review"]["binding"]["gated_authorizations"] = []
+    write_json(ws.case_path("TC-QK-245"), c245)
+    stale_row = readiness(ws, ["TC-QK-245"])["results"][0]
+    assert stale_row["review"]["state"] == "stale" and stale_row["review"]["valid"] is False
 
 
 def test_issue321_spot_card_data_labels_and_204_default_spot_allowed_by_policy(ws):

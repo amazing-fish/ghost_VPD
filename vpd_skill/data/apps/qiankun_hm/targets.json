@@ -1405,6 +1405,42 @@
           "source": "1.0.26 兼容后备（旧版搜索结果返回含当前位置的完整行）"
         }
       ]
+    },
+    "qk_map_list_btn": {
+      "desc": "园区地图页右侧「列表」按钮（只读核验地图页入口）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//Column[@id=\"right_icon_btn\"]/__Common__[.//Text[@text=\"列表\"]]",
+          "source": "2026-12-07 Issue #340 / #355 实测 2.0.4.100 园区地图页 obs-0014 右侧列表按钮"
+        },
+        {
+          "kind": "text",
+          "value": "列表",
+          "source": "1.0.26 兼容后备"
+        }
+      ]
+    },
+    "qk_map_area_name": {
+      "desc": "园区地图页底部当前园区名称容器（只读；用于跨园区动态绑定核对）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[@id=\"area_name\"]",
+          "source": "2026-12-07 Issue #340 / #355 实测 2.0.4.100 园区地图页 obs-0014 底部当前园区名容器 Row#area_name"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"area_name\"]",
+          "source": "无 VPD_HOME_VIEW 包装时的兼容容器（不兜底退化为整页根容器）"
+        }
+      ]
     }
   }
 }
