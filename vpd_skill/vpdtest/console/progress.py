@@ -15,6 +15,8 @@ import threading
 import time
 from pathlib import Path
 
+from ..verdict import project_assertions, run_summary
+
 KINDS = {"run": "用例", "suite": "用例集", "explore": "探索", "session": "单步会话", "console": "控制台", "demo": "演示"}
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,120}$")
 TAIL_KEEP = 60
@@ -353,15 +355,11 @@ def _collect(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
             if _exists(run_json):
                 run = _read_run(run_json)
                 if summary_result:
-                    v = run.get("verdict") or {}
-                    out.update(verdict=v.get("verdict"), verdict_label=v.get("label"), attribution=v.get("attribution"))
-                    out.update({key: run[key] for key in ("validation_level", "informal", "asset_review") if key in run})
+                    out.update(run_summary(run))
                 if include_detail:
                     out["steps"] = [_step_detail(s) for s in run.get("steps", [])]
                     out["cleanup"] = [_step_detail(s) for s in run.get("cleanup", [])]
-                    out["assertions"] = [{k: a[k] for k in ("id", "at", "type", "result", "reason", "verified", "guard",
-                                                            "advisory", "oracle_refs", "evidence") if k in a}
-                                         for a in run.get("assertions", [])]
+                    out["assertions"] = project_assertions(run.get("assertions", []))
                     out["verdict_detail"] = run.get("verdict")
                     out["coverage"] = (run.get("verdict") or {}).get("coverage")
         except (ValueError, TypeError, RecursionError):

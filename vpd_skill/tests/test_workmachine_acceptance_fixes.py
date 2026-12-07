@@ -841,7 +841,7 @@ def test_issue335_k89_knowledge_items_version_free_and_pass_on_204102(ws, tmp_pa
         assert it.get("applies_to") == {"app": "qiankun_hm"}, it["id"]
         assert "ui_styles" not in it, it["id"]
     states_doc = json.loads((ws.app("qiankun_hm").dir / "states.json").read_text(encoding="utf-8"))
-    assert set((states_doc.get("ui_styles") or {}).keys()) == {"style_a", "style_b"}
+    assert "ui_styles" not in states_doc
 
     # TC-QK-240 on 2.0.4.102 (and future 2.0.5.999) MUST pass A1 without version-bound pending
     for ver in ("2.0.4.102", "2.0.5.999"):

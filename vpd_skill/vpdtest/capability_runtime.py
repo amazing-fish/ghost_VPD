@@ -19,7 +19,7 @@ from typing import Callable, Optional
 from .experience import ExperienceStore
 from .locate import resolve
 from .observe import RunStore
-from .outcomes import error_attribution
+from .outcomes import error_attribution, usable_tree
 from .unlock import unlock_device
 from .util import resolve_secret_value
 from .workspace import RunContext
@@ -821,14 +821,6 @@ class CapabilityRuntime:
                 return self.finish("timeout", reason=f"{timeout_s}s 内未达到预期终态（当前：{kind}{clue}）",
                                    action_required=True, final_shot=True)
 
-    @staticmethod
-    def _usable_tree(obs: Optional[dict], tree) -> bool:
-        return bool(
-            obs and obs.get("fresh") is not False
-            and not (obs.get("page") or {}).get("observation_error")
-            and tree is not None and getattr(tree, "status", None) == "ok"
-        )
-
     def scroll_to_edge(self, direction: str, *, step_prefix: str, obs_prefix: str,
                        max_swipes: int = 6, settle_unchanged: int = 2, interval_s: float = 0.35,
                        sig_fn: Optional[Callable] = None, stage: str = "滚动列表",
@@ -840,7 +832,7 @@ class CapabilityRuntime:
         halted = self.check_challenge(obs, tree)
         if halted is not None:
             return False, obs, tree, halted
-        sig = sig_fn(tree) if self._usable_tree(obs, tree) else None
+        sig = sig_fn(tree) if usable_tree(obs, tree) else None
         unchanged = 0
         for swipe_i in range(max_swipes):
             ok, rec = self.send_swipe(f"{step_prefix}_{swipe_i + 1}", tree, direction=direction)
@@ -852,7 +844,7 @@ class CapabilityRuntime:
             halted = self.check_challenge(obs, tree, stage=stage)
             if halted is not None:
                 return False, obs, tree, halted
-            if not self._usable_tree(obs, tree):
+            if not usable_tree(obs, tree):
                 unchanged = 0
                 sig = None
                 continue
@@ -876,7 +868,7 @@ class CapabilityRuntime:
         halted = self.check_challenge(obs, tree)
         if halted is not None:
             return False, obs, tree, halted
-        seen_sig = sig_fn(tree) if self._usable_tree(obs, tree) else None
+        seen_sig = sig_fn(tree) if usable_tree(obs, tree) else None
         unchanged = 0
         for swipe_i in range(max_swipes + 1):
             early = on_page(obs, tree, swipe_i)
@@ -893,7 +885,7 @@ class CapabilityRuntime:
             halted = self.check_challenge(obs, tree, stage=stage)
             if halted is not None:
                 return False, obs, tree, halted
-            if not self._usable_tree(obs, tree):
+            if not usable_tree(obs, tree):
                 unchanged = 0
                 seen_sig = None
                 continue

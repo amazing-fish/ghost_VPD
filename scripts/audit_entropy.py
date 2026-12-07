@@ -29,15 +29,16 @@ ROOT = Path(__file__).resolve().parents[1]
 VPDTEST_ROOT = ROOT / "vpd_skill" / "vpdtest"
 DATA_ROOT = ROOT / "vpd_skill" / "data"
 
-# Ratchet ceilings (anchored at debff5c5, tightened by Track 2 PR-A).
+# Ratchet ceilings (anchored at debff5c5, tightened by Track 2 PR-A & PR-B).
 # Lower these constants as Track 2 debt-paydown PRs land; never raise them.
 LEGACY_SCCS: tuple[frozenset[str], ...] = ()
 LEGACY_SCC_MODULES: frozenset[str] = frozenset().union(*LEGACY_SCCS)
 MAX_SCC_COUNT = len(LEGACY_SCCS)
 MAX_SCC_MODULES = len(LEGACY_SCC_MODULES)
-MAX_DEFERRED_INTERNAL_IMPORTS = 87
+MAX_DEFERRED_INTERNAL_IMPORTS = 43
 MAX_APP_ID_LITERAL_LINES = 41
 MAX_SCREEN_ID_LITERAL_LINES = 10
+MAX_DEAD_CONFIG_KEYS = 0
 
 _APP_ID_RE = re.compile(r"com\.huawei\.motortravel|motor_hm|qiankun_hm")
 _SCREEN_ID_RE = re.compile(r"VPD_HOME_VIEW|HOME_MAP_VIEW|qk_car_select|VPD_SEARCH")
@@ -277,6 +278,11 @@ def check_ratchet(metrics: dict[str, Any]) -> list[str]:
     if metrics["screen_id_literal_lines"] > MAX_SCREEN_ID_LITERAL_LINES:
         violations.append(
             f"VPD screen-ID literal lines {metrics['screen_id_literal_lines']} exceed ratchet ceiling {MAX_SCREEN_ID_LITERAL_LINES}"
+        )
+    dead_configs = metrics.get("dead_config_keys") or []
+    if len(dead_configs) > MAX_DEAD_CONFIG_KEYS:
+        violations.append(
+            f"dead config keys {len(dead_configs)} exceed ratchet ceiling {MAX_DEAD_CONFIG_KEYS}: {dead_configs}"
         )
     return violations
 
