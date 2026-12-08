@@ -240,8 +240,8 @@
     {
       "id": "K-QK-IDX-242",
       "use": "用户明确的车位标签产品要求",
-      "applicability": "qiankun_hm 1.0.26.100 / K89由度园区A207专用子范围",
-      "rationale": "标签写入、搜索显示、选中、空查询与同POI命中分开取证；原人审仅覆盖旧范围，新v5不自行批准。"
+      "applicability": "applies",
+      "rationale": "qiankun_hm 1.0.26.100 / K89由度园区A207专用子范围；标签写入、搜索显示、选中、空查询与同POI命中分开取证；原人审仅覆盖旧范围，新v5不自行批准。"
     }
   ],
   "sources": [
