@@ -1,0 +1,16 @@
+vpd_skill/data/cases/TC-QK-246.json
+  h_8428784c741401 4,972-1004,1029-1536,1538
+vpd_skill/data/cases/TC-QK-248.json
+  h_8428784c741401 4,635-668,693-1451,1453
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "10.30.1",
+  "base_commit_sha": "fbb09f4a84b04f7c7cb768fde1f9b194d2e42335",
+  "prompts": {},
+  "humans": {
+    "h_8428784c741401": {
+      "author": "Ziao Huang <zahuang@stu.xidian.edu.cn>"
+    }
+  }
+}
