@@ -86,14 +86,14 @@
 
 | Issue | 当前队列归属 | 已合入主干 PR 进展 | 下一步唯一动作 |
 | --- | --- | --- | --- |
-| [#340](https://github.com/amazing-fish/ghost_VPD/issues/340) | Track 1.5 采集（待验关） | [PR #366](https://github.com/amazing-fish/ghost_VPD/pull/366) + [PR #367](https://github.com/amazing-fish/ghost_VPD/pull/367) 已吸收列表/搜索控件结构 | 工作机补采 `TC-QK-247`（`DEC-247`）地图页签树结构后核销关单 |
+| [#340](https://github.com/amazing-fish/ghost_VPD/issues/340) | **已闭环（CLOSED）** | [PR #366](https://github.com/amazing-fish/ghost_VPD/pull/366) + [PR #367](https://github.com/amazing-fish/ghost_VPD/pull/367) + `10/23` 晋级 PR | 4 处控件结构全部核验并随 `TC-QK-247`（`4e0e77132483`）晋级 `regression` 核销关单 |
 | [#343](https://github.com/amazing-fish/ghost_VPD/issues/343) | Track 1.5 资产债（`needs-human-ruling`） | [PR #341](https://github.com/amazing-fish/ghost_VPD/pull/341) 已临时解除 `TC-QK-240/243/244` 选车阻断 | 若后续扩展启境等 `Image` 车型，按 OH-7 策略在用例/选择器层统一收敛 |
 | [#344](https://github.com/amazing-fish/ghost_VPD/issues/344) | 队列 A1 待实机验关 | [PR #349](https://github.com/amazing-fish/ghost_VPD/pull/349) + [PR #351](https://github.com/amazing-fish/ghost_VPD/pull/351) 已合入降级 VPD/充电站容器结构fail-closed校验 | 工作机复测非可用态拒止门禁 PASS 后关单 |
 | [#345](https://github.com/amazing-fish/ghost_VPD/issues/345) | **已闭环（CLOSED）** | [PR #369](https://github.com/amazing-fish/ghost_VPD/pull/369)（[`d7f4be4d`](https://github.com/amazing-fish/ghost_VPD/commit/d7f4be4d435ba48ccbba039cca7b6d5cedbb5480)）已交付 `replay.version_diff` 诊断 | 已通过工作机单/多旧哈希可读性核验（[#345#issuecomment-7505780800](https://github.com/amazing-fish/ghost_VPD/issues/345#issuecomment-7505780800)）并关单 |
-| [#352](https://github.com/amazing-fish/ghost_VPD/issues/352) | Track 3 低优待办（冻结期内不动引擎） | — | 在引擎净增解冻前保持挂起，避免为纯 `description` 加载态节点打零散补丁 |
-| [#355](https://github.com/amazing-fish/ghost_VPD/issues/355) | Track 1.5 + Track 2 协调主单 | 已合 [#356](https://github.com/amazing-fish/ghost_VPD/pull/356)/[#357](https://github.com/amazing-fish/ghost_VPD/pull/357)/[#361](https://github.com/amazing-fish/ghost_VPD/pull/361)/[#362](https://github.com/amazing-fish/ghost_VPD/pull/362)/[#366](https://github.com/amazing-fish/ghost_VPD/pull/366)/[#367](https://github.com/amazing-fish/ghost_VPD/pull/367)/[#368](https://github.com/amazing-fish/ghost_VPD/pull/368)/[#369](https://github.com/amazing-fish/ghost_VPD/pull/369)/[#372](https://github.com/amazing-fish/ghost_VPD/pull/372)/[#373](https://github.com/amazing-fish/ghost_VPD/pull/373)/[#374](https://github.com/amazing-fish/ghost_VPD/pull/374) | `8/23` 已入主干；`TC-QK-245/247` 已 2/2 真机通过，待完整重放 JSON 回传云端合入 `10/23` PR 后关单 |
-| [#346](https://github.com/amazing-fish/ghost_VPD/issues/346) | Track 3 暂缓（`approved_regression < 8/23`） | — | AA 树零命中的「亲友正在用车/停泊中」画面层卡片，与 `#347` 协同待 `≥ 8/23` 解冻 |
-| [#347](https://github.com/amazing-fish/ghost_VPD/issues/347) | Track 3 暂缓（平台能力增强） | — | 画面层 OCR 定位与验证能力；严格在 `8/23` 站稳且引擎净增解冻后整体立项，严禁零散打补丁 |
+| [#352](https://github.com/amazing-fish/ghost_VPD/issues/352) | Track 3 低优待办 | — | 随 KC-3 解冻并入后续执行器清洁队列，保持单一目标 PR 约束 |
+| [#355](https://github.com/amazing-fish/ghost_VPD/issues/355) | **已闭环（CLOSED）** | 已合 [#356](https://github.com/amazing-fish/ghost_VPD/pull/356)/[#357](https://github.com/amazing-fish/ghost_VPD/pull/357)/[#361](https://github.com/amazing-fish/ghost_VPD/pull/361)/[#362](https://github.com/amazing-fish/ghost_VPD/pull/362)/[#366](https://github.com/amazing-fish/ghost_VPD/pull/366)/[#367](https://github.com/amazing-fish/ghost_VPD/pull/367)/[#368](https://github.com/amazing-fish/ghost_VPD/pull/368)/[#369](https://github.com/amazing-fish/ghost_VPD/pull/369)/[#372](https://github.com/amazing-fish/ghost_VPD/pull/372)/[#373](https://github.com/amazing-fish/ghost_VPD/pull/373)/[#374](https://github.com/amazing-fish/ghost_VPD/pull/374)/[#375](https://github.com/amazing-fish/ghost_VPD/pull/375) + `10/23` 晋级 PR | `10/23` 正式入主干并解除 KC-3 冻结；新暴露根因已拆出至 [`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376) 与 [`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377) |
+| [#346](https://github.com/amazing-fish/ghost_VPD/issues/346) | Track 3 暂缓 | — | AA 树零命中的「亲友正在用车/停泊中」画面层卡片，与 `#347` 协同立项 |
+| [#347](https://github.com/amazing-fish/ghost_VPD/issues/347) | Track 3 暂缓（平台能力增强） | — | 画面层 OCR 定位与验证能力；待 KC-5 收口后整体立项，严禁零散打补丁 |
 
 ### 3. 2026-12-07 晚间工作机实测验收增量（`#355` 冲刺 + `#371` 建单）
 
@@ -103,9 +103,12 @@
   - [#371#comment-1](https://github.com/amazing-fish/ghost_VPD/issues/371#issuecomment-7484003382) **已按方案 1 解除阻断**：已在 [PR #372](https://github.com/amazing-fish/ghost_VPD/pull/372) 放开 `test_step1_hash_and_p1_blockers.py` 与 `test_workmachine_acceptance_fixes.py` 对 `candidate + 重放不足 blocked` 的真机进度兼容校验，并修复 `test_install_python.py` Windows `UTF-8` 解码；
   - **B6 / B7 / B3 引擎增强（已合入 [PR #373](https://github.com/amazing-fish/ghost_VPD/pull/373) 并关单）**：已于 [`c676621d`](https://github.com/amazing-fish/ghost_VPD/commit/c676621d3a7478cd422c4a0b4b85cc649c2c3996) 交付并通过工作机 3/3 真机冒烟关闭 `#371`。
 
-### 4. 2026-12-08 `8/23` 主干落盘、`#345` 关单与 `10/23` 真机通过（开放总数降至 `25`）
+### 4. 2026-12-08 `8/23 → 10/23` 主干落盘、Track 1.5 闭环与新暴露根因分流
 
-- **`8/23` 入主干**：[PR #374](https://github.com/amazing-fish/ghost_VPD/pull/374)（[`05409db2`](https://github.com/amazing-fish/ghost_VPD/commit/05409db2e4fef39fdd0568bbf251a2bba7d5182c)）由云端核验合入，`approved_regression` 正式达到 **`8/23`**（`business_k89_map = 7/10`、`business_vpd_core = 1/13`），跨过 KC-2 门槛。
-- **`#371` & `#345` 连续关单**：`#371` 3/3 真机冒烟通过关闭，`#345` `version_diff` 诊断经单/多旧哈希样本核验关闭，全仓开放 Issue 降至 **`25`**（累计关闭 `120`）。
-- **`TC-QK-245 / TC-QK-247` 真机 `2/2` 全过（待云端落盘 `10/23` PR）**：工作机锁定 `05409db2` 复测 `TC-QK-245`（`run-20261208-120916-6911` / `121141-4665`，`hash=c3b0544b21d8`）与 `TC-QK-247`（`run-20261208-121402-5d6d` / `121544-032b`，`hash=4e0e77132483`）均 2/2 `passed / conforming`，完整重放 JSON 保留在工作机工作区待无损回传 `#355` 由云端统一提交 `10/23` PR；同时本轮顺带清零 KC-5 草案 `TC-QK-242` 的 `knowledge_used` lint 错误（不影响 `245/247` 哈希），为 `10/23` 后推进 KC-5（`vpd_ready` 统一解决掉登录态阻断）铺路。
+- **`8/23` 入主干与 `#371`/`#345` 关单**：[PR #374](https://github.com/amazing-fish/ghost_VPD/pull/374)（[`05409db2`](https://github.com/amazing-fish/ghost_VPD/commit/05409db2e4fef39fdd0568bbf251a2bba7d5182c)）与 [PR #375](https://github.com/amazing-fish/ghost_VPD/pull/375)（[`21e19647`](https://github.com/amazing-fish/ghost_VPD/commit/21e19647d528fae2396578a344c47e26c200d266)）先后合入主干；`#371` 与 `#345` 经实机验关关闭。
+- **`10/23` 正式入主干（Track 1.5 闭环 · KC-3 冻结解除）**：云端按工作机在 `#355` 与 `#340` 无损回传的完整 20 字段重放记录，零引擎代码改动落盘 `TC-QK-245`（`c3b0544b21d8`，当日合计 4/4 真机 `passed`）与 `TC-QK-247`（`4e0e77132483`，`12:14–12:15` 2/2 真机 `passed`）晋级记录，`approved_regression` 正式达成 **`10/23`**（`business_k89_map = 9/10` 全部已审 K89 清零，`business_vpd_core = 1/13`，`analysis_errors = 0`，`inspection_errors = 0`），关闭 `#355` 与 `#340`。
+- **第一性原理门禁拦截（`TC-QK-230` 维持 `draft`，转交 **DEC-230** 裁定）**：云端显式拒收工作机侧删除 `within=qk_search_name_result_row`（降级同行绑定为整页匹配）且从搜索结果反填 `fav_waypoint_number=PR01` 的循环期望补丁，保持 `TC-QK-230` 在 `draft`，待维护者裁定 **DEC-230** 后再收口。
+- **新暴露真实根因单独立项（净开放总数保持 `25`：`25 - 2 (#355/#340) + 2 (#376/#377)`）**：
+  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（`P1-blocker`, `area:qiankun_hm`）**：`switch_vehicle` / `qk_car_by_vin` 遇到双同尾号重名车辆卡片（实机两张 `问界 F3 / 车架号 S00133(后六位)`）时未判选中态与读回校验，解释 `TC-QK-247` 15:11–15:17 三次 `S6` `pending` 偶发。
+  - **[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)（`P1-blocker`, `area:qiankun_hm`）**：`vpd_ready`（`already_subpage=qk_spot_search`）与用例首页前置 `wait qk_vpd_home` 契约失配，叠加 `SearchPoiPage` `Back` 键仅收键盘与 `TC-QK-230` `S6` 缺搜索提交。
 
