@@ -353,6 +353,23 @@
       ],
       "status_note": "两通用目标指向 SearchPoiPage 下 Search#search_input 的实际 SearchField#__SearchField__search_input；输入查询只属 navigation，未改变policy。导出树唯一命中属于离线校准，status仍unverified。"
     },
+    "qk_search_back": {
+      "desc": "搜索页（SearchPoiPage）左上角返回按钮（排除同栏「反馈」按钮；仅退回 VPD 首页）",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//RelativeContainer[@id=\"SearchPoiPage\"]//*[@id=\"back_button\"]//Image[@clickable=\"true\" and not(ancestor::*[count(.//Image)<=1 and .//Text[@text=\"反馈\"]])][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "#377：源自 session-s293 obs-0046 真实 SearchPoiPage 控件树（__Common__#back_button 内左侧可点返回箭头 Image [20,158][155,293]，排除仅含单图标的「反馈」子树）；2026-12-08 2.0.4.100 实机复现系统 Back 键仅收起软键盘不关闭 SearchPoiPage"
+        },
+        {
+          "kind": "xpath",
+          "value": "//RelativeContainer[@id=\"SearchPoiPage\"]//*[@id=\"back_button\" and @clickable=\"true\"][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "#377 兼容后备：当容器 #back_button 本身可点击时直接命中返回控件"
+        }
+      ]
+    },
     "qk_search_go": {
       "desc": "搜索结果中名称含 ${param:name} 的那一行的「去这里」",
       "side_effect": "route_planning",

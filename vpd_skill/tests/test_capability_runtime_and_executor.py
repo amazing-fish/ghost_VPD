@@ -561,3 +561,70 @@ def test_round2_nested_flow_handoff_cap_motion_stop_and_dep_hash(ws, tmp_path, m
     assert cases_mod.dependency_hash(case_vin_pre, app_vin_mod, kn) == h_vin_before
     case_other = _base_case(case_id="TC-DEP-HASH-OTHER")
     assert cases_mod.dependency_hash(case_other, app_qk, kn) != h_vin_before
+
+
+def test_issue377_runner_vpd_ready_ensures_home_and_input_submit_enter(ws, tmp_path, monkeypatch):
+    """#377: 用例 vpd_ready 默认确保退回 qk_vpd_home，input.submit_enter=true 触发 key('enter') 提交。"""
+    app_qk = ws.app("qiankun_hm")
+    kn = KnowledgeStore(ws.root)
+
+    # 1) validate_capability_spec enforces bool ensure_home & lint enforces bool submit_enter on input only
+    assert validate_capability_spec({"capability": "vpd_ready", "ensure_home": True}, "qiankun_hm", "req[0]") == []
+    assert validate_capability_spec({"capability": "vpd_ready", "ensure_home": "yes"}, "qiankun_hm", "req[0]")
+    bad_step_case = _base_case(
+        steps=[{"id": "S1", "action": "wait", "duration_s": 0, "submit_enter": True, "expect_state": "qk_vpd_home"}],
+    )
+    assert any("submit_enter" in x["field"] for x in cases_mod.lint(bad_step_case, app_qk, kn, ws.policy()))
+
+    # 2) Case with requires_capabilities: [vpd_ready] + input(submit_enter=true) starts on SearchPoiPage
+    spec = _nav_world(tmp_path, start="spot_search_submit")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["vpd_home"]["root"]["children"][0]["children"][1] = {
+        "t": "Text", "text": "搜索", "click": True, "go": "spot_search_submit", "b": [216, 1639, 338, 1710],
+    }
+    w["screens"]["spot_search_submit"] = {
+        "root": {
+            "t": "RelativeContainer", "id": "SearchPoiPage", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "__Common__", "id": "back_button", "b": [0, 132, 1320, 293], "children": [
+                    {"t": "Image", "click": True, "go": "vpd_home", "b": [20, 158, 155, 293]},
+                ]},
+                {"t": "Search", "id": "search_input", "b": [175, 158, 1145, 293], "children": [
+                    {"t": "SearchField", "id": "__SearchField__search_input", "click": True,
+                     "attrs": {"bind": "q"}, "b": [296, 158, 1037, 293]},
+                ]},
+                {"t": "Column", "id": "search_list", "b": [0, 509, 1320, 1800], "children": [
+                    {"t": "Text", "text": "L1层", "show_if_flag": "search_submitted", "b": [100, 600, 300, 660]},
+                ]},
+            ],
+        }
+    }
+    write_json(p, w)
+
+    # Confirm system Back alone does NOT exit SearchPoiPage
+    orig_key = ReplayDevice.key
+    monkeypatch.setattr(ReplayDevice, "key", lambda d, name: (
+        orig_key(d, name) if name == "enter" else d._res(f"key_{name}", raw="ime dismissed")
+    ))
+
+    case = _base_case(
+        case_id="TC-ISSUE-377-SUBMIT",
+        requires_capabilities=[{"capability": "vpd_ready"}],
+        steps=[
+            {"id": "S1", "action": "wait", "duration_s": 0, "expect_state": "qk_vpd_home"},
+            {"id": "S2", "action": "tap", "target": "qk_search_entry", "expect_state": "qk_spot_search"},
+            {"id": "S3", "action": "input", "target": "qk_search_input", "text": "4号车位",
+             "clear": True, "require_empty_after_clear": True, "submit_enter": True},
+        ],
+        cleanup=[],
+    )
+    case["assertions"] = [
+        {"id": "A_SUB", "at": "S3", "type": "text_present", "text": "L1层", "oracle_refs": ["K-QK-TC-059"]},
+    ]
+    run = run_case(ws, case=case, device_spec=spec, propose=False)
+    assert run["capability_preconditions"][0]["capability_result"]["method"] == "returned_home", run
+    assert all(s["outcome"] == "passed" for s in run["steps"]), run["steps"]
+    assert run["steps"][2]["attempts"][-1]["submit_enter"]["ok"] is True
+    assert run["verdict"]["product_verdict"] == "passed", run["assertions"]
+

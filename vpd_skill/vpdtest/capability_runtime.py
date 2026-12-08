@@ -48,7 +48,7 @@ CAPABILITY_SPECS: dict[str, dict] = {
     },
     "vpd_ready": {
         "required_params": (),
-        "allowed_params": ("vin_tail", "auto_login", "account_secret", "password_secret", "timeout_s"),
+        "allowed_params": ("vin_tail", "auto_login", "ensure_home", "account_secret", "password_secret", "timeout_s"),
         "max_timeout_s": 120.0,
         "success_statuses": frozenset({"ready"}),
     },
@@ -364,6 +364,8 @@ def validate_capability_spec(entry, app_id: str, field: str) -> list[dict]:
             issues.append({"field": f"{field}.query", "problem": "start_plan mode=search 时必须提供 query"})
     if "auto_login" in spec and type(spec["auto_login"]) is not bool:
         issues.append({"field": f"{field}.auto_login", "problem": "auto_login 须为布尔值"})
+    if "ensure_home" in spec and type(spec["ensure_home"]) is not bool:
+        issues.append({"field": f"{field}.ensure_home", "problem": "ensure_home 须为布尔值"})
     if "timeout_s" in spec:
         ts = spec["timeout_s"]
         if not _is_valid_bounded_number(ts, max_s=meta["max_timeout_s"]):

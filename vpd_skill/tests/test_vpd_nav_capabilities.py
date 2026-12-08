@@ -1047,3 +1047,67 @@ def test_issue376_cross_page_identical_vin_card_fails_closed_and_upward_scroll_s
     assert res_ok["status"] == "switched", res_ok
     assert res_ok["current_vehicle"] == "问界 F3"
 
+
+def test_issue377_search_back_precision_and_enter_vpd_ensure_home(ws, tmp_path, monkeypatch, capsys):
+    """#377: qk_search_back 精确命中左侧返回箭头；enter_vpd_app ensure_home=True 退出 SearchPoiPage，默认保持 already_subpage。"""
+    from pathlib import Path
+    from vpdtest.locate import resolve
+    from vpdtest.tree import UiTree
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    s293 = read_json(Path(__file__).parent / "fixtures" / "qiankun_search_s293.json")
+    real_tree = UiTree(s293["observations"]["obs-0046"]["root"])
+    loc = resolve("qk_search_back", app.targets["qk_search_back"], real_tree, None, app.dir)
+    assert loc["status"] == "found", loc
+    hit = loc["attempts"][0]["node"]
+    assert hit["type"] == "Image" and hit["bounds"] == [20, 158, 155, 293], hit
+
+    spec = _nav_world(tmp_path, start="spot_search_overlay")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["spot_search_overlay"] = {
+        "root": {
+            "t": "RelativeContainer", "id": "SearchPoiPage", "b": [0, 0, 1320, 2848],
+            "children": [
+                {
+                    "t": "__Common__", "id": "back_button", "b": [0, 132, 1320, 293],
+                    "children": [
+                        {"t": "Image", "click": True, "go": "vpd_home", "b": [20, 158, 155, 293]},
+                        {"t": "Stack", "click": True, "b": [1165, 158, 1300, 293], "children": [
+                            {"t": "Column", "b": [1195, 158, 1270, 293], "children": [
+                                {"t": "Image", "click": True, "b": [1199, 164, 1267, 232]},
+                                {"t": "Text", "text": "反馈", "b": [1195, 237, 1270, 281]},
+                            ]},
+                        ]},
+                    ],
+                },
+                {"t": "Search", "id": "search_input", "b": [175, 158, 1145, 293], "children": [
+                    {"t": "SearchField", "id": "__SearchField__search_input", "click": True, "b": [296, 158, 1037, 293]},
+                ]},
+            ],
+        }
+    }
+    write_json(p, w)
+
+    # Simulate real SearchPoiPage behavior where system Back key only dismisses IME without popping overlay
+    monkeypatch.setattr(ReplayDevice, "key", lambda d, name: d._res(f"key_{name}", raw="ime dismissed"))
+
+    # 1) Default enter_vpd_app preserves already_subpage with 0 actions (#322 / #344 backward compat)
+    dev_sub = ws.device(spec)
+    dev_sub.launch(app.bundle, app.ability)
+    res_sub = enter_vpd_app(ws, app, dev_sub)
+    assert res_sub["status"] == "ready" and res_sub["method"] == "already_subpage" and res_sub["actions"] == 0
+
+    # 2) ensure_home=True taps qk_search_back and returns to qk_vpd_home
+    dev_home = ws.device(spec)
+    dev_home.launch(app.bundle, app.ability)
+    res_home = enter_vpd_app(ws, app, dev_home, ensure_home=True)
+    assert res_home["status"] == "ready" and res_home["method"] == "returned_home", res_home
+    assert dev_home.current_screen() == "vpd_home"
+
+    # 3) CLI --ensure-home works cleanly
+    rc = cli.main(["--workspace", str(ws.root), "enter-vpd", "--app", "qiankun_hm", "--device", spec, "--ensure-home"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and out["status"] == "ready" and out["method"] == "returned_home", out
