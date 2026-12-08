@@ -57,26 +57,35 @@ def template_scales(strategy: dict, layout: Optional[dict]) -> tuple:
     return (round(expect * 0.8, 3), round(expect * 1.25, 3), 15)
 
 
-def _tree_attempt(rec: dict, s: dict, tree: UiTree, layout: Optional[dict], min_vis: float) -> None:
+def _tree_attempt(rec: dict, s: dict, tree: UiTree, layout: Optional[dict], min_vis: float,
+                  *, require_unique_in_tree: bool = False) -> None:
     scope = resolve_scope(s.get("within"), tree, layout)
     if scope is not None and not scope:
         rec.update(status="not_found", reason=f"限定范围 {s['within']} 在当前页面不存在")
         return
     box = tree.region_box(s["region"]) if s.get("region") else None
     # Resolve once: ordinary navigation retains its visible-node behavior, but
-    # referenced reads also need to see known offscreen/unpositioned matches.
+    # referenced reads and uniqueness-guarded targets also need to see known offscreen/unpositioned matches.
     known = _nodes_for(s, tree, include_unpositioned=True)
     nodes = [n for n in known if n.visible and tree.in_scope(n, scope)]
-    rec["known_tree_matches"] = sum(
-        1 for n in known if tree.in_scope(n, scope) and tree.visible_lineage(n)
+    known_visible = [
+        n for n in known if tree.in_scope(n, scope) and tree.visible_lineage(n)
         and (n.center is None or in_box(n.center, box))
-    )
+    ]
+    rec["known_tree_matches"] = len(known_visible)
     shown = []
     for n in nodes:
         v = tree.visibility(n)
         if v["center"] and in_box(v["center"], box):
             shown.append((n, v))
     rec["matches"] = len(shown)
+    if require_unique_in_tree and len(known_visible) > 1:
+        rec.update(
+            status="ambiguous",
+            candidates=[n.brief() for n in known_visible[:5]],
+            reason=f"当前 UI 树中命中 {len(known_visible)} 个可见谱系候选（含屏外/边缘裁剪项），拒绝盲选首个",
+        )
+        return
     if len(shown) > 1:
         rec.update(status="ambiguous", candidates=[n.brief() for n, _ in shown[:5]])
     elif len(shown) == 1:
@@ -100,6 +109,7 @@ def resolve(target_id: str, target: dict, tree: Optional[UiTree], screenshot: Op
     attempts, found = [], None
     tree_ok = tree is not None and tree.status == "ok"
     min_vis = float(target.get("min_visible_fraction", (layout or {}).get("min_visible_fraction", 0.5)))
+    require_unique = bool(target.get("require_unique_in_tree"))
     for i, s in ordered_strategies(target, overlay_pref):
         rec = {"index": i, "kind": s["kind"], "value": s.get("value") or s.get("file")}
         for k in ("when", "within", "region"):
@@ -113,7 +123,7 @@ def resolve(target_id: str, target: dict, tree: Optional[UiTree], screenshot: Op
                 if not tree_ok:
                     rec["status"] = "skipped_no_tree"
                 else:
-                    _tree_attempt(rec, s, tree, layout, min_vis)
+                    _tree_attempt(rec, s, tree, layout, min_vis, require_unique_in_tree=require_unique)
             elif s["kind"] == "template":
                 file = (app_dir / s["file"]).resolve()
                 if not screenshot:
@@ -136,6 +146,8 @@ def resolve(target_id: str, target: dict, tree: Optional[UiTree], screenshot: Op
         attempts.append(rec)
         if rec.get("status") == "found":
             found = rec
+            break
+        if require_unique and rec.get("status") == "ambiguous":
             break
 
     if found is None and point is not None:
