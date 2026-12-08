@@ -678,6 +678,27 @@ class Executor:
                 o, _ = ctx.observe(f"{step['id']}#{n}:after-error")
                 att.update(status="device_error", error_class=res.error_class, obs_after=o["obs_id"])
                 return att
+        if kind == "input" and step.get("submit_enter") is True:
+            sub_att = {"action": "enter", "step_id": step["id"]}
+            sub_res = ctx.dispatcher.send("key", "enter", preconditions=ctx.dispatcher.app_conditions("tap"), att=sub_att)
+            att["submit_enter"] = {
+                "op": sub_res.op,
+                "sent": sub_res.sent,
+                "ok": sub_res.ok,
+                "error_class": sub_res.error_class,
+                "error": sub_res.error,
+                "status": sub_att.get("status"),
+            }
+            if not sub_res.ok:
+                if not sub_res.sent and (sub_att.get("status") in STATUS_MAP or sub_res.error_class in STATUS_MAP):
+                    st = sub_att.get("status") or sub_res.error_class
+                    att.update(status=st, error_class=st)
+                elif not sub_res.sent and sub_att.get("status"):
+                    att.update(status=sub_att["status"], error_class=sub_res.error_class or sub_att["status"])
+                else:
+                    o, _ = ctx.observe(f"{step['id']}#{n}:after-error")
+                    att.update(status="device_error", error_class=sub_res.error_class, obs_after=o["obs_id"])
+                return att
         post = self._post(step, n, case_id, was_in_app=att["state_before"] != "out_of_app", mark=mark)
         if (
             kind == "wait"
@@ -2128,6 +2149,7 @@ class Executor:
                 )
             elif cap_name == "vpd_ready":
                 auto_login = bool(spec.get("auto_login", False))
+                ensure_home = bool(spec.get("ensure_home", True))
                 vpd_auth = ctx.authorized if auto_login else (ctx.authorized - {"account_state"})
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 25.0
                 cap_res = enter_vpd_app(
@@ -2136,6 +2158,7 @@ class Executor:
                     vin_tail=vin_tail,
                     account_secret=spec.get("account_secret"),
                     password_secret=spec.get("password_secret"),
+                    ensure_home=ensure_home,
                     timeout_s=timeout_val,
                     store=ctx.store,
                     sleep=ctx.sleep,

@@ -409,13 +409,68 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     )
 
 
+def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple[dict, object, bool, Optional[dict]]:
+    """#377: 从搜索页或 VPD 子页确定性退回 VPD 首页（SearchPoiPage 优先点击返回箭头而非系统 Back）。"""
+    nav = _vpd_nav_cfg(app)
+    home_state = nav["vpd_home_state"]
+    search_back = nav.get("search_back_target")
+    for hop in range(3):
+        halted = rt.check_challenge(obs, tree, stage="退回 VPD 首页")
+        if halted is not None:
+            return obs, tree, False, halted
+        kind, detail = rt.classify(app, obs, tree)
+        if kind == "benign_dialog" and detail:
+            ok, rec = rt.dismiss_benign_dialog(f"home_dismiss_{detail['name']}", detail, tree, obs)
+            if not ok:
+                return obs, tree, False, rt.finish(
+                    "blocked", reason=f"关闭弹窗 {detail['name']} 失败：{rec['status']}",
+                    action_required=needs_human(rec), final_shot=True,
+                )
+        else:
+            blk = _vpd_blocker(app, obs, tree, allow_charging_only=True)
+            if blk is not None:
+                st, rsn, req = blk
+                return obs, tree, False, rt.finish(st, reason=rsn, action_required=req, final_shot=True)
+            texts = visible_texts(tree)
+            if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts:
+                return obs, tree, True, None
+            use_search_back = bool(
+                search_back and search_back in app.targets
+                and resolve_target(app, search_back, tree, obs)[2].get("status") == "found"
+            )
+            if use_search_back:
+                ok, rec = rt.send_tap(f"exit_search_{hop + 1}", search_back, tree, obs)
+            else:
+                ok, rec = rt.send_back(f"back_to_home_{hop + 1}")
+            if not ok:
+                return obs, tree, False, rt.finish(
+                    "blocked", reason=f"退回 VPD 首页失败：{rec['status']}",
+                    action_required=needs_human(rec), final_shot=True,
+                )
+        rt.sleep(0.35)
+        obs, tree = rt.observe_fast(f"{rt.prefix}_return_home_{hop + 1}")
+    halted = rt.check_challenge(obs, tree, stage="退回 VPD 首页")
+    if halted is not None:
+        return obs, tree, False, halted
+    blk = _vpd_blocker(app, obs, tree, allow_charging_only=True)
+    if blk is not None:
+        st, rsn, req = blk
+        return obs, tree, False, rt.finish(st, reason=rsn, action_required=req, final_shot=True)
+    texts = visible_texts(tree)
+    if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts:
+        return obs, tree, True, None
+    return obs, tree, False, None
+
+
 def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = None,
                   account_secret: Optional[str] = None, password_secret: Optional[str] = None,
+                  ensure_home: bool = False,
                   timeout_s: float = 25.0, store: Optional[RunStore] = None, sleep=None,
                   _ctx: Optional[RunContext] = None) -> dict:
     """原子进入 VPD 首页能力（配置由 app.json capabilities.vpd_nav 声明；可选顺带按 --vin-tail 切车与按 account_state 自动登录）。"""
     t0 = time.monotonic()
-    _require_vpd_nav(app, "vpd_ready")
+    nav = _require_vpd_nav(app, "vpd_ready")
+    home_state = nav["vpd_home_state"]
     timeout = validate_timeout(timeout_s, max_s=120.0)
     vin = validate_vin_tail(vin_tail) if vin_tail is not None else None
 
@@ -508,14 +563,22 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             st, rsn, req = pre_blk
             return finish(st, reason=rsn, action_required=req, final_shot=True)
         texts = visible_texts(tree)
-        if app.states.is_state(obs.get("page"), "qk_vpd_home") and "停车场信息加载失败" not in texts:
+        if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts:
             return finish("ready", method="already", park_name=read_target_text(app, "qk_home_park_name", tree, obs),
                           final_shot=False)
         subpage = _vpd_subpage_state(app, obs, tree)
         if subpage and "停车场信息加载失败" not in texts and not any("正在加载" in t for t in texts):
-            return finish("ready", method="already_subpage",
-                          park_name=read_target_text(app, "qk_home_park_name", tree, obs),
-                          final_shot=False, extra={"subpage": subpage})
+            if not ensure_home:
+                return finish("ready", method="already_subpage",
+                              park_name=read_target_text(app, "qk_home_park_name", tree, obs),
+                              final_shot=False, extra={"subpage": subpage})
+            obs, tree, reached_home, ret_halted = _dismiss_vpd_subpage_to_home(rt, app, obs, tree)
+            if ret_halted is not None:
+                return ret_halted
+            if reached_home:
+                return finish("ready", method="returned_home",
+                              park_name=read_target_text(app, "qk_home_park_name", tree, obs),
+                              final_shot=False)
 
     # 如需按 --vin-tail 切车，先执行切车原子能力（共享同一 ctx 预算）
     if vin is not None:
@@ -866,14 +929,16 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
     rt.finish = finish  # type: ignore[method-assign]
 
     if mode == "default_spot":
-        ev = enter_vpd_app(ws, app, device, authorize=granted, vin_tail=vin,
+        nav = _vpd_nav_cfg(app)
+        home_state = nav["vpd_home_state"]
+        ev = enter_vpd_app(ws, app, device, authorize=granted, vin_tail=vin, ensure_home=True,
                            timeout_s=min(25.0, timeout), store=rt.store, sleep=rt.sleep, _ctx=rt.ctx)
         rt.steps.append({"step": "ensure_vpd", "status": ev["status"], "method": ev.get("method")})
         if ev["status"] != "ready":
             return finish(ev["status"], reason=ev.get("reason", "未能进入 VPD 首页"),
                           action_required=bool(ev.get("action_required")), final_shot=False)
         obs, tree = rt.observe_fast("sp_home")
-        if not app.states.is_state(obs.get("page"), "qk_vpd_home"):
+        if not app.states.is_state(obs.get("page"), home_state):
             rt.send_back("sp_back_to_home")
             rt.sleep(0.35)
             obs, tree = rt.observe_fast("sp_after_back")

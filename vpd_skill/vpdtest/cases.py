@@ -667,6 +667,10 @@ def execution_structure_issues(case: dict, app, *, read_sources=True) -> list:
                 or step.get("action") != "input" or step.get("clear") is not True):
             issues.append({"field": where + ".require_empty_after_clear",
                            "problem": "须为布尔值，且只允许在显式 clear=true 的 input 上声明"})
+        if "submit_enter" in step and (not isinstance(step["submit_enter"], bool)
+                or step.get("action") != "input"):
+            issues.append({"field": where + ".submit_enter",
+                           "problem": "须为布尔值，且只允许在 input 步骤上声明"})
         if "after_dispatch" in step and (parent is not None or not where.startswith("cleanup.")):
             issues.append({"field": where + ".after_dispatch", "problem": "只允许在顶层cleanup声明清理归属"})
         if parent is None:

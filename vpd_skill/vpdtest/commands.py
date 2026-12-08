@@ -100,6 +100,7 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
         vin_tail=vin_tail,
         account_secret=getattr(a, "account_secret", None),
         password_secret=getattr(a, "password_secret", None),
+        ensure_home=bool(getattr(a, "ensure_home", False)),
         timeout_s=getattr(a, "timeout", 25.0),
         store=store,
     )
