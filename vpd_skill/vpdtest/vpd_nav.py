@@ -288,9 +288,19 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     def _scan_page(o, t, swipe_i):
         _, _, loc = resolve_target(app, vin_target, t, o)
         st = loc.get("status")
-        if st == "ambiguous":
-            return finish("ambiguous", reason=f"车架号尾号 {vin} 在车辆列表中命中多个候选项",
-                          action_required=False, final_shot=True)
+        known_matches = max((int(a.get("known_tree_matches") or 0) for a in (loc.get("attempts") or ())), default=0)
+        if st == "ambiguous" or known_matches > 1:
+            return finish(
+                "ambiguous",
+                reason=f"车架号尾号 {vin} 在当前车辆列表树中命中多个候选项（known_tree_matches={known_matches}，含屏外/裁剪卡片），无法唯一确定车辆",
+                action_required=False, final_shot=True,
+            )
+        if st == "partially_visible" and scan_state["matched_card"] is not None and scan_state["match_missing_between"] and known_matches >= 1:
+            return finish(
+                "ambiguous",
+                reason=f"车辆列表不同页均命中尾号 {vin}（前={list(scan_state['matched_card'])[:4]}，后为边缘裁剪候选项），无法唯一确定车辆",
+                action_required=False, final_shot=True,
+            )
         if st == "found":
             hit = hit_node(t, loc)
             card = row_card_texts(t, hit)
@@ -301,11 +311,14 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                 prev_y = scan_state["matched_y"]
                 shorter_clipped = (cur_clipped if len(card) < len(prev) else scan_state["matched_clipped"])
                 moved_up = prev_y is None or cur_y <= prev_y + 20
-                if (not _same_vehicle_card(prev, card, edge_clipped=shorter_clipped and moved_up)
+                if (not moved_up
+                        or not _same_vehicle_card(prev, card, edge_clipped=shorter_clipped)
                         or scan_state["match_missing_between"]):
-                    return finish("ambiguous",
-                                  reason=f"车辆列表不同页均命中尾号 {vin}（前={list(prev)[:4]}，后={list(card)[:4]}）,无法唯一确定车辆",
-                                  action_required=False, final_shot=True)
+                    return finish(
+                        "ambiguous",
+                        reason=f"车辆列表不同页均命中尾号 {vin}（前={list(prev)[:4]}@y={prev_y}，后={list(card)[:4]}@y={cur_y}），无法唯一确定车辆",
+                        action_required=False, final_shot=True,
+                    )
             if prev is None or len(card) >= len(prev):
                 scan_state["matched_card"] = card
                 scan_state["matched_clipped"] = cur_clipped

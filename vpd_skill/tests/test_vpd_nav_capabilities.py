@@ -971,6 +971,79 @@ def test_issue353_switch_vehicle_list_item_scope_and_clipped_rollback(ws, tmp_pa
     assert res_dup["status"] == "ambiguous", res_dup
 
 
+def test_issue376_cross_page_identical_vin_card_fails_closed_and_upward_scroll_succeeds(ws, tmp_path, monkeypatch):
+    """#376: 跨页出现同文案同尾号第二张车卡（y 下移）须返回 ambiguous；单卡正常上滑仍返回 switched。"""
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import switch_vehicle_app
 
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="veh_list_p1", post_vin_screen="car_tab_f3")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["car_tab_f3"] = _car_screen("问界 F3")
+    w["screens"]["veh_list_p1"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3", "b": [0, 260, 1008, 500], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 280, 300, 320]},
+                    {"t": "Text", "text": "被授权的车辆", "b": [94, 325, 320, 360]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 365, 453, 410]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_p2_dup"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3", "b": [0, 1180, 1008, 1420], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 1200, 300, 1240]},
+                    {"t": "Text", "text": "被授权的车辆", "b": [94, 1245, 320, 1280]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 1285, 453, 1330]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_p2_up"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3", "b": [0, 210, 1008, 360], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 215, 300, 245]},
+                    {"t": "Text", "text": "被授权的车辆", "b": [94, 250, 320, 280]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 285, 453, 325]},
+                ]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
 
+    orig_swipe = ReplayDevice.swipe
+
+    def swipe_to_dup(d, x1, y1, x2, y2, speed=2000):
+        if y1 > y2 and d.current_screen() == "veh_list_p1":
+            d.state["stack"][-1] = "veh_list_p2_dup"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_to_dup)
+    dev_dup = ws.device(spec)
+    dev_dup.launch(app.bundle, app.ability)
+    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_dup["status"] == "ambiguous", res_dup
+
+    def swipe_up_same_card(d, x1, y1, x2, y2, speed=2000):
+        cur = d.current_screen()
+        if y1 > y2 and cur == "veh_list_p1":
+            d.state["stack"][-1] = "veh_list_p2_up"
+        elif y1 < y2 and cur == "veh_list_p2_up":
+            d.state["stack"][-1] = "veh_list_p1"
+        return orig_swipe(d, x1, y1, x2, y2, speed=speed)
+
+    monkeypatch.setattr(ReplayDevice, "swipe", swipe_up_same_card)
+    dev_ok = ws.device(spec)
+    dev_ok.launch(app.bundle, app.ability)
+    res_ok = switch_vehicle_app(ws, app, dev_ok, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_ok["status"] == "switched", res_ok
+    assert res_ok["current_vehicle"] == "问界 F3"
 

@@ -262,6 +262,7 @@
       "desc": "车辆列表中车架号后 6 位以 ${param:vin_tail} 结尾的车辆（点击即切换当前车辆）",
       "side_effect": "vehicle_selection",
       "status": "unverified",
+      "require_unique_in_tree": true,
       "scroll": {
         "direction": "up",
         "max": 8,
