@@ -106,9 +106,9 @@
 ### 4. 2026-12-08 `8/23 → 10/23` 主干落盘、Track 1.5 闭环与新暴露根因分流
 
 - **`8/23` 入主干与 `#371`/`#345` 关单**：[PR #374](https://github.com/amazing-fish/ghost_VPD/pull/374)（[`05409db2`](https://github.com/amazing-fish/ghost_VPD/commit/05409db2e4fef39fdd0568bbf251a2bba7d5182c)）与 [PR #375](https://github.com/amazing-fish/ghost_VPD/pull/375)（[`21e19647`](https://github.com/amazing-fish/ghost_VPD/commit/21e19647d528fae2396578a344c47e26c200d266)）先后合入主干；`#371` 与 `#345` 经实机验关关闭。
-- **`10/23` 正式入主干（Track 1.5 闭环 · KC-3 冻结解除）**：云端按工作机在 `#355` 与 `#340` 无损回传的完整 20 字段重放记录，零引擎代码改动落盘 `TC-QK-245`（`c3b0544b21d8`，当日合计 4/4 真机 `passed`）与 `TC-QK-247`（`4e0e77132483`，`12:14–12:15` 2/2 真机 `passed`）晋级记录，`approved_regression` 正式达成 **`10/23`**（`business_k89_map = 9/10` 全部已审 K89 清零，`business_vpd_core = 1/13`，`analysis_errors = 0`，`inspection_errors = 0`），关闭 `#355` 与 `#340`。
-- **第一性原理门禁拦截（`TC-QK-230` 维持 `draft`，转交 **DEC-230** 裁定）**：云端显式拒收工作机侧删除 `within=qk_search_name_result_row`（降级同行绑定为整页匹配）且从搜索结果反填 `fav_waypoint_number=PR01` 的循环期望补丁，保持 `TC-QK-230` 在 `draft`，待维护者裁定 **DEC-230** 后再收口。
-- **新暴露真实根因单独立项（净开放总数保持 `25`：`25 - 2 (#355/#340) + 2 (#376/#377)`）**：
-  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（`P1-blocker`, `area:qiankun_hm`）**：`switch_vehicle` / `qk_car_by_vin` 遇到双同尾号重名车辆卡片（实机两张 `问界 F3 / 车架号 S00133(后六位)`）时未判选中态与读回校验，解释 `TC-QK-247` 15:11–15:17 三次 `S6` `pending` 偶发。
-  - **[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)（`P1-blocker`, `area:qiankun_hm`）**：`vpd_ready`（`already_subpage=qk_spot_search`）与用例首页前置 `wait qk_vpd_home` 契约失配，叠加 `SearchPoiPage` `Back` 键仅收键盘与 `TC-QK-230` `S6` 缺搜索提交。
-
+- **`10/23` 正式入主干（Track 1.5 闭环 · KC-3 冻结解除）**：[PR #378](https://github.com/amazing-fish/ghost_VPD/pull/378)（[`1cce339f`](https://github.com/amazing-fish/ghost_VPD/commit/1cce339fbf1b212c88aa7030d111677f4fb5c421)）零引擎代码改动落盘 `TC-QK-245`（`c3b0544b21d8`）与 `TC-QK-247`（`4e0e77132483`），`approved_regression` 达成 **`10/23`**（`business_k89_map = 9/10` 全部已审 K89 清零），关闭 `#355` 与 `#340`。
+- **第一性原理门禁拦截与 **DEC-230 方案 A** 落地**：云端拒收工作机侧删除 `within=qk_search_name_result_row` 与反填 `PR01` 的补丁后，按维护者批准的 **DEC-230 方案 A** 将 `TC-QK-230` 修订为 v6（仅核基线可读楼层 + 「路线」、严保同行约束、启用 `submit_enter`）并对齐 `K-QK-TC-059`，随即核销关单 `#335` 与 `#108`。
+- **云端优先修复落盘与分级解冻同步**：
+  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（[PR #379](https://github.com/amazing-fish/ghost_VPD/pull/379) → [`2c1168df`](https://github.com/amazing-fish/ghost_VPD/commit/2c1168df41305d0e5757547701ce24299fd649ad)）**：`locate.py` + `targets.json` + `vpd_nav.py` 完成重名同尾号车辆卡片 fail-closed 消歧，待实机冒烟验关（`status:code-ready-for-smoke`）。
+  - **[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)（[PR #380](https://github.com/amazing-fish/ghost_VPD/pull/380) → [`5d7ee7ed`](https://github.com/amazing-fish/ghost_VPD/commit/5d7ee7edfbceb3f902f97c5b36f3da4f3b3019ea)）**：注册 `qk_search_back`，`execute.py` 对 `vpd_ready` 默认启用 `ensure_home=True` 确定性退出搜索浮层，并交付 `input.submit_enter`，待实机冒烟验关（`status:code-ready-for-smoke`）。
+  - **三层解冻盘点**：见 [`CONVERGENCE_GOVERNANCE.md` 第 6 节](CONVERGENCE_GOVERNANCE.md#6-三层解冻盘点与-cloud-first-协同闭环2026-12-08)。
