@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-248",
   "version": 6,
-  "status": "draft",
+  "status": "regression",
   "app": "qiankun_hm",
   "origin": {
     "type": "session"
@@ -632,6 +632,40 @@
           "vehicle_selection"
         ]
       }
+    },
+    {
+      "ts": "2026-12-07T21:03:21.798+08:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": null,
+      "hash": "131554390192",
+      "replays": [],
+      "product_status": null
+    },
+    {
+      "ts": "2026-12-07T21:14:46.075+08:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": null,
+      "hash": "131554390192",
+      "replays": [
+        "run-20261207-211136-836e",
+        "run-20261207-211325-36c1"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-07T21:23:14.186+08:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "h00899877",
+      "hash": "131554390192",
+      "replays": [
+        "run-20261207-211136-836e",
+        "run-20261207-211325-36c1",
+        "run-20261207-212136-7942"
+      ],
+      "product_status": "conforming"
     }
   ],
   "onebox_case_ref": {
@@ -656,5 +690,764 @@
         "vehicle_selection"
       ]
     }
+  },
+  "replays": [
+    {
+      "run_id": "run-20261207-211136-836e",
+      "verdict": "passed",
+      "hash": "131554390192",
+      "deps": "2102089a47d6",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-07T21:12:56.363+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-07T21:11:36.064+08:00",
+      "finished": "2026-12-07T21:12:56.343+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A_CURRENT_ICON",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "0bf249ea61df2fc4",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A_CURRENT_ICON",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "1cb9aec9c1840d4e",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "d64c747ab7f8c27f",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A_CURRENT_ICON",
+          "A2"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261207-211325-36c1",
+      "verdict": "passed",
+      "hash": "131554390192",
+      "deps": "2102089a47d6",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-07T21:14:45.657+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-07T21:13:25.290+08:00",
+      "finished": "2026-12-07T21:14:45.637+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A_CURRENT_ICON",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "0bf249ea61df2fc4",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A_CURRENT_ICON",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "1cb9aec9c1840d4e",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "d64c747ab7f8c27f",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A_CURRENT_ICON",
+          "A2"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261207-212136-7942",
+      "verdict": "passed",
+      "hash": "131554390192",
+      "deps": "2102089a47d6",
+      "validation_level": "real_device",
+      "device": "hdc:2SR0225303002019",
+      "ts": "2026-12-07T21:22:57.453+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.4.100",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-07T21:21:36.872+08:00",
+      "finished": "2026-12-07T21:22:57.434+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A_CURRENT_ICON",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-IDX-248"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-IDX-248",
+                "status": "confirmed",
+                "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.4.100",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "0bf249ea61df2fc4",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A_CURRENT_ICON",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "1cb9aec9c1840d4e",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "d64c747ab7f8c27f",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-IDX-248",
+                  "status": "confirmed",
+                  "statement": "当前园区名称行显示位置图标及当前位置；其他园区的正数距离（兼容近距米/<100m 与远距公里 km）只属于其自己的列表行，不跨行归属当前园区，拒接零值。不据此证明图标像素形状、真实测距或车辆图内。",
+                  "source": "本轮用户要求将用例表自动化；https://github.com/amazing-fish/ghost_VPD/issues/65 附录A：其他页面/支持区域界面/停车场距离/当前停车场。仅用例名索引可用，以下操作级候选由Agent细化，不是原表完整预期抄录。",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.4.100",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A_CURRENT_ICON",
+          "A2"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "131554390192"
   }
 }
