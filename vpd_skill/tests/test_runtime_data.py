@@ -5,7 +5,7 @@ from vpdtest import runtime_data
 from vpdtest.cases import content_hash, execution_structure_issues
 from vpdtest.params import Params
 from vpdtest.runner import run_case
-VALUES = {"fav_spot": "Q-test spot", "fav_waypoint": "R-test point", "fav_spot_number": "X42", "fav_waypoint_number": "Y99"}
+VALUES = {"fav_spot": "Q-test spot", "fav_waypoint": "R-test point", "fav_spot_floor": "L1层", "fav_waypoint_floor": "B2层"}
 
 def test_missing_fixture_is_rejected_before_any_device(ws, monkeypatch):
     monkeypatch.setattr(ws, 'device', lambda *a, **k: pytest.fail('device must not be created'))
@@ -21,7 +21,7 @@ def test_data_is_run_only_and_does_not_change_case_hash(ws):
     assert params.subst(s6['text']) == VALUES['fav_spot']
     assertions = {a['id']: runtime_data.bind_assertion(a, values) for a in case['assertions']}
     assert assertions['A1-query']['expected'] == VALUES['fav_spot']
-    assert assertions['A1']['text'] == VALUES['fav_spot_number']
+    assert assertions['A1']['text'] == VALUES['fav_spot_floor']
     assert assertions['A1']['within'] == 'qk_search_name_result_row'
     assert case == original and content_hash(case) == content_hash(original)
 
