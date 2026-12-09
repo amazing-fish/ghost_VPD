@@ -112,3 +112,18 @@
   - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（[PR #379](https://github.com/amazing-fish/ghost_VPD/pull/379) → [`2c1168df`](https://github.com/amazing-fish/ghost_VPD/commit/2c1168df41305d0e5757547701ce24299fd649ad)）**：`locate.py` + `targets.json` + `vpd_nav.py` 完成重名同尾号车辆卡片 fail-closed 消歧，待实机冒烟验关（`status:code-ready-for-smoke`）。
   - **[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)（[PR #380](https://github.com/amazing-fish/ghost_VPD/pull/380) → [`5d7ee7ed`](https://github.com/amazing-fish/ghost_VPD/commit/5d7ee7edfbceb3f902f97c5b36f3da4f3b3019ea)）**：注册 `qk_search_back`，`execute.py` 对 `vpd_ready` 默认启用 `ensure_home=True` 确定性退出搜索浮层，并交付 `input.submit_enter`，待实机冒烟验关（`status:code-ready-for-smoke`）。
   - **三层解冻盘点**：见 [`CONVERGENCE_GOVERNANCE.md` 第 6 节](CONVERGENCE_GOVERNANCE.md#6-三层解冻盘点与-cloud-first-协同闭环2026-12-08)。
+
+### 5. 2026-12-09 工作机实测增量分析、PR #382（DEC-214/TC-QK-242）与 `#376/#344/#352` 收口
+
+- **`TC-QK-230` v6 实机达标待落盘、`TC-QK-247` 已核销与 20 轮耗时基线（[`#355`](https://github.com/amazing-fish/ghost_VPD/issues/355) / [`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)）**：
+  - 工作机（`2SR0225303002019`）在 `21e19647`/`237e2508` 实测 `TC-QK-230` v6（`ec9d922e6fdb`）**`4/4 PASS`**，待导出 20 字段 replay 证据包回传云端后即可将主干 `approved_regression` 由 `10/23` 推进至 **`11/23`**；`TC-QK-247`（`4e0e77132483`）已在主干为 `regression`（[PR #378](https://github.com/amazing-fish/ghost_VPD/pull/378)），无需重复晋级 PR。
+  - **20 轮耗时剖析**：`TC-QK-230` 总耗时 `95–109s`（`biz_steps 79.7–85.5s`、`cleanup 11.7–12.6s`、`cap_setup` 热态 `2.2–2.6s` vs 冷启动 `9.8–14.6s`、`dsp_p50 359–532ms`、`obs_n 2–41`）。
+- **[PR #382](https://github.com/amazing-fish/ghost_VPD/pull/382)（[`66d871b3`](https://github.com/amazing-fish/ghost_VPD/commit/66d871b300f21309e0243d6f0db86a988c4388a5)）已合入**：
+  - 确认 **DEC-214**（`K-QK-014` 沿途找车位归属算路策略、`K-QK-006` 唤醒车辆无需授权）与 `TC-QK-214` 对齐；
+  - 完成 **`TC-QK-242` v7 全参数化**（园区/车位/POI/VIN + `target_params` + `flows.json` + POI/XPath 注入校验）；
+  - 修复**缺陷 5**：`runtime_data.py` 与 `execute.py` 对未绑定 `${var:...}` / `${...}` 模板执行 fail-closed 拦截。
+- **本轮导航加固（PR 2）与状态对齐**：
+  - **[`#352`](https://github.com/amazing-fish/ghost_VPD/issues/352)（关单 CLOSED）**：`_has_loading_marker(tree)` 统一检查 visible `text` 与 `description`，彻底消除纯 `description` 加载控件误判。
+  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（`status:code-ready-for-smoke`，待实机复验关单）**：在 [PR #379](https://github.com/amazing-fish/ghost_VPD/pull/379) 基础上补齐缺陷 3：`touch_target` 接收容器多 VIN 拦截（0 次 tap 直出 `ambiguous`）及同名车型（如两辆「问界 F3」）重开列表 VIN 顶部回读核验。
+  - **[`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344)（`status:code-ready-for-smoke`，待实机复验关单）**：在 `states.json` `qk_vpd_home` 禁配 `扫码充电`/`即插即充`/`加载中`，并对 `park_name=None` 首页启用 `_check_vpd` 连续两帧确认，阻断缺陷 1/2 充电退化卡瞬态误过。
+
