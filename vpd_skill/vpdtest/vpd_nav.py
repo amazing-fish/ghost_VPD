@@ -539,11 +539,25 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                 reason=f"同名车型 VIN 回读确认后返回爱车页失败: {rec_b['status']}",
                 action_required=needs_human(rec_b), final_shot=True,
             )
-        rt.sleep(0.35)
-        rt.observe_fast("sv_reverify_after_back")
-        return finish(
-            "switched", current_vehicle=cur, final_shot=True,
-            extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
+
+        def _wait_back(o, t, k, d, pn):
+            if app.states.is_state(o.get("page"), nav["car_tab_state"]):
+                return finish(
+                    "switched", current_vehicle=cur, final_shot=True,
+                    extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
+                )
+            return None
+
+        return rt.poll_until(
+            "sv_reverify_back", min(6.0, timeout), 0.35, _wait_back,
+            replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="reverify_back_dismiss",
+            challenge_stage="同名车型 VIN 回读后返回爱车页",
+            on_timeout=lambda o, t, k, d: finish(
+                "blocked", current_vehicle=cur,
+                reason=f"同名车型 [{cur}] VIN 尾号 {vin} 已确认，但返回爱车页超时",
+                action_required=True, final_shot=True,
+                extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
+            ),
         )
     return finish(
         "unconfirmed", current_vehicle=cur,

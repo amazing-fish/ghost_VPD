@@ -1177,7 +1177,7 @@ def test_issue376_switch_vehicle_rejects_multi_vin_receiver_zero_taps(ws, tmp_pa
     assert tap_ops == []
 
 
-def test_issue376_switch_vehicle_duplicate_model_name_vin_reverify(ws, tmp_path):
+def test_issue376_switch_vehicle_duplicate_model_name_vin_reverify(ws, tmp_path, monkeypatch):
     """#376 缺陷3：同名车型（如两辆「问界 F3」）回到爱车页后须重开列表回读顶部卡片 VIN，校验通过放行、错车 fail-closed。"""
     from vpdtest.util import read_json
     from vpdtest.vpd_nav import switch_vehicle_app
@@ -1273,6 +1273,15 @@ def test_issue376_switch_vehicle_duplicate_model_name_vin_reverify(ws, tmp_path)
     assert res_bad["status"] == "unconfirmed" and res_bad["action_required"] is True, res_bad
     assert res_bad.get("vin_reverified") is False
     assert "279452" in res_bad["reason"]
+
+    # C) VIN confirmed on top card, but Back is swallowed -> blocked (never returns switched still on list)
+    monkeypatch.setattr(ReplayDevice, "key", lambda d, name: d._res(f"key_{name}", raw="swallowed"))
+    dev_swallow = ws.device(spec)
+    dev_swallow.launch(app.bundle, app.ability)
+    res_swallow = switch_vehicle_app(ws, app, dev_swallow, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_swallow["status"] == "blocked" and res_swallow["action_required"] is True, res_swallow
+    assert res_swallow.get("vin_reverified") is True
+    assert dev_swallow.current_screen() == "veh_list_after_ok"
 
 
 def test_issue352_vpd_blocker_excludes_description_only_loading_with_visible_text(ws):
