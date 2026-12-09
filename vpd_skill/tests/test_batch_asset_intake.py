@@ -306,7 +306,7 @@ def test_qk_oracle_rules_do_not_pin_version_or_device_form(ws):
     """#257/#135: K-QK-011..019 do not pin app_version/device_form on 2.0.4.106/foldable."""
     kn = KnowledgeStore(ws.root)
     facts_new = {"app": "qiankun_hm", "app_version": "2.0.4.106", "device_form": "foldable"}
-    confirmed_nums = {13, 15, 16, 18, 19}
+    confirmed_nums = {13, 14, 15, 16, 18, 19}
     for n in range(11, 20):
         kid = f"K-QK-{n:03}"
         expected_status = "confirmed" if n in confirmed_nums else "unconfirmed"

@@ -6,6 +6,7 @@ post.met（预期业务状态已出现）。重试与恢复会追加新的 attem
 """
 from __future__ import annotations
 
+import copy
 import re
 import time
 from typing import Optional
@@ -140,7 +141,10 @@ class Executor:
         ctx = self.ctx
         def load(oid):
             return load_observation(ctx.store.dir, oid)
-        record = select_applicability(self._when_guards(step), ctx.conditions, ctx.step_results, load, ctx.app, obs, tree)
+        record = select_applicability(
+            self._when_guards(step), ctx.conditions, ctx.step_results, load, ctx.app, obs, tree,
+            params=getattr(ctx, "params", None), local=step.get("_flow_params"),
+        )
         if record.get("status") != "error":
             bindings = list(step.get("_condition_bindings", []))
             selected = step.get("_selected_condition") or {}
@@ -1165,10 +1169,24 @@ class Executor:
         return loc2, obs2, tree2
 
     def _target(self, step: dict) -> tuple:
-        """取目标并代入参数（流程参数 ${param:x}、用例数据 ${var:x}）。"""
+        """取目标并代入参数（流程参数 ${param:x}、步骤参数 target_params、用例数据 ${var:x}）。"""
         tid, target = self.ctx.app.target(step["target"])
-        if self.ctx.params is not None:
-            target = with_params(target, self.ctx.params, step.get("_flow_params"))
+        params = getattr(self.ctx, "params", None)
+        local = dict(step.get("_flow_params") or {})
+        if isinstance(step.get("target_params"), dict):
+            tp = params.subst(step["target_params"], local) if params is not None else step["target_params"]
+            local.update(tp)
+        if params is not None:
+            target = with_params(target, params, local)
+        elif local:
+            target = copy.deepcopy(target)
+            for st in target.get("strategies") or []:
+                if isinstance(st.get("value"), str):
+                    st["value"] = re.sub(
+                        r"\$\{param:([A-Za-z0-9_.-]+)\}",
+                        lambda m: str(local[m.group(1)]) if m.group(1) in local else m.group(0),
+                        st["value"],
+                    )
         return tid, target
 
     def _point_in(self, loc: dict, step: dict, n: int, tree=None) -> list:
@@ -1491,7 +1509,13 @@ class Executor:
             met = expect is None or (ctx.app.states.is_state(page, expect) and not page.get("interrupts"))
             if met and step.get("expect_text"):
                 # 状态签名之外的补充后置条件：可见文字里要有匹配项（例如点地图后出现带「收藏」的车位卡片）
-                met = any(re.search(step["expect_text"], x) for x in obs.get("texts") or [])
+                raw_exp = step["expect_text"]
+                params = getattr(ctx, "params", None)
+                if "${" in raw_exp and params is not None:
+                    exp_pat = re.escape(params.subst(raw_exp, step.get("_flow_params")))
+                else:
+                    exp_pat = raw_exp
+                met = any(re.search(exp_pat, x) for x in obs.get("texts") or [])
             elapsed = round(time.monotonic() - t0, 2)
             if step["action"] == "stop_app":
                 # Issue #15：停止是独立断言，不能随"无后置条件即通过"混过去。两级分开验证：

@@ -121,3 +121,48 @@ def test_replay_snapshot_retains_runtime_values_and_rejects_same_run_drift(condi
     absent=deepcopy(run);absent.pop('runtime_data')
     with pytest.raises(ValueError,match='摘要缺失'):
         record_replay(ws,case['id'],absent)
+
+
+def test_tc242_parameterization_and_injection_guards(ws):
+    case = ws.load_case('TC-QK-242')
+    app = ws.app(case['app'])
+    assert execution_structure_issues(case, app) == []
+    good = {'parking_area': '金桥出口加工区', 'spot_title': 'L2层-B012 车位', 'spot_query': 'B012', 'poi_id': 'poi_9988', 'vin_tail': 'S00133'}
+    assert runtime_data.prepare(case, good) == good
+    for bad_poi in ('4000"1913', 'poi/x', 'poi id'):
+        with pytest.raises(ValueError, match='POI'):
+            runtime_data.prepare(case, {**good, 'poi_id': bad_poi})
+    for bad_xpath in ('park"name', "a'b", 'x[1]', 'y<z'):
+        with pytest.raises(ValueError, match='目标定位'):
+            runtime_data.prepare(case, {**good, 'parking_area': bad_xpath})
+        with pytest.raises(ValueError, match='目标定位'):
+            runtime_data.prepare(case, {**good, 'spot_title': bad_xpath})
+
+
+def test_defect5_fail_closed_hardcoded_test_data_or_unbound_assertion(ws):
+    c = ws.load_case('TC-QK-230')
+    c['test_data']['fav_spot'] = '20号车位'  # static string instead of {"runtime": true}
+    issues = runtime_data.structure_issues(c, ws.app(c['app']))
+    assert any('fav_spot' in i['problem'] and 'runtime' in i['problem'] for i in issues), issues
+
+    all_static = deepcopy(c)
+    all_static['test_data'] = {'fav_spot': 'a', 'fav_spot_floor': 'B1', 'fav_waypoint': 'b', 'fav_waypoint_floor': 'L1'}
+    issues_all = runtime_data.structure_issues(all_static, ws.app(all_static['app']))
+    assert any(i['field'].startswith('assertions.') for i in issues_all), issues_all
+
+    with pytest.raises(ValueError, match='未解析变量引用'):
+        runtime_data.bind_assertion({'id': 'A1', 'type': 'text_present', 'text': '${var:fav_spot}'}, {})
+    with pytest.raises(ValueError, match='未解析变量引用'):
+        runtime_data.bind_assertion({'id': 'A_ANY', 'type': 'text_present_any', 'any': ['${var:missing}']}, {})
+
+
+def test_dec214_knowledge_confirmed_and_tc214_lint_clean(ws):
+    from vpdtest import cases as C
+    from vpdtest.knowledge import KnowledgeStore
+    kn = KnowledgeStore(ws.root)
+    assert kn.get('K-QK-014')['status'] == 'confirmed'
+    assert kn.get('K-QK-006')['status'] == 'confirmed'
+    case = ws.load_case('TC-QK-214')
+    issues = C.lint(case, ws.app(case['app']), kn, ws.policy())
+    assert issues == [], issues
+

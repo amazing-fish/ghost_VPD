@@ -1864,15 +1864,25 @@
         "ref": "app/service/vpd/vpd.py:937-941, 2028-2033",
         "commit": "90545b9"
       },
-      "status": "unconfirmed",
+      "status": "confirmed",
       "history": [
         {
           "ts": "2026-09-29T09:30:00+08:00",
           "to": "unconfirmed",
           "why": "为乾崑样例用例整理；待用户/评审确认"
+        },
+        {
+          "ts": "2026-12-09T07:14:39.883+00:00",
+          "from": "unconfirmed",
+          "to": "confirmed",
+          "by": "用户（本对话 / amazing-fish）",
+          "basis": "2026-12-08 用户裁定：算路（含沿途找车位）属于任务范围许可（policy-0.8 task_side_effects），唤醒车辆不需要额外授权，不按运动类要求监护。"
         }
       ],
-      "note": "只是原脚本的事件命名，是否真的上电未核实。据此 route_planning 保持 gated（需 --authorize），但不按运动类要求监护。"
+      "note": "按 policy-0.8 与 2026-12-08 维护者裁定：沿途找车位与默认车位均属 route_planning 任务范围许可，算路过程唤醒车辆不需要额外授权，不按运动类要求监护。",
+      "confirmed_by": "用户（本对话 / amazing-fish）",
+      "confirmed_at": "2026-12-09T07:14:39.883+00:00",
+      "confirm_basis": "2026-12-08 用户裁定：算路（含沿途找车位）属于任务范围许可（policy-0.8 task_side_effects），唤醒车辆不需要额外授权，不按运动类要求监护。"
     },
     {
       "id": "K-QK-007",
@@ -2064,7 +2074,7 @@
       "id": "K-QK-014",
       "kind": "product_rule",
       "subject": "qiankun_hm.vpd.find_along_planning",
-      "statement": "在明确允许算路的沿途找车位场景中，结果任务描述候选为泊入沿途最近空车位。开始按钮不是必需：故障前提下可不可用或不出现，出现也不证明可激活；故障终态与不可激活另依独立规则。算路可能唤醒或上电，仍须单次动作授权。",
+      "statement": "在已委派 VPD 测试任务的沿途找车位场景中，点「沿途找车位」属于算路（route_planning，随任务范围许可）；结果任务描述候选为泊入沿途最近空车位。开始按钮不是必需：故障前提下可不可用或不出现，出现也不证明可激活；故障终态与不可激活另依独立规则。算路过程可能唤醒或上电车辆，无需额外授权（不包含点击「开始」或任何车辆运动/车控）。",
       "expected": {
         "task_card": "泊入沿途最近空车位",
         "may_wake_vehicle": true
@@ -2079,14 +2089,21 @@
         "asset_pr": 36,
         "asset_head": "78d01a275c189708fd8b248de31caa91ddff0728"
       },
-      "note": "从原作者描述整理的候选产品规则；历史说明保留于reported_note，原始记录及独立产品依据未提供，当前保持unconfirmed。",
-      "status": "unconfirmed",
+      "note": "从原作者描述整理并经 2026-12-08 维护者裁定确认：沿途找车位属算路（route_planning），算路唤醒车辆无需额外授权；历史说明保留于 reported_note。",
+      "status": "confirmed",
       "created": "2026-10-13T11:02:10.936+08:00",
       "history": [
         {
           "ts": "2026-10-13T11:02:10.936+08:00",
           "to": "unconfirmed",
           "why": "新增"
+        },
+        {
+          "ts": "2026-12-09T07:14:39.642+00:00",
+          "from": "unconfirmed",
+          "to": "confirmed",
+          "by": "用户（本对话 / amazing-fish）",
+          "basis": "2026-12-08 用户裁定（DEC-214）：沿途找车位属于算路（route_planning，随任务策略许可），唤醒车辆不需要额外授权；只到发起与结果显示，不包含点击开始或任何车辆运动/车控。"
         }
       ],
       "reported_note": "测试边界：只到发起+结果显示，不点「开始」（vehicle_motion/control supervised）。F03 实测为 VPD 功能故障态，与 K-QK-USR-002 一致。",
@@ -2101,7 +2118,10 @@
           "app": "qiankun_hm",
           "app_version": "1.0.26.100"
         }
-      }
+      },
+      "confirmed_by": "用户（本对话 / amazing-fish）",
+      "confirmed_at": "2026-12-09T07:14:39.642+00:00",
+      "confirm_basis": "2026-12-08 用户裁定（DEC-214）：沿途找车位属于算路（route_planning，随任务策略许可），唤醒车辆不需要额外授权；只到发起与结果显示，不包含点击开始或任何车辆运动/车控。"
     },
     {
       "id": "K-QK-015",

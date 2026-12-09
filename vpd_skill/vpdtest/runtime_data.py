@@ -5,7 +5,14 @@ import unicodedata
 
 REF = re.compile(r"\$\{(?:var|secret):([A-Za-z0-9_.-]+)\}")
 _VIN_TAIL_RE = re.compile(r"^[A-Za-z0-9]{1,6}$")
+_POI_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_XPATH_UNSAFE_RE = re.compile(r"[\"'\\\[\]<>]")
 _VIN_CAPABILITIES = frozenset({"vehicle_vin", "vpd_ready", "search_spot", "start_plan"})
+_FLOW_RUNTIME_PARAMS = {
+    "switch_vehicle": frozenset({"vin_tail"}),
+    "restore_k89_a207_stair": frozenset({"vin_tail", "spot_query", "spot_title", "poi_id"}),
+}
+_TARGET_RUNTIME_PARAMS = frozenset({"parking_area", "spot_title", "poi_id"})
 
 
 def declarations(case):
@@ -13,18 +20,58 @@ def declarations(case):
             if isinstance(v, dict) and "runtime" in v}
 
 
+def _target_has_param(app, target_id, param_name: str) -> bool:
+    target = app.targets.get(target_id) if (app is not None and isinstance(target_id, str)) else None
+    if not isinstance(target, dict):
+        return False
+    token = f"${{param:{param_name}}}"
+    return any(isinstance(st, dict) and token in str(st.get("value") or "")
+               for st in (target.get("strategies") or ()))
+
+
 def _vin_tail_slots(case) -> set[tuple]:
     slots: set[tuple] = set()
-    for i, step in enumerate(case.get("steps", [])):
-        if not isinstance(step, dict):
-            continue
-        if step.get("action") == "flow" and step.get("flow") == "switch_vehicle":
-            slots.add(("steps", i, "params", "vin_tail"))
-        if step.get("action") == "capability" and step.get("capability") in _VIN_CAPABILITIES:
-            slots.add(("steps", i, "vin_tail"))
+    for phase in ("steps", "cleanup"):
+        for i, step in enumerate(case.get(phase, [])):
+            if not isinstance(step, dict):
+                continue
+            if step.get("action") == "flow" and "vin_tail" in _FLOW_RUNTIME_PARAMS.get(step.get("flow"), ()):
+                slots.add((phase, i, "params", "vin_tail"))
+            if step.get("action") == "capability" and step.get("capability") in _VIN_CAPABILITIES:
+                slots.add((phase, i, "vin_tail"))
     for i, req in enumerate(case.get("requires_capabilities") or []):
         if isinstance(req, dict) and req.get("capability") in _VIN_CAPABILITIES:
             slots.add(("requires_capabilities", i, "vin_tail"))
+    return slots
+
+
+def _poi_id_slots(case) -> set[tuple]:
+    slots: set[tuple] = set()
+    for phase in ("steps", "cleanup"):
+        for i, step in enumerate(case.get(phase, [])):
+            if not isinstance(step, dict):
+                continue
+            if step.get("action") == "flow" and "poi_id" in _FLOW_RUNTIME_PARAMS.get(step.get("flow"), ()):
+                slots.add((phase, i, "params", "poi_id"))
+            if isinstance(step.get("target_params"), dict) and "poi_id" in step["target_params"]:
+                slots.add((phase, i, "target_params", "poi_id"))
+    return slots
+
+
+def _xpath_param_slots(case) -> set[tuple]:
+    slots: set[tuple] = set()
+    for phase in ("steps", "cleanup"):
+        for i, step in enumerate(case.get(phase, [])):
+            if not isinstance(step, dict):
+                continue
+            if step.get("action") == "flow":
+                for pname in _FLOW_RUNTIME_PARAMS.get(step.get("flow"), ()):
+                    if pname not in ("vin_tail", "poi_id"):
+                        slots.add((phase, i, "params", pname))
+            if isinstance(step.get("target_params"), dict):
+                for pname in step["target_params"]:
+                    if pname in _TARGET_RUNTIME_PARAMS and pname != "poi_id":
+                        slots.add((phase, i, "target_params", pname))
     return slots
 
 
@@ -48,15 +95,42 @@ def _runtime_keys_at_slots(case, slots: set[tuple]) -> set[str]:
 
 def structure_issues(case, app):
     declared = declarations(case)
+    issues = []
+    # Defect 5 fail-closed: assertions referencing ${var:...}/${secret:...} must declare {"runtime": true}.
+    for i, assertion in enumerate(case.get("assertions", [])):
+        for key_name in ("text", "expected", "any"):
+            val = assertion.get(key_name)
+            items = val if (key_name == "any" and isinstance(val, list)) else [val] if isinstance(val, str) else []
+            for item in items:
+                if not isinstance(item, str):
+                    continue
+                for m in REF.finditer(item):
+                    if m.group(1) not in declared:
+                        issues.append({
+                            "field": f"assertions.{i}.{key_name}",
+                            "problem": f'断言引用了未声明为 {{"runtime": true}} 的变量 {m.group(0)}；请保持 {{"runtime": true}} 并通过 --data 传入，勿在 test_data 中写死',
+                        })
     if not declared:
-        return []
-    issues, allowed = [], _vin_tail_slots(case)
+        return issues
+    allowed = _vin_tail_slots(case)
     for key, spec in declared.items():
         if set(spec) != {"runtime"} or spec.get("runtime") is not True or not re.fullmatch(r"[A-Za-z0-9_.-]+", key):
             issues.append({"field": f"test_data.{key}", "problem": '运行参数须声明为 {"runtime": true}'})
-    for i, step in enumerate(case.get("steps", [])):
-        if step.get("action") == "input":
-            allowed.add(("steps", i, "text"))
+    for phase in ("steps", "cleanup"):
+        for i, step in enumerate(case.get(phase, [])):
+            if not isinstance(step, dict):
+                continue
+            if step.get("action") == "input":
+                allowed.add((phase, i, "text"))
+            if "expect_text" in step:
+                allowed.add((phase, i, "expect_text"))
+            if step.get("action") == "flow" and isinstance(step.get("params"), dict):
+                for pname in _FLOW_RUNTIME_PARAMS.get(step.get("flow"), ()):
+                    allowed.add((phase, i, "params", pname))
+            if isinstance(step.get("target_params"), dict):
+                for pname in step["target_params"]:
+                    if pname in _TARGET_RUNTIME_PARAMS and _target_has_param(app, step.get("target"), pname):
+                        allowed.add((phase, i, "target_params", pname))
     for i, assertion in enumerate(case.get("assertions", [])):
         field = {"target_text_equals": "expected", "text_present": "text", "text_absent": "text"}.get(assertion.get("type"))
         if field and (assertion.get("type") == "target_text_equals" or assertion.get("exact") is True):
@@ -69,7 +143,7 @@ def structure_issues(case, app):
             if found:
                 used.update(found)
                 if path not in allowed or len(found) != 1 or value != "${var:" + next(iter(found)) + "}":
-                    issues.append({"field": ".".join(map(str, path)), "problem": "运行参数仅支持顶层 input.text、switch_vehicle/能力 vin_tail 或文字等值断言的完整 ${var:name} 引用"})
+                    issues.append({"field": ".".join(map(str, path)), "problem": "运行参数仅支持顶层 input.text/expect_text、受支持 flow/target_params、vin_tail 或文字等值断言的完整 ${var:name} 引用"})
         elif isinstance(value, dict):
             for k, v in value.items():
                 walk(k, path + ("<key>",))
@@ -96,18 +170,38 @@ def prepare(case, values=None):
     if not isinstance(values, dict) or set(values) != set(declared):
         raise ValueError("运行参数须完整且仅包含声明的字段：" + ", ".join(sorted(declared)))
     vin_keys = _runtime_keys_at_slots(case, _vin_tail_slots(case))
+    poi_keys = _runtime_keys_at_slots(case, _poi_id_slots(case))
+    xpath_keys = _runtime_keys_at_slots(case, _xpath_param_slots(case))
     for key, value in values.items():
         if not isinstance(value, str) or not value.strip() or len(value) > 512 or "${" in value or any(unicodedata.category(c) in {"Cc", "Cf"} for c in value):
             raise ValueError(f"运行参数 {key} 须为非空、无模板或控制字符的字符串（最多512字符）")
         if key in vin_keys and not _VIN_TAIL_RE.fullmatch(value):
             raise ValueError(f"运行参数 {key} 用于 vin_tail 选车，须为 1-6 位字母数字车架号尾号")
+        if key in poi_keys and not _POI_ID_RE.fullmatch(value):
+            raise ValueError(f"运行参数 {key} 用于 POI 标识，只允许 1-64 位字母、数字、下划线或短横线")
+        if key in xpath_keys and _XPATH_UNSAFE_RE.search(value):
+            raise ValueError(f"运行参数 {key} 用于目标定位，不能包含引号、方括号、反斜杠或尖括号")
     return dict(values)
 
 
 def bind_assertion(assertion, values):
     out = deepcopy(assertion)
     field = "expected" if out.get("type") == "target_text_equals" else "text"
+    if isinstance(out.get("any"), list):
+        out["any"] = [
+            next((value for key, value in values.items() if item == "${var:" + key + "}"), item)
+            for item in out["any"]
+        ]
     for key, value in values.items():
         if out.get(field) == "${var:" + key + "}":
             out[field] = value
+    for check_field in ("text", "expected", "any"):
+        val = out.get(check_field)
+        items = val if (check_field == "any" and isinstance(val, list)) else [val] if isinstance(val, str) else []
+        for item in items:
+            if isinstance(item, str) and REF.search(item):
+                raise ValueError(
+                    f'断言 {out.get("id")} 含未解析变量引用 {item!r}；请确认 test_data 声明为 {{"runtime": true}} 并通过 --data 传参'
+                )
     return out
+
