@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 import re
-from copy import deepcopy
 from json import JSONDecodeError
 
 from .locate import resolve
@@ -161,18 +160,7 @@ def _target_evidence(ref, obs, tree, app, stage, *, params=None, local=None):
         return None, evidence, None
     try:
         tid, target = app.target(ref)
-        if params is not None or local:
-            if params is not None:
-                target = with_params(target, params, local)
-            else:
-                target = deepcopy(target)
-                for st in target.get("strategies") or []:
-                    if isinstance(st.get("value"), str):
-                        st["value"] = re.sub(
-                            r"\$\{param:([A-Za-z0-9_.-]+)\}",
-                            lambda m: str(local[m.group(1)]) if m.group(1) in local else m.group(0),
-                            st["value"],
-                        )
+        target = with_params(target, params, local)
         located = resolve(tid, target, tree, None, app.dir, layout=obs.get("layout"))
     except (TypeError, ValueError) as exc:
         error = {"stage": stage, "attribution": "tool", "error_class": "condition_locator_error",

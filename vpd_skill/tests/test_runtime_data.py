@@ -166,3 +166,44 @@ def test_dec214_knowledge_confirmed_and_tc214_lint_clean(ws):
     issues = C.lint(case, ws.app(case['app']), kn, ws.policy())
     assert issues == [], issues
 
+
+def test_unresolved_expect_text_and_with_params_local_fallback(ws, tmp_path):
+    from vpdtest.params import with_params
+    t = {'strategies': [{'kind': 'xpath', 'value': '//*[@text="${param:spot_title}"]'}]}
+    resolved = with_params(t, None, {'spot_title': 'B1-001'})
+    assert resolved['strategies'][0]['value'] == '//*[@text="B1-001"]'
+    assert t['strategies'][0]['value'] == '//*[@text="${param:spot_title}"]'
+
+    from types import SimpleNamespace
+    from vpdtest.execute import Executor
+    from vpdtest.util import write_json
+    world_path = tmp_path / 'w.json'
+    write_json(world_path, {
+        'bundle': 'com.yinwang.qiankunapp.hm', 'app_version': '2.0.4.100',
+        'screen': [1000, 2000], 'initial': {'foreground': 'com.yinwang.qiankunapp.hm'},
+        'launch_screen': 's0',
+        'screens': {'s0': {'root': {'t': 'Column', 'b': [0, 0, 1000, 2000], 'children': [{'t': 'Text', 'text': 'hello', 'b': [10, 10, 200, 50]}]}}},
+    })
+    dev = ws.device(f'replay:{world_path}')
+    dev.launch('com.yinwang.qiankunapp.hm', 'EntryAbility')
+    from vpdtest.observe import RunStore
+    store = RunStore(tmp_path / 'runs', 'run-exp-fail')
+    app = ws.app('qiankun_hm')
+    fake_obs = {
+        'obs_id': 'obs-1', 'ts': '2026-12-08T12:00:00+08:00', 'fresh': True,
+        'foreground': app.bundle, 'process_alive': True,
+        'page': {'state': 'unknown', 'interrupts': [], 'process_alive': True},
+        'tree': {'status': 'ok'}, 'texts': ['hello'], 'screenshot': {},
+    }
+    ex = Executor(SimpleNamespace(
+        ws=ws, app=app, device=dev, store=store,
+        observe=lambda label, **_kw: (fake_obs, None),
+        actions=0, params=None, policy=ws.policy(),
+        safety_hold=False, motion=SimpleNamespace(armed=False, locked=lambda: False, record_step=lambda *a, **k: None),
+        conditions={}, step_results={}, dispatcher=SimpleNamespace(), recover_enabled=False,
+        timeout_margin=0, overlay=None,
+    ))
+    with pytest.raises(ValueError, match='未解析模板引用'):
+        ex._post({'id': 'S_BAD', 'action': 'wait', 'duration_s': 0, 'expect_text': '${var:missing}', 'timeout_s': 0.1}, 1, 'TC-SYNTH', was_in_app=False)
+
+

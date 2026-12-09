@@ -6,7 +6,6 @@ post.met（预期业务状态已出现）。重试与恢复会追加新的 attem
 """
 from __future__ import annotations
 
-import copy
 import re
 import time
 from typing import Optional
@@ -26,7 +25,7 @@ from .layout import key as layout_key, resolve_scope
 from .locate import resolve
 from .login import login_app
 from .outcomes import PASSED, collection_error, error_attribution, execution_error, load_observation, usable_tree
-from .params import with_params
+from .params import Params, with_params
 from .readrefs import has_read_ref, qualify, resolve_text, structure_issues as read_reference_issues, used_sources
 from .session import (relative_scope_target, relative_swipe_options, swipe_options_error,
                       swipe_scope_definition_error, swipe_scope_target_error)
@@ -1176,17 +1175,7 @@ class Executor:
         if isinstance(step.get("target_params"), dict):
             tp = params.subst(step["target_params"], local) if params is not None else step["target_params"]
             local.update(tp)
-        if params is not None:
-            target = with_params(target, params, local)
-        elif local:
-            target = copy.deepcopy(target)
-            for st in target.get("strategies") or []:
-                if isinstance(st.get("value"), str):
-                    st["value"] = re.sub(
-                        r"\$\{param:([A-Za-z0-9_.-]+)\}",
-                        lambda m: str(local[m.group(1)]) if m.group(1) in local else m.group(0),
-                        st["value"],
-                    )
+        target = with_params(target, params, local)
         return tid, target
 
     def _point_in(self, loc: dict, step: dict, n: int, tree=None) -> list:
@@ -1511,8 +1500,11 @@ class Executor:
                 # 状态签名之外的补充后置条件：可见文字里要有匹配项（例如点地图后出现带「收藏」的车位卡片）
                 raw_exp = step["expect_text"]
                 params = getattr(ctx, "params", None)
-                if "${" in raw_exp and params is not None:
-                    exp_pat = re.escape(params.subst(raw_exp, step.get("_flow_params")))
+                if "${" in raw_exp:
+                    substituted = (params or Params({}, {}, "local")).subst(raw_exp, step.get("_flow_params"))
+                    if "${" in substituted:
+                        raise ValueError(f"步骤 expect_text 含未解析模板引用：{raw_exp!r}")
+                    exp_pat = re.escape(substituted)
                 else:
                     exp_pat = raw_exp
                 met = any(re.search(exp_pat, x) for x in obs.get("texts") or [])

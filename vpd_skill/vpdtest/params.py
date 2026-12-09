@@ -136,4 +136,8 @@ class Params:
 
 
 def with_params(target: dict, params: Optional[Params], local: Optional[dict] = None) -> dict:
-    return params.subst(copy.deepcopy(target), local) if params else target
+    if params is not None:
+        return params.subst(copy.deepcopy(target), local)
+    if local:
+        return Params({}, {}, "local").subst(copy.deepcopy(target), local)
+    return target

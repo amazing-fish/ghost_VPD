@@ -91,14 +91,15 @@ def test_result_must_match_same_park_floor_and_poi_not_just_a207_text(ws, runtim
     values=runtime_data.prepare(case, runtime_values)
     observed={"obs_id":"fixture","fresh":True,"tree":{"status":"ok"},"screenshot":{},"page":{"state":"qk_spot_search"}}
     step_res={"outcome":"passed","measurement":measurement,"final_obs":"fixture"}
-    for aid in ("A_SAME_POI", "A_SAME_PARK_TEXT", "A_SAME_SPOT_TEXT"):
+    expected_by_id = {
+        "A_SAME_POI": expected,
+        "A_SAME_PARK_TEXT": "park" not in variant,
+        "A_SAME_SPOT_TEXT": "title" not in variant,
+    }
+    for aid, want in expected_by_id.items():
         assertion=runtime_data.bind_assertion(next(a for a in case["assertions"] if a["id"]==aid), values)
         result=evaluate_assertion(assertion,{"S_RESULT":step_res},lambda _:(observed,ui),knowledge,app)
-        if expected:
-            assert result["result"] == "pass", (aid, result)
-    same_poi_res=evaluate_assertion(runtime_data.bind_assertion(next(a for a in case["assertions"] if a["id"]=="A_SAME_POI"), values),
-                                    {"S_RESULT":step_res},lambda _:(observed,ui),knowledge,app)
-    assert (same_poi_res["result"]=="pass") is expected
+        assert (result["result"] == "pass") is want, (aid, variant, result)
 
 
 @pytest.mark.parametrize("variant", ["split_parks", "split_same_park_name", "wrapper_only", "duplicate_groups"])
