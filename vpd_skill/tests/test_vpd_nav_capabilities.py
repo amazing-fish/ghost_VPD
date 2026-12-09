@@ -1111,3 +1111,287 @@ def test_issue377_search_back_precision_and_enter_vpd_ensure_home(ws, tmp_path, 
     rc = cli.main(["--workspace", str(ws.root), "enter-vpd", "--app", "qiankun_hm", "--device", spec, "--ensure-home"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and out["status"] == "ready" and out["method"] == "returned_home", out
+
+
+def test_issue376_switch_vehicle_rejects_multi_vin_receiver_zero_taps(ws, tmp_path, monkeypatch):
+    """#376 缺陷3：外层 clickable 容器或单 ListItem 含多个车架号时，禁止点击并在 0 次 tap 内 fail-closed 返回 ambiguous。"""
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import switch_vehicle_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path / "multi_recv", start="veh_list_outer_click")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["veh_list_outer_click"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": True, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": False, "b": [0, 255, 1008, 357], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 290]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 315, 453, 350]},
+                ]},
+                {"t": "ListItem", "click": False, "b": [0, 379, 1008, 713], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 400, 300, 440]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 460, 453, 500]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_multi_vin_card"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": False, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "b": [0, 255, 1008, 713], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 290]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 315, 453, 350]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 460, 453, 500]},
+                ]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    tap_ops = []
+    orig_send = Dispatcher.send
+
+    def spy_send(self, op, *args, **kwargs):
+        if op == "tap":
+            tap_ops.append(op)
+        return orig_send(self, op, *args, **kwargs)
+
+    monkeypatch.setattr(Dispatcher, "send", spy_send)
+
+    # A) Outer clickable List covers two non-clickable ListItems -> ambiguous with 0 taps
+    dev_a = ws.device(spec)
+    dev_a.launch(app.bundle, app.ability)
+    res_a = switch_vehicle_app(ws, app, dev_a, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_a["status"] == "ambiguous" and res_a["action_required"] is False, res_a
+    assert tap_ops == []
+
+    # B) Single ListItem contains multiple VIN labels -> ambiguous with 0 taps
+    dev_b = ws.device(spec)
+    dev_b.launch(app.bundle, app.ability)
+    dev_b.state["stack"] = ["veh_list_multi_vin_card"]
+    res_b = switch_vehicle_app(ws, app, dev_b, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_b["status"] == "ambiguous" and res_b["action_required"] is False, res_b
+    assert tap_ops == []
+
+
+def test_issue376_switch_vehicle_duplicate_model_name_vin_reverify(ws, tmp_path, monkeypatch):
+    """#376 缺陷3：同名车型（如两辆「问界 F3」）回到爱车页后须重开列表回读顶部卡片 VIN，校验通过放行、错车 fail-closed。"""
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import switch_vehicle_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path / "dup_model", start="veh_list_dup_ok")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+
+    def _car_f3_screen(veh_list_target: str):
+        scr = _car_screen("问界 F3")
+        scr["root"]["children"][1]["children"][0]["children"][0]["children"][0]["go"] = veh_list_target
+        return scr
+
+    w["screens"]["car_tab_f3_ok"] = _car_f3_screen("veh_list_after_ok")
+    w["screens"]["car_tab_f3_bad"] = _car_f3_screen("veh_list_after_bad")
+    w["screens"]["veh_list_dup_ok"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": False, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3_ok", "b": [0, 255, 1008, 450], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 300]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 340, 453, 390]},
+                ]},
+                {"t": "ListItem", "click": True, "go": "car_tab_f3_bad", "b": [0, 480, 1008, 680], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 490, 300, 530]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 570, 453, 620]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_dup_bad"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": False, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "go": "car_tab_f3_bad", "b": [0, 255, 1008, 450], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 300]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 340, 453, 390]},
+                ]},
+                {"t": "ListItem", "click": True, "go": "car_tab_f3_bad", "b": [0, 480, 1008, 680], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 490, 300, 530]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 570, 453, 620]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_after_ok"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": False, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "b": [0, 255, 1008, 450], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 300]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 340, 453, 390]},
+                ]},
+                {"t": "ListItem", "click": True, "b": [0, 480, 1008, 680], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 490, 300, 530]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 570, 453, 620]},
+                ]},
+            ]},
+        ]}
+    }
+    w["screens"]["veh_list_after_bad"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Text", "text": "选择车辆", "b": [40, 120, 320, 180]},
+            {"t": "List", "click": False, "b": [0, 200, 1008, 1900], "children": [
+                {"t": "ListItem", "click": True, "b": [0, 255, 1008, 450], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 260, 300, 300]},
+                    {"t": "Text", "text": "车架号 279452(后六位)", "b": [94, 340, 453, 390]},
+                ]},
+                {"t": "ListItem", "click": True, "b": [0, 480, 1008, 680], "children": [
+                    {"t": "Text", "text": "问界 F3", "b": [94, 490, 300, 530]},
+                    {"t": "Text", "text": "车架号 S00133(后六位)", "b": [94, 570, 453, 620]},
+                ]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    # A) Top card in re-opened list matches S00133 -> backs out cleanly & returns switched + vin_reverified=True
+    dev_ok = ws.device(spec)
+    dev_ok.launch(app.bundle, app.ability)
+    res_ok = switch_vehicle_app(ws, app, dev_ok, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_ok["status"] == "switched" and res_ok["current_vehicle"] == "问界 F3", res_ok
+    assert res_ok.get("vin_reverified") is True
+    assert res_ok.get("reverified_top_vin") == "车架号 S00133(后六位)"
+    assert dev_ok.current_screen() == "car_tab_f3_ok"
+
+    # B) Top card in re-opened list is neighbor VIN 279452 -> fail-closed unconfirmed
+    dev_bad = ws.device(spec)
+    dev_bad.launch(app.bundle, app.ability)
+    dev_bad.state["stack"] = ["veh_list_dup_bad"]
+    res_bad = switch_vehicle_app(ws, app, dev_bad, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_bad["status"] == "unconfirmed" and res_bad["action_required"] is True, res_bad
+    assert res_bad.get("vin_reverified") is False
+    assert "279452" in res_bad["reason"]
+
+    # C) VIN confirmed on top card, but Back is swallowed -> blocked (never returns switched still on list)
+    monkeypatch.setattr(ReplayDevice, "key", lambda d, name: d._res(f"key_{name}", raw="swallowed"))
+    dev_swallow = ws.device(spec)
+    dev_swallow.launch(app.bundle, app.ability)
+    res_swallow = switch_vehicle_app(ws, app, dev_swallow, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res_swallow["status"] == "blocked" and res_swallow["action_required"] is True, res_swallow
+    assert res_swallow.get("vin_reverified") is True
+    assert dev_swallow.current_screen() == "veh_list_after_ok"
+
+
+def test_issue352_vpd_blocker_excludes_description_only_loading_with_visible_text(ws):
+    """#352：VPD_HOME_VIEW 同时含可见文本（如搜索/收藏及常去）与纯 description 加载控件时，禁止提前判 vpd_unavailable。"""
+    from vpdtest.tree import UiTree
+    from vpdtest.vpd_nav import _vpd_blocker
+
+    app = ws.app("qiankun_hm")
+    tree_vis = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+        "children": [{
+            "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "搜索", "bounds": "[40,1200][160,1260]"}},
+                {"attributes": {"type": "Text", "text": "收藏及常去", "bounds": "[40,1300][260,1360]"}},
+                {"attributes": {"type": "Image", "text": "", "description": "加载中...", "bounds": "[420,900][580,1060]"}},
+            ],
+        }],
+    })
+    assert _vpd_blocker(app, {"page": {"state": "unknown"}}, tree_vis, allow_charging_only=True) is None
+
+    tree_hidden = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+        "children": [{
+            "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "搜索", "bounds": "[40,1200][160,1260]"}},
+                {"attributes": {"type": "Text", "text": "收藏及常去", "bounds": "[40,1300][260,1360]"}},
+                {"attributes": {"type": "Image", "text": "", "description": "加载中...", "visible": "false", "bounds": "[420,900][580,1060]"}},
+            ],
+        }],
+    })
+    blk = _vpd_blocker(app, {"page": {"state": "unknown"}}, tree_hidden, allow_charging_only=True)
+    assert blk is not None and blk[0] == "vpd_unavailable", blk
+
+
+def test_issue344_enter_vpd_two_poll_confirm_and_charging_forbid_text(ws, tmp_path, monkeypatch):
+    """#344：qk_vpd_home 禁止 扫码充电/即插即充/加载中；park_name=None 需连续 2 帧确认，瞬态骨架后切充电卡判 vpd_unavailable。"""
+    from vpdtest.tree import UiTree
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    for forbidden in ("扫码充电", "即插即充", "加载中", "加载中..."):
+        t_banner = UiTree({
+            "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "泊车代驾", "bounds": "[480,1464][680,1525]"}},
+                {"attributes": {"type": "Text", "text": "搜索", "bounds": "[216,1639][338,1710]"}},
+                {"attributes": {"type": "Text", "text": forbidden, "bounds": "[216,1740][420,1800]"}},
+            ],
+        })
+        assert app.states.identify(t_banner, app.bundle, True)["state"] != "qk_vpd_home"
+
+        t_anchors = UiTree({
+            "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "搜索", "bounds": "[216,1639][338,1710]"}},
+                {"attributes": {"type": "Text", "text": "收藏及常去", "bounds": "[216,1739][500,1810]"}},
+                {"attributes": {"type": "Text", "text": "停泊位置", "bounds": "[216,1839][500,1910]"}},
+                {"attributes": {"type": "Text", "text": forbidden, "bounds": "[216,1939][420,2000]"}},
+            ],
+        })
+        assert app.states.identify(t_anchors, app.bundle, True)["state"] != "qk_vpd_home"
+
+    spec = _nav_world(tmp_path / "two_poll", start="car_tab", ads_target="vpd_transient_no_park")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["vpd_transient_no_park"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 1996], "children": [
+                {"t": "Text", "text": "搜索", "b": [216, 1639, 338, 1710]},
+                {"t": "Text", "text": "收藏及常去", "b": [216, 1739, 500, 1810]},
+                {"t": "Text", "text": "停泊位置", "b": [216, 1839, 500, 1910]},
+            ]},
+        ]}
+    }
+    w["screens"]["vpd_charging_settle"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 1996], "children": [
+                {"t": "Text", "text": "鲁桥路-道路停车位", "b": [60, 1420, 480, 1480]},
+                {"t": "Text", "text": "充电", "b": [60, 1520, 160, 1580]},
+                {"t": "Text", "text": "充电站", "b": [200, 1520, 320, 1580]},
+                {"t": "Text", "text": "即插即充", "b": [60, 1620, 240, 1680]},
+                {"t": "Text", "text": "扫码充电", "b": [280, 1620, 460, 1680]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    # A) Steady 2 consecutive polls on park_name=None qk_vpd_home -> ready
+    dev_steady = ws.device(spec)
+    res_steady = enter_vpd_app(ws, app, dev_steady)
+    assert res_steady["status"] == "ready" and res_steady["method"] == "entered", res_steady
+    assert "park_name" not in res_steady
+
+    # B) Transient 1 frame on park_name=None qk_vpd_home then settles to charging card -> vpd_unavailable
+    orig_dump_tree = ReplayDevice.dump_tree
+    seen_transient = {"n": 0}
+
+    def transient_to_charging(self, bundle: str, local_path):
+        if self.current_screen() == "vpd_transient_no_park":
+            seen_transient["n"] += 1
+            if seen_transient["n"] >= 2:
+                self.state["stack"][-1] = "vpd_charging_settle"
+        return orig_dump_tree(self, bundle, local_path)
+
+    monkeypatch.setattr(ReplayDevice, "dump_tree", transient_to_charging)
+    dev_trans = ws.device(spec)
+    res_trans = enter_vpd_app(ws, app, dev_trans)
+    assert res_trans["status"] == "vpd_unavailable" and res_trans["action_required"] is False, res_trans
+    assert "充电站/充电服务卡片" in res_trans["reason"]
+

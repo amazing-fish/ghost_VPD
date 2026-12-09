@@ -106,6 +106,54 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
 _VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点")
 
 
+def _has_loading_marker(tree) -> bool:
+    """#352/#344：同时检查可见节点的 text 与 description，避免纯 description 加载态触发退化误判。"""
+    if tree is None or tree.status != "ok":
+        return False
+    for n in tree.nodes:
+        if not (tree.visible_rect(n) and tree.visible_lineage(n)):
+            continue
+        for raw in (n.text, n.description):
+            s = (raw or "").strip()
+            if s and ("正在加载" in s or "加载中" in s):
+                return True
+    return False
+
+
+def _card_vin_labels(texts) -> tuple[str, ...]:
+    return tuple(t.strip() for t in texts if isinstance(t, str) and "车架号" in t and t.strip())
+
+
+def _collect_list_cards(tree) -> list[tuple[int, tuple[str, ...]]]:
+    """按视口 top_y 收集当前列表页中的车辆卡片文本元组。"""
+    if tree is None or tree.status != "ok":
+        return []
+    seen_holders: set[int] = set()
+    cards: list[tuple[int, tuple[str, ...]]] = []
+    for n in tree.nodes:
+        txt = (n.text or "").strip()
+        if "车架号" not in txt or not (tree.visible_rect(n) and tree.visible_lineage(n)):
+            continue
+        anc = [n, *tree.ancestors(n)]
+        holder = next((a for a in anc if a.type == "ListItem"), None)
+        if holder is None:
+            for idx, a in enumerate(anc):
+                if a.type in ("List", "Grid", "Scroll", "Swiper", "WaterFlow"):
+                    holder = anc[idx - 1] if idx > 0 else n
+                    break
+                if a.clickable and a.parent is not None:
+                    holder = a
+                    break
+        holder = holder or n
+        if holder.idx in seen_holders:
+            continue
+        seen_holders.add(holder.idx)
+        rect = tree.visible_rect(holder) or tree.visible_rect(n) or (0, 0, 0, 0)
+        cards.append((rect[1], row_card_texts(tree, n)))
+    cards.sort(key=lambda item: item[0])
+    return cards
+
+
 def _vpd_degraded_feature(app, obs, texts: set[str]) -> Optional[str]:
     """#344：按容器结构判定非加载、非首页、非已注册 VPD 子页且缺失泊车代驾入口的退化态。"""
     if not texts or any(m in texts for m in _VPD_ENTRY_TEXTS):
@@ -115,7 +163,7 @@ def _vpd_degraded_feature(app, obs, texts: set[str]) -> Optional[str]:
     if page.get("state") and (app.states.is_state(page, nav["vpd_home_state"])
                               or any(app.states.is_state(page, s) for s in nav["subpage_states"])):
         return None
-    if any(k in t for t in texts for k in ("充电服务", "充电站", "扫码充电")):
+    if any(k in t for t in texts for k in ("充电服务", "充电站", "扫码充电", "即插即充")):
         return "充电站/充电服务卡片"
     if "搜索" in texts and "收藏及常去" in texts:
         return "园区卡骨架（无泊车代驾/停泊位置入口）"
@@ -152,7 +200,7 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
     if "停车场信息加载失败" in texts:
         return "load_failed", "VPD 页面显示「停车场信息加载失败」", False
     home_view_id = _vpd_nav_cfg(app).get("home_view_id")
-    if home_view_id and tree is not None and tree.status == "ok" and not any("正在加载" in t or "加载中" in t for t in texts):
+    if home_view_id and tree is not None and tree.status == "ok" and not _has_loading_marker(tree):
         vpd_views = [n for n in tree.nodes if n.id == home_view_id and tree.visible_rect(n) and tree.visible_lineage(n)]
         if vpd_views:
             if "定位权限未开启" in texts:
@@ -265,7 +313,8 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     # 全列表扫描确认 VIN 尾号唯一性（需连续两次未变化才确认触底；先判 inconclusive 再判 not_found）
     _, vin_target = _build_vin_target(app, vin)
     scan_state = {"matched_card": None, "matched_y": None, "matched_clipped": False,
-                  "match_missing_between": False, "swipes_past_match": 0, "prev_swipe": -1}
+                  "match_missing_between": False, "swipes_past_match": 0, "prev_swipe": -1,
+                  "vin_to_names": {}}
 
     def _card_edge_clipped(t, hit) -> bool:
         if t is None or hit is None:
@@ -286,6 +335,12 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         return sa == sb or (edge_clipped and (sa < sb or sb < sa))
 
     def _scan_page(o, t, swipe_i):
+        for _, ctexts in _collect_list_cards(t):
+            cvins = _card_vin_labels(ctexts)
+            if len(cvins) == 1:
+                scan_state["vin_to_names"].setdefault(cvins[0], set()).update(
+                    x.strip() for x in ctexts if "车架号" not in x and x.strip()
+                )
         _, _, loc = resolve_target(app, vin_target, t, o)
         st = loc.get("status")
         known_matches = max((int(a.get("known_tree_matches") or 0) for a in (loc.get("attempts") or ())), default=0)
@@ -304,6 +359,13 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         if st == "found":
             hit = hit_node(t, loc)
             card = row_card_texts(t, hit)
+            card_vins = _card_vin_labels(card)
+            if len(card_vins) > 1:
+                return finish(
+                    "ambiguous",
+                    reason=f"车辆卡片同时包含多个车架号 {list(card_vins)[:4]}，无法唯一定位尾号 {vin}",
+                    action_required=False, final_shot=True,
+                )
             cur_y = (t.visible_rect(hit) or (0, 0, 0, 0))[1] if hit else 0
             cur_clipped = _card_edge_clipped(t, hit)
             prev = scan_state["matched_card"]
@@ -378,6 +440,28 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     if loc.get("status") != "found":
         return finish("not_found", reason=f"回滚后未能重新定位尾号 {vin}", action_required=False, final_shot=True)
 
+    hit = hit_node(tree, loc)
+    card_now = row_card_texts(tree, hit)
+    card_vins = _card_vin_labels(card_now)
+    if len(card_vins) != 1 or vin not in card_vins[0]:
+        return finish(
+            "ambiguous",
+            reason=f"目标车辆卡片车架号集合异常 {list(card_vins)[:4]}，拒绝下发点击以避免误选邻近车辆",
+            action_required=False, final_shot=True,
+        )
+    pt = loc.get("point")
+    if pt and tree is not None and tree.status == "ok":
+        receiver = tree.touch_target(pt[0], pt[1])
+        if receiver is not None:
+            recv_vins = _card_vin_labels(tree.subtree_texts(receiver))
+            if len(recv_vins) > 1 or (len(recv_vins) == 1 and vin not in recv_vins[0]):
+                return finish(
+                    "ambiguous",
+                    reason=f"点击坐标 {pt} 对应的可点击接收容器（{receiver.type}）包含多个或非目标车架号 {list(recv_vins)[:4]}，拒绝点击以避免误选邻近车辆",
+                    action_required=False, final_shot=True,
+                )
+    matched_vin_label = card_vins[0]
+
     selected_names = [t.strip() for t in matched_card if "车架号" not in t and vin not in t and t.strip()]
     ok, rec = rt.send_tap("select_vin", vin_target, tree, obs)
     if not ok:
@@ -388,7 +472,14 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         if app.states.is_state(o.get("page"), nav["car_tab_state"]):
             cur = read_target_text(app, nav["car_select_target"], t, o)
             if bool(cur) and bool(selected_names) and cur.strip() in selected_names:
-                return finish("switched", current_vehicle=cur, final_shot=True)
+                cur_s = cur.strip()
+                duplicate_model = any(
+                    ov != matched_vin_label and cur_s in names
+                    for ov, names in scan_state["vin_to_names"].items()
+                )
+                if not duplicate_model:
+                    return finish("switched", current_vehicle=cur, final_shot=True)
+                return {"_needs_vin_verify": True, "cur": cur, "obs": o, "tree": t}
         return None
 
     def _confirm_timeout(o, t, k, d):
@@ -402,10 +493,78 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         return finish("timeout", reason=f"点选车辆 {vin} 后 {timeout}s 内未回到爱车页",
                       action_required=True, final_shot=True)
 
-    return rt.poll_until(
+    res = rt.poll_until(
         "sv_confirm", timeout, 0.35, _confirm_car,
         replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="post_dismiss",
         challenge_stage="切换车辆", on_timeout=_confirm_timeout,
+    )
+    if not res.get("_needs_vin_verify"):
+        return res
+
+    obs, tree, cur = res["obs"], res["tree"], res["cur"]
+    ok_re, rec_re = rt.send_tap("reopen_vehicle_list", nav["car_select_target"], tree, obs)
+    if not ok_re:
+        return finish(
+            "unconfirmed", current_vehicle=cur,
+            reason=f"同名车型 [{cur}] 存在多辆不同车架号，重开车辆列表核验失败: {rec_re['status']}",
+            action_required=True, final_shot=True, extra={"vin_reverified": False},
+        )
+
+    def _wait_reverify(o, t, k, d, pn):
+        if app.states.is_state(o.get("page"), "qk_vehicle_list"):
+            cards = _collect_list_cards(t)
+            if cards:
+                return {"_reverify_cards": cards, "obs": o, "tree": t}
+        return None
+
+    rv = rt.poll_until(
+        "sv_reverify_list", min(8.0, timeout), 0.35, _wait_reverify,
+        replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="reverify_dismiss",
+        challenge_stage="同名车型 VIN 回读核验",
+        on_timeout=lambda o, t, k, d: finish(
+            "unconfirmed", current_vehicle=cur,
+            reason=f"同名车型 [{cur}] 重开车辆列表超时，未能回读确认尾号 {vin}",
+            action_required=True, final_shot=True, extra={"vin_reverified": False},
+        ),
+    )
+    if not rv.get("_reverify_cards"):
+        return rv
+    top_card = rv["_reverify_cards"][0][1]
+    top_vins = _card_vin_labels(top_card)
+    if len(top_vins) == 1 and vin in top_vins[0]:
+        ok_b, rec_b = rt.send_back("reverify_back")
+        if not ok_b:
+            return finish(
+                "blocked",
+                reason=f"同名车型 VIN 回读确认后返回爱车页失败: {rec_b['status']}",
+                action_required=needs_human(rec_b), final_shot=True,
+            )
+
+        def _wait_back(o, t, k, d, pn):
+            if app.states.is_state(o.get("page"), nav["car_tab_state"]):
+                return finish(
+                    "switched", current_vehicle=cur, final_shot=True,
+                    extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
+                )
+            return None
+
+        return rt.poll_until(
+            "sv_reverify_back", min(6.0, timeout), 0.35, _wait_back,
+            replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="reverify_back_dismiss",
+            challenge_stage="同名车型 VIN 回读后返回爱车页",
+            on_timeout=lambda o, t, k, d: finish(
+                "blocked", current_vehicle=cur,
+                reason=f"同名车型 [{cur}] VIN 尾号 {vin} 已确认，但返回爱车页超时",
+                action_required=True, final_shot=True,
+                extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
+            ),
+        )
+    return finish(
+        "unconfirmed", current_vehicle=cur,
+        reason=(f"同名车型 [{cur}] 重开车辆列表核验失败：顶部当前车辆为 "
+                f"{list(top_vins) or list(top_card)[:3]}，而非目标尾号 {vin}"),
+        action_required=True, final_shot=True,
+        extra={"vin_reverified": False, "reverified_top_vin": top_vins[0] if top_vins else None},
     )
 
 
@@ -432,7 +591,7 @@ def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple
                 st, rsn, req = blk
                 return obs, tree, False, rt.finish(st, reason=rsn, action_required=req, final_shot=True)
             texts = visible_texts(tree)
-            if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts:
+            if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts and not _has_loading_marker(tree):
                 return obs, tree, True, None
             use_search_back = bool(
                 search_back and search_back in app.targets
@@ -457,7 +616,7 @@ def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple
         st, rsn, req = blk
         return obs, tree, False, rt.finish(st, reason=rsn, action_required=req, final_shot=True)
     texts = visible_texts(tree)
-    if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts:
+    if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts and not _has_loading_marker(tree):
         return obs, tree, True, None
     return obs, tree, False, None
 
@@ -563,11 +722,11 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             st, rsn, req = pre_blk
             return finish(st, reason=rsn, action_required=req, final_shot=True)
         texts = visible_texts(tree)
-        if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts:
+        if app.states.is_state(obs.get("page"), home_state) and "停车场信息加载失败" not in texts and not _has_loading_marker(tree):
             return finish("ready", method="already", park_name=read_target_text(app, "qk_home_park_name", tree, obs),
                           final_shot=False)
         subpage = _vpd_subpage_state(app, obs, tree)
-        if subpage and "停车场信息加载失败" not in texts and not any("正在加载" in t for t in texts):
+        if subpage and "停车场信息加载失败" not in texts and not _has_loading_marker(tree):
             if not ensure_home:
                 return finish("ready", method="already_subpage",
                               park_name=read_target_text(app, "qk_home_park_name", tree, obs),
@@ -623,15 +782,25 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
                       action_required=needs_human(rec), final_shot=True)
 
     # 快速轮询进入 VPD 首页或明确阻塞状态（安全码 / 停车场信息加载失败 / 良性弹窗 / 定位权限未开启 / 仅充电服务）
+    home_no_park_hits = [0]
+
     def _check_vpd(o, t, k, d, pn):
         blk = _vpd_blocker(app, o, t, allow_charging_only=(pn >= 3))
         if blk is not None:
             st, rsn, req = blk
             return finish(st, reason=rsn, action_required=req, final_shot=True)
-        if app.states.is_state(o.get("page"), "qk_vpd_home"):
-            return finish("ready", method="entered",
-                          park_name=read_target_text(app, "qk_home_park_name", t, o),
-                          final_shot=True)
+        if app.states.is_state(o.get("page"), home_state):
+            if "停车场信息加载失败" in visible_texts(t) or _has_loading_marker(t):
+                home_no_park_hits[0] = 0
+                return None
+            park = read_target_text(app, "qk_home_park_name", t, o)
+            if park:
+                return finish("ready", method="entered", park_name=park, final_shot=True)
+            home_no_park_hits[0] += 1
+            if home_no_park_hits[0] >= 2:
+                return finish("ready", method="entered", park_name=None, final_shot=True)
+            return None
+        home_no_park_hits[0] = 0
         return None
 
     return rt.poll_until(

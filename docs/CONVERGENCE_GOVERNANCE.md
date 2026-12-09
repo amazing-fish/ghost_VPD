@@ -93,3 +93,18 @@
 3. **第三层（继续保持硬冻结 Stop-Doing）**：
    - 保持冻结 `P2-hybrid-gesture` 5 单（`#54`、`#58`、`#82`、`#134`、`#142`）、外部通知（`#254`）、空态产品拉锯（`#109`）及高风险实车/长时任务（`TC-QK-103`、`TC-QK-228`）。
 4. **协同节奏约束**：除非现场紧急采证需要，所有代码/用例修改与决策背景说明优先在云端完成落盘并提交维护者裁定，再组织工作机一次性合并验收。
+
+---
+
+## 7. 2026-12-09 工作机实测验收分析、DEC-214/TC-QK-242 参数化与导航引擎加固
+
+- **工作机最新实测结果（设备 `2SR0225303002019`，基于 `21e19647` / `237e2508` 汇报于 [`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376) 与 [`#355`](https://github.com/amazing-fish/ghost_VPD/issues/355)）**：
+  - `TC-QK-230` v6（`hash=ec9d922e6fdb`）**`4/4 PASS`**（`run-20261209-102921-65ed` / `103352-7bde` / `104442-46ef` / `110153-785e`），工作机本地已晋级 `regression`，待导出 20 字段 replay 证据包回传云端落盘即正式达成 **`11/23`**；`TC-QK-247`（`4e0e77132483`）`2/2 PASS` 且此前已随 [PR #378](https://github.com/amazing-fish/ghost_VPD/pull/378) 入主干。
+  - **20 轮耗时基线与瓶颈定位**：`TC-QK-230` 通过轮总耗时 **`95–109s`**，其中业务步骤占 **`79.7–85.5s`（~82%）**、清理 `11.7–12.6s`、`cap_setup` 呈双峰分布（热态 `2.2–2.6s` vs 冷启动退化 `9.8–14.6s`）、`dsp_p50` 为 `359–532ms`、`obs_n`（`2–41`）主导尾延迟、`lock_hits = 0`。
+- **裁定确认与全参数化落盘（[PR #382](https://github.com/amazing-fish/ghost_VPD/pull/382) → [`66d871b3`](https://github.com/amazing-fish/ghost_VPD/commit/66d871b300f21309e0243d6f0db86a988c4388a5)）**：
+  - **DEC-214 知识定标**：确认 `K-QK-014`（沿途找车位归属 `route_planning` 任务策略）与 `K-QK-006`（唤醒车辆无需额外 `--authorize`），同步更新 `TC-QK-214`（维持 `draft` 与 `test_data_none: true` 资产审计门禁）。
+  - **`TC-QK-242` v7 全参数化与缺陷 5 Fail-Closed**：将园区/车位/POI/VIN（`parking_area` / `spot_title` / `spot_query` / `poi_id` / `vin_tail`）全面迁入 runtime `test_data`、`target_params` 与 `flows.json`（`restore_k89_a207_stair`），增补 POI 格式与 XPath 字符注入校验，并在 `runtime_data.py` 与 `execute.py` 对未绑定 `${var:...}` / `${...}` 断言与模板执行 fail-closed 拦截。
+- **导航能力三大实机边界加固（PR 2：`#376` / `#344` / `#352`）**：
+  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（缺陷 3）**：在点选车辆前增加 `touch_target` 可点击接收容器与卡片单 VIN 校验，拒绝外层 `List`/`ListItem` 覆盖邻近车架号导致误触（0 次点击直接 `ambiguous`）；当全列表存在同名同型号多车（如两辆「问界 F3」）时，切车回读 `car_tab` 后自动重开车辆列表核对顶部卡片 VIN 一致性，确认无误再 `Back` 放行。
+  - **[`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344)（缺陷 1/2）**：在 `states.json` `qk_vpd_home` 增补 `扫码充电`/`即插即充`/`加载中` 禁用约束，并在 `_check_vpd` 要求 `park_name=None` 须连续 2 帧确认（中间出现充电卡或加载标记即清零计数），阻断 ADS 冷启动充电退化卡瞬态误判。
+  - **[`#352`](https://github.com/amazing-fish/ghost_VPD/issues/352)**：引入同时检查 visible `text` 与 `description` 的 `_has_loading_marker(tree)`，闭环纯 `description` 加载控件误触退化误判。
