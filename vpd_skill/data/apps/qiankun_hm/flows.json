@@ -220,10 +220,15 @@
       "source": "#31 login_provenance；同一已登录页条件持续约束子步，最终账户终态在入口末尾严格检查"
     },
     "restore_k89_a207_stair": {
-      "desc": "仅撤回本轮A207楼梯口标签；重新定位同一POI并核对详情及搜索恢复",
+      "desc": "参数化撤回本轮指定车位楼梯口标签；按 vin_tail / spot_query / spot_title / poi_id 重新定位同一 POI 并核对详情及搜索恢复",
       "status": "calibrated_on_device",
-      "source": "session-session-k89-tags-20261026 / A10–A14及独立冷启动入口；只在after_dispatch证明本轮可能改过数据后调用。",
-      "params": {},
+      "source": "session-session-k89-tags-20261026 / A10–A14及独立冷启动入口（#242 参数化迁移保留原流程结构）；只在after_dispatch证明本轮可能改过数据后调用。",
+      "params": {
+        "vin_tail": "车架号末六位",
+        "spot_query": "车位搜索词",
+        "spot_title": "车位详情与结果完整标题",
+        "poi_id": "车位 POI ID"
+      },
       "steps": [
         {
           "id": "RESET_STOP",
@@ -248,7 +253,7 @@
           "timeout_s": 12,
           "flow": "switch_vehicle",
           "params": {
-            "vin_tail": "000228"
+            "vin_tail": "${param:vin_tail}"
           }
         },
         {
@@ -276,9 +281,10 @@
           "retry": 0,
           "timeout_s": 12,
           "target": "qk_k89_tag_search_input",
-          "text": "A207",
+          "text": "${param:spot_query}",
           "clear": true,
-          "expect_text": "A207"
+          "submit_enter": true,
+          "expect_text": "${param:spot_query}"
         },
         {
           "id": "PANEL",

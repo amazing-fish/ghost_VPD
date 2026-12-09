@@ -587,6 +587,7 @@ def _run_brief(run: dict) -> dict:
     followup = _host_followup(run)
     return {"run_id": run["run_id"], "case": run["case"]["id"], "verdict": v["verdict"], "label": v["label"],
             **({"host_followup": followup} if followup else {}),
+            **({"runtime_data": run["runtime_data"]} if (run.get("runtime_data") or {}).get("values") else {}),
             "action_required": v.get("action_required"), "product_failed": v.get("product_failed"),
             "product_verdict": v.get("product_verdict"), "execution": v.get("execution"),
             "coverage": v.get("coverage"),

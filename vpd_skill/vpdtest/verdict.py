@@ -338,11 +338,11 @@ def _seen(a: dict, step: dict, load: Callable) -> tuple:
     return seen == expected, ev
 
 
-def select_applicability(guards, definitions, steps, load, app, obs, tree) -> dict:
+def select_applicability(guards, definitions, steps, load, app, obs, tree, *, params=None, local=None) -> dict:
     from .conditions import evaluate_guard
     records = []
     for guard in guards:
-        record = evaluate_guard(guard, definitions, steps, load, app, obs, tree)
+        record = evaluate_guard(guard, definitions, steps, load, app, obs, tree, params=params, local=local)
         if record not in records:
             records.append(record)
     if not records:

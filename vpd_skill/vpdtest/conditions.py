@@ -12,6 +12,7 @@ from json import JSONDecodeError
 
 from .locate import resolve
 from .outcomes import PASSED, collection_error, stale as _stale
+from .params import with_params
 from .safety import TREE_KINDS
 
 KINDS = {"page", "account", "vehicle", "task"}
@@ -153,12 +154,13 @@ def _visible_evidence(tree, node) -> bool:
                 and tree.visible_rect(node) == node.bounds and tree.visible_lineage(node))
 
 
-def _target_evidence(ref, obs, tree, app, stage):
+def _target_evidence(ref, obs, tree, app, stage, *, params=None, local=None):
     evidence = {"target": ref, "locate": "unavailable"}
     if tree is None or tree.status != "ok":
         return None, evidence, None
     try:
         tid, target = app.target(ref)
+        target = with_params(target, params, local)
         located = resolve(tid, target, tree, None, app.dir, layout=obs.get("layout"))
     except (TypeError, ValueError) as exc:
         error = {"stage": stage, "attribution": "tool", "error_class": "condition_locator_error",
@@ -182,7 +184,7 @@ def _target_evidence(ref, obs, tree, app, stage):
     return node, evidence, None
 
 
-def _state_evidence(check, obs, tree, app):
+def _state_evidence(check, obs, tree, app, *, params=None, local=None):
     page, sid = obs.get("page") or {}, check["state"]
     evidence = {"obs": obs.get("obs_id"), "observed_state": page.get("state")}
     if page.get("state") in (None, "unknown", "ambiguous", "undetermined", "out_of_app"):
@@ -197,7 +199,7 @@ def _state_evidence(check, obs, tree, app):
     if tree is None or tree.status != "ok":
         return None, {**evidence, "reason": "条件状态所需UI树不可用"}
     if spec.get("require_target"):
-        _, located, error = _target_evidence(spec["require_target"], obs, tree, app, "condition_evidence")
+        _, located, error = _target_evidence(spec["require_target"], obs, tree, app, "condition_evidence", params=params, local=local)
         evidence["anchor"] = located
         if error:
             return None, {**evidence, "execution_error": error}
@@ -223,16 +225,16 @@ def _state_evidence(check, obs, tree, app):
     return (True if matched else None), {**evidence, "signature_proven": matched}
 
 
-def _check_evidence(check, obs, tree, app):
+def _check_evidence(check, obs, tree, app, *, params=None, local=None):
     """Condition proof is stricter than historical whole-page product assertions."""
     typ = check["type"]
     if typ == "state_is":
-        return _state_evidence(check, obs, tree, app)
+        return _state_evidence(check, obs, tree, app, params=params, local=local)
     evidence = {"obs": obs.get("obs_id")}
     if tree is None or tree.status != "ok":
         return None, {**evidence, "reason": "条件所需UI树不可用"}
     if typ == "target_present":
-        node, located, error = _target_evidence(check["target"], obs, tree, app, "condition_evidence")
+        node, located, error = _target_evidence(check["target"], obs, tree, app, "condition_evidence", params=params, local=local)
         evidence["locate"] = located
         if error:
             return None, {**evidence, "execution_error": error}
@@ -251,13 +253,13 @@ def _check_evidence(check, obs, tree, app):
     return bool(hits), {**evidence, "matched": sorted(set(hits))}
 
 
-def _identity(spec: dict, obs: dict, tree, app) -> tuple:
+def _identity(spec: dict, obs: dict, tree, app, *, params=None, local=None) -> tuple:
     scope = dict(obs.get("scope") or {})
     evidence = {}
     if scope.get("app") != app.id or not scope.get("app_version"):
         return scope, evidence, "APP/build 当前实测作用范围缺失或不符", None
     for key, ref in (spec.get("scope") or {}).items():
-        node, located, error = _target_evidence(ref, obs, tree, app, "condition_identity")
+        node, located, error = _target_evidence(ref, obs, tree, app, "condition_identity", params=params, local=local)
         evidence[key] = located
         if error:
             return scope, evidence, f"当前 {key} 身份定位解析失败", error
@@ -281,7 +283,8 @@ def _identity(spec: dict, obs: dict, tree, app) -> tuple:
     return scope, evidence, None, None
 
 
-def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, tree) -> dict:
+def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, tree,
+                   *, params=None, local=None) -> dict:
     """Evaluate against a target observation, optionally using a same-epoch source.
 
     status=true/false describes the guard expression, value is the measured fact.
@@ -350,13 +353,13 @@ def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, t
         return {**record, "reason": "条件观测时间缺失或不可比较"}
     if spec.get("max_age_s") is not None and current - clock > spec["max_age_s"]:
         return {**record, "reason": "条件证据已超过该事实定义的有效期", "age_s": current - clock}
-    scope, identity, reason, error = _identity(spec, source, source_tree, app)
+    scope, identity, reason, error = _identity(spec, source, source_tree, app, params=params, local=local)
     record.update(scope=scope, identity=identity, kind=spec["kind"])
     if error:
         return {**record, **error, "status": "error", "reason": reason, "execution_error": error}
     if reason:
         return {**record, "reason": reason}
-    target_scope, target_identity, reason, error = _identity(spec, obs, tree, app)
+    target_scope, target_identity, reason, error = _identity(spec, obs, tree, app, params=params, local=local)
     record["target_scope"] = target_scope
     if error:
         return {**record, **error, "status": "error", "reason": reason, "execution_error": error,
@@ -370,8 +373,8 @@ def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, t
     if container_scoped and (not source.get("obs_id") or source.get("obs_id") != obs.get("obs_id")):
         return {**record, "reason": "会话容器身份目标（container_id）不跨观测沿用历史证据，须在当前观测重新取证",
                 "target_identity": target_identity}
-    positive, positive_ev = _check_evidence(spec["true"], source, source_tree, app)
-    negative, negative_ev = _check_evidence(spec["false"], source, source_tree, app)
+    positive, positive_ev = _check_evidence(spec["true"], source, source_tree, app, params=params, local=local)
+    negative, negative_ev = _check_evidence(spec["false"], source, source_tree, app, params=params, local=local)
     record["checks"] = {"true": {"holds": positive, "evidence": positive_ev}, "false": {"holds": negative, "evidence": negative_ev}}
     error = positive_ev.get("execution_error") or negative_ev.get("execution_error")
     if error:
@@ -384,8 +387,8 @@ def evaluate_guard(guard: dict, defs: dict, steps: dict, load, app, obs: dict, t
         return {**record, "reason": "既没有满足证据，也没有独立不满足证据"}
     value = bool(positive)
     if source.get("obs_id") != obs.get("obs_id"):
-        current_true, true_evidence = _check_evidence(spec["true"], obs, tree, app)
-        current_false, false_evidence = _check_evidence(spec["false"], obs, tree, app)
+        current_true, true_evidence = _check_evidence(spec["true"], obs, tree, app, params=params, local=local)
+        current_false, false_evidence = _check_evidence(spec["false"], obs, tree, app, params=params, local=local)
         record["current_checks"] = {"true": {"holds": current_true, "evidence": true_evidence},
                                     "false": {"holds": current_false, "evidence": false_evidence}}
         error = true_evidence.get("execution_error") or false_evidence.get("execution_error")

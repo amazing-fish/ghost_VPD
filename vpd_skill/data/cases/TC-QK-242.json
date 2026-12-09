@@ -1,28 +1,34 @@
 {
   "id": "TC-QK-242",
-  "version": 6,
+  "version": 7,
   "status": "draft",
   "app": "qiankun_hm",
   "origin": {
     "type": "session"
   },
-  "title": "K89 0228 · 给车位打标签后在搜索中显示、选中并查找",
-  "goal": "给B1层A207打楼梯口标签，重新进入搜索显示并选中标签，结果命中同一车位，撤回本次修改",
-  "purpose": "按用户最新明确需求验证完整车位标签链路，不以地图预置标签或输入A207本身代替标签筛选。限定由度园区POI4000191310；先核原标签未选和搜索入口未出现，再写入并验证、撤回。原表完整行验收仍待核。",
+  "title": "车位打标签后在搜索中显示、选中并查找（参数化）",
+  "goal": "给指定车位打楼梯口标签，重新进入搜索显示并选中标签，结果命中同一园区与车位，撤回本次修改",
+  "purpose": "按用户最新明确需求验证完整车位标签链路，不以地图预置标签或输入车位号本身代替标签筛选。园区/车位/POI/VIN 均通过 runtime test_data 参数化（先核原标签未选和搜索入口未出现，再写入并验证、按同参数撤回）。原表完整行验收仍待核。",
   "preconditions": [
     "设备已登录乾崑 APP，保持已有账号（历史取证版本 1.0.26.100，按 #257 裁定不限制后续版本执行）；本例不执行登录、登出、车辆运动或车控",
-    "本轮指定问界K89、车架号末六位000228；前置每次重新打开当前车辆列表并唯一选择，不按车型别名猜选",
-    "当前园区测试数据为由度金闽园地下停车场；只核显示子范围，不以首页锚点证明车辆图内、健康或地图完整性",
-    "以受控stop_app/launch重建起点；只在无进行中VPD任务的本轮只读现场执行，其他场景需重新取证",
-    "本次专用A207原未选楼梯口，搜索初始也无该标签入口；两个肯定型读取均由本例验证，不满足时不清理既有数据。"
+    "本轮通过 --data 传入 vin_tail / parking_area / spot_query / spot_title / poi_id；前置每次重新打开当前车辆列表并唯一选择，不按车型别名猜选",
+    "只核标签写入与同一园区结果组展示子范围，不以首页锚点证明车辆图内、健康或地图完整性",
+    "只在无进行中 VPD 任务的本轮现场执行，并确认指定车位原未选楼梯口且搜索初始无该标签入口；不满足时不清理既有数据"
   ],
   "env_requirements": {},
   "test_data": {
-    "parking_area": "由度金闽园地下停车场",
-    "other_parking_area": "华为练秋湖研发中心",
-    "spot_title": "B1层-A207 车位",
-    "spot_query": "A207",
-    "poi_id": "4000191310",
+    "parking_area": {
+      "runtime": true
+    },
+    "spot_title": {
+      "runtime": true
+    },
+    "spot_query": {
+      "runtime": true
+    },
+    "poi_id": {
+      "runtime": true
+    },
     "tag": "楼梯口",
     "vin_tail": {
       "runtime": true
@@ -69,9 +75,10 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_tag_search_input",
-      "text": "A207",
+      "text": "${var:spot_query}",
       "clear": true,
-      "expect_text": "A207"
+      "submit_enter": true,
+      "expect_text": "${var:spot_query}"
     },
     {
       "id": "S_PANEL",
@@ -80,6 +87,10 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_a207_result_title",
+      "target_params": {
+        "poi_id": "${var:poi_id}",
+        "spot_title": "${var:spot_title}"
+      },
       "expect_text": "添加标签"
     },
     {
@@ -89,10 +100,13 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_a207_stair_unset",
+      "target_params": {
+        "spot_title": "${var:spot_title}"
+      },
       "read_scope": "self",
       "pattern": "^楼梯口$",
       "measure": "s_baseline",
-      "desc": "确认同一A207原未选择楼梯口标签；否则停止，不获得清理归属"
+      "desc": "确认同一车位原未选择楼梯口标签；否则停止，不获得清理归属"
     },
     {
       "id": "S_TAG_ADD",
@@ -101,6 +115,9 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_a207_stair_unset",
+      "target_params": {
+        "spot_title": "${var:spot_title}"
+      },
       "expect_text": "添加标签"
     },
     {
@@ -110,6 +127,9 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_a207_stair_set",
+      "target_params": {
+        "spot_title": "${var:spot_title}"
+      },
       "read_scope": "self",
       "pattern": "^楼梯口$",
       "measure": "s_tag_selected",
@@ -151,7 +171,7 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_search_stair",
-      "expect_text": "B1层-A207 车位"
+      "expect_text": "${var:spot_title}"
     },
     {
       "id": "S_RESULT",
@@ -160,10 +180,15 @@
       "retry": 0,
       "timeout_s": 12,
       "target": "qk_k89_a207_same_park_result",
+      "target_params": {
+        "parking_area": "${var:parking_area}",
+        "poi_id": "${var:poi_id}",
+        "spot_title": "${var:spot_title}"
+      },
       "read_scope": "self",
-      "pattern": "^由度金闽园地下停车场.*B1层-A207 车位",
+      "pattern": "\\S+",
       "measure": "s_result",
-      "desc": "同一园区结果组命中同一POI 4000191310与B1层A207"
+      "desc": "同一园区结果组命中同一 POI 与指定车位标题"
     }
   ],
   "assertions": [
@@ -172,7 +197,7 @@
       "at": "S_TAG_SELECTED",
       "type": "value_present",
       "pattern": "楼梯口",
-      "desc": "同一A207已打标签",
+      "desc": "同一车位已打标签",
       "oracle_refs": [
         "K-QK-IDX-242"
       ]
@@ -202,7 +227,7 @@
       "at": "S_FILTER",
       "type": "target_present",
       "target": "qk_k89_tag_query_empty",
-      "desc": "空查询下按标签查找，不沿用A207文字查询",
+      "desc": "空查询下按标签查找，不沿用文字查询",
       "oracle_refs": [
         "K-QK-IDX-242"
       ]
@@ -211,8 +236,30 @@
       "id": "A_SAME_POI",
       "at": "S_RESULT",
       "type": "value_present",
-      "pattern": "由度金闽园地下停车场.*B1层-A207 车位",
-      "desc": "命中同园区同楼层同POI，不只看任意同名文本",
+      "pattern": "\\S+",
+      "desc": "同一园区结果组（同园区/同POI/同车位标题）定位成功且可读",
+      "oracle_refs": [
+        "K-QK-IDX-242"
+      ]
+    },
+    {
+      "id": "A_SAME_PARK_TEXT",
+      "at": "S_RESULT",
+      "type": "text_present",
+      "text": "${var:parking_area}",
+      "exact": true,
+      "desc": "结果页精确存在指定园区名称",
+      "oracle_refs": [
+        "K-QK-IDX-242"
+      ]
+    },
+    {
+      "id": "A_SAME_SPOT_TEXT",
+      "at": "S_RESULT",
+      "type": "text_present",
+      "text": "${var:spot_title}",
+      "exact": true,
+      "desc": "结果页精确存在指定车位标题",
       "oracle_refs": [
         "K-QK-IDX-242"
       ]
@@ -226,6 +273,12 @@
       "retry": 0,
       "timeout_s": 12,
       "flow": "restore_k89_a207_stair",
+      "params": {
+        "vin_tail": "${var:vin_tail}",
+        "spot_query": "${var:spot_query}",
+        "spot_title": "${var:spot_title}",
+        "poi_id": "${var:poi_id}"
+      },
       "after_dispatch": "S_TAG_ADD"
     },
     {
@@ -241,7 +294,7 @@
       "id": "K-QK-IDX-242",
       "use": "用户明确的车位标签产品要求",
       "applicability": "applies",
-      "rationale": "qiankun_hm 1.0.26.100 / K89由度园区A207专用子范围；标签写入、搜索显示、选中、空查询与同POI命中分开取证；原人审仅覆盖旧范围，新v5不自行批准。"
+      "rationale": "qiankun_hm 全版本车位标签与结果组归属验收（#242 全参数化迁移至 parking_area / spot_query / spot_title / poi_id / vin_tail）；标签写入、搜索显示、选中、空查询与同POI命中分开取证；v7 待人工审核后上机重放。"
     }
   ],
   "sources": [
@@ -514,6 +567,12 @@
       "event": "review_fix_result_group_boundary",
       "why": "PR100审查发现最小共同祖先仍可跨园区拼接。改用实机search_list下单个结果组边界，园区标题Column与POI节点必须是同组直接子节点；跨组、外层标题、重复组分别拒绝。v5原始运行不改写，v6重新实机。",
       "review_thread": "https://github.com/amazing-fish/ghost_VPD/pull/100#discussion_r4372345308"
+    },
+    {
+      "ts": "2026-12-08T23:16:00+08:00",
+      "version": 7,
+      "event": "full_parameterization_park_spot_poi_vin",
+      "why": "按 2026-12-08 维护者指令将园区/车位/POI/VIN（parking_area / spot_title / spot_query / poi_id / vin_tail）全部迁入 runtime test_data 与 target_params/flow params，同步参数化 restore_k89_a207_stair 清理流程及 4 组目标定位，解除对由度金闽园/A207/000228/4000191310 的硬编码约束。待人工审核与新实机验证。"
     }
   ],
   "onebox_case_ref": {
