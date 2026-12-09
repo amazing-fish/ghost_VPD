@@ -53,12 +53,11 @@ def test_assets_preserve_the_users_per_case_review_decisions(ws, number):
     kn = KnowledgeStore(ws.root)
     issues = lint(case, ws.app(case["app"]), kn, ws.policy(), runs_dir=None)
     if number == 242:
-        # Preserve the original scope declaration and pending human decision;
-        # its free text now has a precise metadata diagnostic, never an automatic migration.
-        assert case["knowledge_used"][0]["applicability"] == (
-            "qiankun_hm 1.0.26.100 / K89由度园区A207专用子范围")
-        assert len(issues) == 1 and issues[0]["field"] == "knowledge_used[0].applicability"
-        assert "rationale" in issues[0]["problem"]
+        # PR #375/#382 migrated TC-QK-242 applicability to structured 'applies' + rationale
+        # and parameterized park/spot/POI/VIN, while keeping pending human review untouched.
+        assert case["knowledge_used"][0]["applicability"] == "applies"
+        assert case["knowledge_used"][0].get("rationale")
+        assert issues == []
     else:
         assert issues == []
     review = review_status(ws, case, kn)
