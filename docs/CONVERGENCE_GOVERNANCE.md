@@ -104,7 +104,11 @@
 - **裁定确认与全参数化落盘（[PR #382](https://github.com/amazing-fish/ghost_VPD/pull/382) → [`66d871b3`](https://github.com/amazing-fish/ghost_VPD/commit/66d871b300f21309e0243d6f0db86a988c4388a5)）**：
   - **DEC-214 知识定标**：确认 `K-QK-014`（沿途找车位归属 `route_planning` 任务策略）与 `K-QK-006`（唤醒车辆无需额外 `--authorize`），同步更新 `TC-QK-214`（维持 `draft` 与 `test_data_none: true` 资产审计门禁）。
   - **`TC-QK-242` v7 全参数化与缺陷 5 Fail-Closed**：将园区/车位/POI/VIN（`parking_area` / `spot_title` / `spot_query` / `poi_id` / `vin_tail`）全面迁入 runtime `test_data`、`target_params` 与 `flows.json`（`restore_k89_a207_stair`），增补 POI 格式与 XPath 字符注入校验，并在 `runtime_data.py` 与 `execute.py` 对未绑定 `${var:...}` / `${...}` 断言与模板执行 fail-closed 拦截。
-- **导航能力三大实机边界加固（PR 2：`#376` / `#344` / `#352`）**：
-  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（缺陷 3）**：在点选车辆前增加 `touch_target` 可点击接收容器与卡片单 VIN 校验，拒绝外层 `List`/`ListItem` 覆盖邻近车架号导致误触（0 次点击直接 `ambiguous`）；当全列表存在同名同型号多车（如两辆「问界 F3」）时，切车回读 `car_tab` 后自动重开车辆列表核对顶部卡片 VIN 一致性，确认无误再 `Back` 放行。
+- **导航能力三大实机边界加固（[PR #383](https://github.com/amazing-fish/ghost_VPD/pull/383) → [`8a18df6c`](https://github.com/amazing-fish/ghost_VPD/commit/8a18df6ca72048ed94b870f507183044e403296e)）**：
+  - **[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)（缺陷 3）**：在点选车辆前增加 `touch_target` 可点击接收容器与卡片单 VIN 校验，拒绝外层 `List`/`ListItem` 覆盖邻近车架号导致误触（0 次点击直接 `ambiguous`）；当全列表存在同名同型号多车（如两辆「问界 F3」）时，切车回读 `car_tab` 后自动重开车辆列表核对顶部卡片 VIN 一致性，并轮询确认退回 `car_tab` 后再放行。
   - **[`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344)（缺陷 1/2）**：在 `states.json` `qk_vpd_home` 增补 `扫码充电`/`即插即充`/`加载中` 禁用约束，并在 `_check_vpd` 要求 `park_name=None` 须连续 2 帧确认（中间出现充电卡或加载标记即清零计数），阻断 ADS 冷启动充电退化卡瞬态误判。
-  - **[`#352`](https://github.com/amazing-fish/ghost_VPD/issues/352)**：引入同时检查 visible `text` 与 `description` 的 `_has_loading_marker(tree)`，闭环纯 `description` 加载控件误触退化误判。
+  - **[`#352`](https://github.com/amazing-fish/ghost_VPD/issues/352)（已自动 CLOSED）**：引入同时检查 visible `text` 与 `description` 的 `_has_loading_marker(tree)`，闭环纯 `description` 加载控件误触退化误判。
+- **`11/23` 主干落盘与 KC-5 实测能力消费闭环（零引擎改动 `Δvpdtest_LOC = 0`）**：
+  - 无损接收工作机回传于 [`#355`](https://github.com/amazing-fish/ghost_VPD/issues/355) 的 `TC-QK-230` v6（`hash=ec9d922e6fdb` / `deps=3ab164dab305`）4 轮完整 20 字段真机 `replay` 记录（`run-20261209-102921-65ed` / `103352-7bde` / `104442-46ef` / `110153-785e`，`K-QK-TC-059 confirmed`，`0 alerts`），按 `case promote` 晋级至 `regression`。
+  - 主干 `approved_regression` 达成 **`11/23`**（`business_k89_map = 9/10`、`business_vpd_core = 2/13`、`framework_smoke = 2/10`，总 `regression = 13`）；`TC-QK-230` 成为首条搭载 `requires_capabilities: vpd_ready` 晋级 `regression` 的生产业务用例，正式验证 KC-5 真机消费闭环。同步校准 `test_k89_case_display_evidence.py` 与 `test_p0_role_accounting.py` 两条全量测试陈旧基线，恢复全量 `pytest` 零失败。
+
