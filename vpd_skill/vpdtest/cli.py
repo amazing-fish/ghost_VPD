@@ -158,6 +158,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "或 supervised（vehicle_motion/vehicle_control，须同时 --supervisor）；VPD进入/算路随任务许可；"
                         "不可逆账号变更/升级/支付/清数据不可授予")
     r.add_argument("--supervisor", help="在场监护人（姓名或工号）：授予 vehicle_motion/vehicle_control 时必填，记入报告")
+    r.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
+                   help="开始测试后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
+    r.add_argument("--restore-keep-awake", action="store_true",
+                   help="测试结束时尝试恢复覆盖前的熄屏时间（默认保持至自动超时，避免连续命令间隙锁屏）")
     r.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
 
     s = sub.add_parser("suite", help="执行用例集")

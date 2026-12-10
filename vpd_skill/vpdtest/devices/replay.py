@@ -150,7 +150,8 @@ class ReplayDevice:
             self.state = {"locked": init.get("locked", False), "screen_on": init.get("screen_on", True),
                           "foreground": init.get("foreground", LAUNCHER), "alive": False, "stack": [],
                           "popup": None, "installed": init.get("installed", True), "events": 0,
-                          "system_dialog": init.get("system_dialog")}
+                          "system_dialog": init.get("system_dialog"),
+                          "screen_off_override_ms": init.get("screen_off_override_ms")}
         self.state.setdefault("flags", dict(self.world.get("initial_flags", {})))
         self.bound: dict = {}  # 输入框的输入值：只在内存里
         self.last_query_error = None
@@ -434,6 +435,24 @@ class ReplayDevice:
     def wake(self):
         self.state["screen_on"] = True
         return self._res("wake")
+
+    def screen_off_override(self) -> Optional[int]:
+        if self._query_fails("screen_off_override"):
+            return None
+        val = self.state.get("screen_off_override_ms")
+        return int(val) if val is not None else None
+
+    def set_screen_off(self, ms: Optional[int]) -> DeviceResult:
+        if self._query_fails("set_screen_off"):
+            return self._res(
+                "screen_off_restore" if ms is None else "screen_off_override",
+                False, "command_failed", "simulated set_screen_off failure",
+            )
+        if ms is None:
+            self.state["screen_off_override_ms"] = None
+            return self._res("screen_off_restore", raw="restore screen off timeout")
+        self.state["screen_off_override_ms"] = int(ms)
+        return self._res("screen_off_override", raw=f"override screen off timeout {int(ms)}ms")
 
     def lock_pin_pad(self):
         self._pin_buffer = ""
