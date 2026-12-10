@@ -132,7 +132,8 @@
    - 新建 9 条参数化 `draft` 用例 `TC-QK-250`~`TC-QK-258`（配已有全参数化 `TC-QK-242` v7），在 `data/suites/biz_wave1_b1_candidates.json` 与 `data/case_roles.json` 中 1:1 绑定 10 月基线 `OCT-UI-04/20/34/35/38` 与 `OCT-RT-01/03/04/05/06`（含 7 条 L0、2 条 L1、1 条 L2），`capability_adopted_cases` 从 `3/43` 跃升至 **`12/52`**，且零改动既有 F03 历史用例与 `11` 条已批准回归资产。
    - 新增 6 项泛化/限定作用域目标（`targets.json` 诚实标注 `status: unverified` 待首跑校准）及 `runtime_data.py` 对 `target_floor` 参数的 XPath 注入 fail-closed 护栏。
    - 新增 8 条 `unconfirmed` 候选产品判据 `K-QK-W1-UI20/UI34/UI35/UI38` 与 `K-QK-W1-RT01/RT03/RT05/RT06`（严格不越权自确认，离线回放诚实输出 `pending`）；`TC-QK-250`（`OCT-UI-04`）与 `TC-QK-242`（`OCT-RT-04`）已直接复用已确认判据 `K-QK-013`/`K-QK-TC-004`/`K-QK-IDX-242`。
-2. **Wave 0 关键决策项复核（3 项，不阻塞 Wave 1 云端建档，需随 Mode A 统一拍板）**：
-   - **W0-DEC-1（熄屏保活恢复与交互命令覆盖）**：因实机历史（`#136`）多次复现 HarmonyOS `power-shell timeout -r` 报 `Restore screen off time failed`，当前默认结束不恢复（保持 15 min）属安全设计；需确认是否维持该默认策略，并评估是否将 `keep_awake` 同步补入交互单步命令 `observe`/`act`。
-   - **W0-DEC-2（v0.4 发布放行门槛边界）**：确认 `#343`（启境等 Image 车名）列为 v0.4 已知限制转 v0.5，并拍板 `#64`（未登录态一键登录现场闭环）是否列为 v0.4 放行必验项。
-   - **W0-DEC-3（版本标识升级时机与大套件 HTML 体积）**：`SKILL.md` 仍标 `v0.1`，建议待 Wave 1 真机验收收口切 v0.4 tag 时统一升级；单文件 HTML 暂保持原图 PNG 内联保真。
+2. **Wave 0 关键决策项全部确认落地（2026-12-10 维护者拍板 `W0-DEC-1/2/3`，Wave 1 判据签字与晋级静待实机执行）**：
+   - **W0-DEC-1（已确认并落地）**：维持 `run`/`suite`/`explore` 结束默认不调用 `-r` 恢复（规避 `#136` 实机 HarmonyOS `power-shell timeout -r` 恢复失败），并将 `keep_awake`（`--keep-awake MIN`，亮屏解锁保护 `require_unlocked=True`）同步补入交互单步命令 `observe`/`act`。
+   - **W0-DEC-2（已确认并落地）**：对外 v0.4 放行门槛锁定为 Wave 0 真机抽验 + `#376/#344/#377` + `TC-QK-242` v7 + Wave 1 `B1`；`#343`（启境等 Image 型车名）明确列为 v0.4 已知限制转 v0.5，`#64`（未登录冷启验关）不阻塞 v0.4 发布。
+   - **W0-DEC-3（已确认并落地）**：`SKILL.md` 版本号暂维持 `v0.1`，待 Wave 1 真机验收收口切 v0.4 tag 时统一升至 `v0.4`；单文件离线 `report.html` 暂保持原图 PNG 内联保真。
+   - **Wave 1 节奏约束**：8 条 `K-QK-W1-*` 判据保持 `unconfirmed`、`TC-QK-242` v7 与 `TC-QK-250~258` 保持 `draft`，待工作机实机执行后再按实测回执签字确认与晋级。

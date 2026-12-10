@@ -34,9 +34,12 @@ def ensure_keep_awake(
     *,
     min_minutes: Optional[float] = DEFAULT_KEEP_AWAKE_MIN,
     source: str = "run",
+    require_unlocked: bool = False,
 ) -> dict:
     """Ensure the device's screen-off timeout exceeds 10 minutes (default 15 min = 900000ms).
 
+    When require_unlocked=True (for interactive observe/act commands that do not run preflight
+    unlock first), skip writing unless device.screen_locked() explicitly reports False.
     Returns a JSON-serializable audit record. Never raises on device command failure.
     """
     minutes = validate_keep_awake_min(min_minutes)
@@ -67,6 +70,35 @@ def ensure_keep_awake(
         if store is not None:
             store.event("keep_awake", **rec)
         return rec
+
+    if require_unlocked:
+        if not (hasattr(device, "screen_locked") and callable(device.screen_locked)):
+            locked = None
+            lock_err = "当前设备后端未提供 screen_locked 能力"
+        else:
+            try:
+                locked = device.screen_locked()
+            except Exception as exc:  # pragma: no cover - defensive degrade
+                locked = None
+                lock_err = f"{type(exc).__name__}: {exc}"
+            else:
+                lock_err = None
+        if locked is not False:
+            rec = {
+                "status": "skipped_locked",
+                "source": source,
+                "requested_min": minutes,
+                "target_ms": target_ms,
+                "previous_override_ms": None,
+                "exceeds_10min": False,
+                "applied": False,
+                "reason": "设备当前处于锁屏/熄屏态或锁屏状态未知，跳过息屏保活写入",
+            }
+            if lock_err:
+                rec["query_warning"] = lock_err
+            if store is not None:
+                store.event("keep_awake", **rec)
+            return rec
 
     prev = None
     if hasattr(device, "screen_off_override") and callable(device.screen_off_override):

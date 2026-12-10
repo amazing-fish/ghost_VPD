@@ -109,6 +109,8 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--device")
     o.add_argument("--session", default="default")
     o.add_argument("--label")
+    o.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
+                   help="设备亮屏解锁时把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
 
     a = sub.add_parser("act", help="执行一个受约束的动作并观测结果（按 --session 累计会话动作预算）")
     a.add_argument("action", choices=["tap", "back", "home", "swipe", "launch", "resume", "stop_app", "input", "wait",
@@ -145,6 +147,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--authorize", nargs="*", default=[], help="本步显式授予的 gated/supervised 副作用；VPD进入/算路随任务许可，无需传入")
     a.add_argument("--supervisor", help="在场监护人：授予 vehicle_motion/vehicle_control 时必填")
     a.add_argument("--step-id")
+    a.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
+                   help="设备亮屏解锁时把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
 
     r = sub.add_parser("run", help="回归执行一条用例（每次 run 拥有独立动作预算，不计入 act --session）")
     r.add_argument("case")

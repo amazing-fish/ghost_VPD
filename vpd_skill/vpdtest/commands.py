@@ -16,7 +16,7 @@ from .evidence import collect_session_evidence
 from .execute import Executor
 from .experience import ExperienceStore
 from .explore import explore
-from .keep_awake import restore_keep_awake, validate_keep_awake_min
+from .keep_awake import ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
 from .knowledge import KnowledgeStore, import_repo_selectors
 from .login import login_app
 from .observe import RunStore, observation_number
@@ -267,6 +267,7 @@ def _session_params(ws, ctx, store) -> None:
 
 
 def cmd_observe(ws: Workspace, a) -> dict:
+    validate_keep_awake_min(getattr(a, "keep_awake", None))
     sdir = _session_dir(ws, a.session)
     with session_lock(sdir):
         blocked = append_blocker(trail(sdir))
@@ -276,9 +277,11 @@ def cmd_observe(ws: Workspace, a) -> dict:
 
 
 def _cmd_observe(ws: Workspace, a) -> dict:
+    keep_awake_min = validate_keep_awake_min(getattr(a, "keep_awake", None))
     app, store, dev, ctx = _open_session(ws, a)
     obs, tree = ctx.observe(a.label or "observe")
     store.event("agent_observe", obs_id=obs["obs_id"], label=a.label or "observe", state=obs["page"]["state"])
+    ka = ensure_keep_awake(dev, store, min_minutes=keep_awake_min, source="observe", require_unlocked=True)
     clickable = []
     if tree is not None and tree.status == "ok":
         for n in tree.nodes:
@@ -296,7 +299,7 @@ def _cmd_observe(ws: Workspace, a) -> dict:
                                   "center": list(vis["center"]),
                                   "visible_fraction": vis["fraction"], "allowed": pol["allowed"], "why": pol["reason"]})
     return {"session": store.run_id, "obs_dir": str(store.dir / "obs" / obs["obs_id"]), "observation": obs,
-            "ui_alerts": obs.get("ui_alerts"), "clickable": clickable[:40]}
+            "ui_alerts": obs.get("ui_alerts"), "clickable": clickable[:40], "keep_awake": ka}
 
 
 def _last_window(store) -> Optional[list]:
@@ -350,6 +353,7 @@ def _capture_request(a):
 
 
 def cmd_act(ws: Workspace, a) -> dict:
+    validate_keep_awake_min(getattr(a, "keep_awake", None))
     sdir = _session_dir(ws, a.session)
     error = swipe_options_error(vars(a))
     if error is None and relative_scope_target(vars(a)) is not None:
@@ -365,6 +369,7 @@ def cmd_act(ws: Workspace, a) -> dict:
 
 
 def _cmd_act(ws: Workspace, a) -> dict:
+    keep_awake_min = validate_keep_awake_min(getattr(a, "keep_awake", None))
     app, store, dev, ctx = _open_session(ws, a)
     capture = _capture_request(a)
     seq = next_seq(store)
@@ -403,12 +408,14 @@ def _cmd_act(ws: Workspace, a) -> dict:
     store.event("act_result", seq=seq, outcome=res["outcome"], effect_unknown=effect_unknown(res),
                 dispatched=dispatched(res), obs_before=first.get("obs_before"),
                 obs_after=res.get("final_obs") or last.get("obs_after"))
+    ka = ensure_keep_awake(dev, store, min_minutes=keep_awake_min, source="act", require_unlocked=True)
     diag = diagnose(res)
     # cli 只看顶层 action_required 决定退出码 2：诊断里要求人工接管的，提到顶层
     return {"session": store.run_id, "seq": seq, "step_id": step_id, "result": _scrub_input(res),
             "action_status": res.get("final_status") or last.get("status"),
             "dispatched": dispatched(res), "effect_unknown": effect_unknown(res),
             "input_value_recorded": keep if step.get("action") == "input" else None, "diagnosis": diag,
+            "keep_awake": ka,
             **_budget_status(ctx, res),
             **({"action_required": (diag or {}).get("action_required") or res["action_required"]}
                if res.get("action_required") or (diag or {}).get("action_required") else {})}
