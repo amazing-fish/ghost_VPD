@@ -24,7 +24,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
 
     out = readiness(ws)
     summary = out["summary"]
-    assert summary["requested"] == 43
+    assert summary["requested"] == 52
     assert summary["analysis_errors"] == 0
     assert summary["inspection_errors"] == 0
     assert summary["review"]["approved"] == 11
@@ -40,7 +40,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
     assert by_role["capability_precondition"]["business_coverage"] is False
     assert by_role["capability_precondition"]["approved_regression"] == 0
 
-    assert by_role["business_vpd_core"]["total"] == 13
+    assert by_role["business_vpd_core"]["total"] == 22
     assert by_role["business_vpd_core"]["business_coverage"] is True
     assert by_role["business_vpd_core"]["approved_regression"] == 2
 
@@ -49,7 +49,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
     assert by_role["business_k89_map"]["approved_regression"] == 9
 
     assert summary["business_regression"] == {
-        "total_business_cases": 23,
+        "total_business_cases": 32,
         "approved_regression": 11,
     }
 
@@ -59,7 +59,7 @@ def test_readiness_cli_role_filter_and_suites_match_existing_cases():
     res = cmd_case(ws, build_parser().parse_args(["case", "readiness", "--role", "business_vpd_core"]))
     assert res["scope"]["selection"] == "role_filter"
     assert res["scope"]["role"] == "business_vpd_core"
-    assert res["summary"]["requested"] == 13
+    assert res["summary"]["requested"] == 22
     assert all(r["asset_role"] == "business_vpd_core" for r in res["results"])
     assert any(r["case"] == "TC-QK-230-SPOT-NAME" and r.get("baseline_refs") == ["OCT-RT-02"] for r in res["results"])
 

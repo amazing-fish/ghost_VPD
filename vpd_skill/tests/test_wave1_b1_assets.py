@@ -1,0 +1,364 @@
+"""Wave 1 (B1 10-row non-control baseline pack) contract, parameterization, and offline replay tests."""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from vpdtest import cases as C, runner
+from vpdtest.case_readiness import readiness
+from vpdtest.knowledge import KnowledgeStore
+from vpdtest.util import read_json, write_json
+from vpdtest.workspace import Workspace
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROD_DATA = Path(__file__).resolve().parents[1] / "data"
+OCT_BASELINE_PATH = REPO_ROOT / "docs" / "baselines" / "onebox-10month-20261027.json"
+
+WAVE1_B1_MAP = {
+    "TC-QK-250": "OCT-UI-04",
+    "TC-QK-251": "OCT-UI-20",
+    "TC-QK-252": "OCT-UI-34",
+    "TC-QK-253": "OCT-UI-35",
+    "TC-QK-254": "OCT-UI-38",
+    "TC-QK-255": "OCT-RT-01",
+    "TC-QK-256": "OCT-RT-03",
+    "TC-QK-242": "OCT-RT-04",
+    "TC-QK-257": "OCT-RT-05",
+    "TC-QK-258": "OCT-RT-06",
+}
+
+NEW_WAVE1_ORACLES = [
+    "K-QK-W1-UI20",
+    "K-QK-W1-UI34",
+    "K-QK-W1-UI35",
+    "K-QK-W1-UI38",
+    "K-QK-W1-RT01",
+    "K-QK-W1-RT03",
+    "K-QK-W1-RT05",
+    "K-QK-W1-RT06",
+]
+
+
+def _make_wave1_world(tmp_path: Path, *, vin_tail: str = "002685", poi_id: str = "4000191310",
+                      spot_title: str = "B1层-A207 车位") -> Path:
+    """Build a realistic multi-screen HarmonyOS qiankun_hm ReplayDevice world exercising all 9 Wave 1 cases."""
+    app_bundle = "com.yinwang.qiankunapp.hm"
+
+    def _car_tab(car_name: str):
+        return {
+            "app": app_bundle,
+            "root": {
+                "t": "Column", "b": [0, 0, 1320, 2848],
+                "children": [
+                    {"t": "Image", "id": "vehicleListBgImg", "b": [0, 0, 1320, 160]},
+                    {"t": "Column", "b": [0, 160, 1320, 320], "children": [
+                        {"t": "Row", "b": [0, 160, 1320, 260], "children": [
+                            {"t": "Row", "b": [40, 180, 420, 260], "children": [
+                                {"t": "Text", "text": car_name, "click": True, "go": "vehicle_list", "b": [40, 180, 420, 260]},
+                            ]},
+                        ]},
+                    ]},
+                    {"t": "Text", "text": "车锁", "b": [100, 1500, 220, 1560]},
+                    {"t": "Row", "b": [0, 2600, 1320, 2760], "children": [
+                        {"t": "Text", "text": "爱车", "sel": True, "click": True, "b": [550, 2620, 720, 2720]},
+                        {"t": "Text", "text": "ADS", "click": True, "go": "vpd_home_l1", "b": [320, 2620, 460, 2720]},
+                    ]},
+                ],
+            },
+        }
+
+    def _vpd_home(selected_floor: str, *, scrolled: bool = False):
+        children = [
+            {"t": "Row", "b": [54, 140, 1266, 220], "children": [
+                {"t": "Text", "text": "示例测试园区", "b": [54, 145, 460, 210]},
+                {"t": "Text", "text": "泊车代驾", "b": [480, 145, 700, 210]},
+            ]},
+            {"t": "Column", "b": [1160, 520, 1280, 760], "children": [
+                {"t": "Row", "click": True, "sel": selected_floor == "L1", "go": "vpd_home_l1",
+                 "b": [1160, 520, 1280, 630], "children": [
+                     {"t": "Text", "text": "L1", "sel": selected_floor == "L1", "b": [1180, 540, 1260, 610]},
+                 ]},
+                {"t": "Row", "click": True, "sel": selected_floor == "B1", "go": "vpd_home_b1",
+                 "b": [1160, 640, 1280, 750], "children": [
+                     {"t": "Text", "text": "B1", "sel": selected_floor == "B1", "b": [1180, 660, 1260, 730]},
+                 ]},
+            ]},
+            {"t": "Button", "text": "回自车", "click": True, "b": [1080, 820, 1280, 920]},
+            {"t": "Row", "click": True, "go": "spot_search", "b": [54, 1420, 1266, 1520], "children": [
+                {"t": "Text", "text": "搜索", "b": [120, 1440, 300, 1500]},
+            ]},
+            {"t": "Row", "click": True, "go": "route_result_along", "b": [54, 1560, 1266, 1680], "children": [
+                {"t": "Text", "text": "沿途找车位", "b": [100, 1585, 480, 1655]},
+            ]},
+        ]
+        if scrolled:
+            children.append({
+                "t": "Column", "b": [54, 1740, 1266, 1980], "children": [
+                    {"t": "Text", "text": "停泊位置", "b": [80, 1760, 360, 1820]},
+                    {"t": "Text", "text": "B1层 A207车位", "b": [80, 1840, 560, 1920]},
+                ],
+            })
+        return {
+            "app": app_bundle,
+            "on_swipe_up": "vpd_home_scrolled",
+            "on_back": "car_tab_target",
+            "root": {
+                "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1320, 2848],
+                "children": children,
+            },
+        }
+
+    search_screen = {
+        "app": app_bundle,
+        "on_back": "vpd_home_l1",
+        "root": {
+            "t": "RelativeContainer", "id": "SearchPoiPage", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "__Common__", "id": "back_button", "b": [20, 158, 160, 293], "children": [
+                    {"t": "Image", "click": True, "go": "vpd_home_l1", "b": [20, 158, 155, 293]},
+                ]},
+                {"t": "Search", "id": "search_input", "b": [180, 158, 1240, 293], "children": [
+                    {"t": "SearchField", "id": "__SearchField__search_input", "text": "",
+                     "click": True, "bind": "q", "text_bound": "q",
+                     "attrs": {"hint": "输入目的地或车位号"}, "b": [190, 168, 1220, 283]},
+                ]},
+                {"t": "Column", "id": "search_list", "b": [0, 340, 1320, 2400], "children": [
+                    {"t": "List", "b": [0, 340, 1320, 2400], "children": [
+                        {"t": "__Common__", "id": f"searchPoiSpot_{poi_id}", "b": [40, 380, 1280, 560], "children": [
+                            {"t": "Row", "b": [40, 380, 1280, 560], "children": [
+                                {"t": "Column", "b": [60, 390, 960, 550], "children": [
+                                    {"t": "Text", "text": spot_title, "click": True, "go": "spot_panel",
+                                     "b": [60, 400, 620, 465]},
+                                    {"t": "Text", "text": "B1层", "b": [60, 475, 220, 535]},
+                                ]},
+                                {"t": "Column", "click": True, "go": "route_result_spot",
+                                 "b": [1000, 410, 1240, 520], "children": [
+                                     {"t": "Text", "text": "路线", "click": True, "go": "route_result_spot",
+                                      "b": [1040, 430, 1200, 500]},
+                                 ]},
+                            ]},
+                        ]},
+                    ]},
+                ]},
+            ],
+        },
+    }
+
+    spot_panel = {
+        "app": app_bundle,
+        "on_back": "spot_search",
+        "root": {
+            "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "Column", "b": [40, 1400, 1280, 2200], "children": [
+                    {"t": "Text", "text": spot_title, "b": [80, 1450, 640, 1520]},
+                    {"t": "Text", "text": "添加标签", "b": [80, 1560, 340, 1630]},
+                    {"t": "Text", "text": "收藏", "b": [400, 1560, 580, 1630]},
+                    {"t": "Button", "text": "去这里", "b": [80, 1720, 600, 1840]},
+                ]},
+            ],
+        },
+    }
+
+    route_result_along = {
+        "app": app_bundle,
+        "on_back": "vpd_home_l1",
+        "root": {
+            "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "Text", "text": "泊入沿途最近空车位", "b": [80, 1480, 720, 1560]},
+                {"t": "Button", "text": "开始", "attrs": {"opacity": "1.000000"}, "b": [740, 1760, 1220, 1890]},
+            ],
+        },
+    }
+
+    route_result_spot = {
+        "app": app_bundle,
+        "on_back": "spot_search",
+        "root": {
+            "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "Text", "text": spot_title, "b": [80, 1460, 680, 1540]},
+                {"t": "Text", "text": "泊入车位", "b": [80, 1560, 420, 1630]},
+                {"t": "Button", "text": "开始", "attrs": {"opacity": "1.000000"}, "b": [740, 1760, 1220, 1890]},
+            ],
+        },
+    }
+
+    world = {
+        "bundle": app_bundle,
+        "app_version": "2.0.4.106",
+        "screen": [1320, 2848],
+        "display": {"density": 3.0, "device_form": "bar", "fold_status": "unknown"},
+        "initial": {"installed": True, "foreground": "com.ohos.sceneboard", "locked": False, "screen_on": True},
+        "launch_screen": "car_tab_other",
+        "screens": {
+            "car_tab_other": _car_tab("问界M9"),
+            "car_tab_target": _car_tab("问界F2A"),
+            "vehicle_list": {
+                "app": app_bundle,
+                "on_back": "car_tab_target",
+                "root": {
+                    "t": "Column", "b": [0, 0, 1320, 2848],
+                    "children": [
+                        {"t": "Text", "text": "我的车辆", "b": [40, 120, 320, 180]},
+                        {"t": "Row", "click": True, "go": "car_tab_other", "b": [40, 300, 1200, 400], "children": [
+                            {"t": "Text", "text": "问界M9", "b": [60, 305, 400, 340]},
+                            {"t": "Text", "text": "车架号 999111(后6位)", "b": [60, 345, 700, 390]},
+                        ]},
+                        {"t": "Row", "click": True, "go": "car_tab_target", "b": [40, 420, 1200, 520], "children": [
+                            {"t": "Text", "text": "问界F2A", "b": [60, 425, 400, 460]},
+                            {"t": "Text", "text": f"车架号 {vin_tail}(后6位)", "b": [60, 465, 700, 510]},
+                        ]},
+                    ],
+                },
+            },
+            "vpd_home_l1": _vpd_home("L1", scrolled=False),
+            "vpd_home_b1": _vpd_home("B1", scrolled=False),
+            "vpd_home_scrolled": _vpd_home("L1", scrolled=True),
+            "spot_search": search_screen,
+            "spot_panel": spot_panel,
+            "route_result_along": route_result_along,
+            "route_result_spot": route_result_spot,
+        },
+    }
+    path = tmp_path / "wave1_world.json"
+    write_json(path, world)
+    return path
+
+
+def _temp_prod_workspace(tmp_path: Path, *, confirm_wave1_oracles: bool = False) -> Workspace:
+    dst = tmp_path / "data"
+    shutil.copytree(PROD_DATA, dst)
+    if confirm_wave1_oracles:
+        kn_path = dst / "knowledge" / "items.json"
+        kn_doc = read_json(kn_path)
+        for item in kn_doc["items"]:
+            if item.get("id") in NEW_WAVE1_ORACLES:
+                item["status"] = "confirmed"
+                item["confirmed_by"] = "pytest-synthetic"
+                item["confirmed_at"] = "2026-12-10T09:20:00Z"
+                item["confirm_basis"] = "synthetic test confirmation"
+        write_json(kn_path, kn_doc)
+    ws = Workspace(str(dst), load_local_config=False)
+    ws.runs_dir = tmp_path / "runs"
+    ws.runs_dir.mkdir(parents=True, exist_ok=True)
+    return ws
+
+
+def test_wave1_b1_suite_roles_baseline_bijection_and_zero_lint_issues():
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    kn = KnowledgeStore(ws.root)
+    app = ws.app("qiankun_hm")
+    pol = ws.policy()
+
+    suite = ws.load_suite("biz_wave1_b1_candidates")
+    assert set(suite["cases"]) == set(WAVE1_B1_MAP.keys())
+    assert len(suite["cases"]) == 10
+
+    roles_cfg = read_json(PROD_DATA / "case_roles.json")["cases"]
+    oct_ids = {r["id"] for r in read_json(OCT_BASELINE_PATH)["rows"]}
+    for cid, oct_id in WAVE1_B1_MAP.items():
+        assert oct_id in oct_ids
+        assert oct_id in (roles_cfg[cid].get("baseline_refs") or [])
+        case = ws.load_case(cid)
+        assert C.lint(case, app, kn, pol) == [], f"{cid} has lint issues"
+        caps = case.get("requires_capabilities") or []
+        assert any(c.get("capability") == "vpd_ready" and c.get("vin_tail") == "${var:vin_tail}" for c in caps)
+        assert case["test_data"]["vin_tail"] == {"runtime": True}
+        assert "vehicle_motion" not in (case.get("authorizations") or [])
+
+    # All 8 new Wave 1 oracles must remain unconfirmed in production repo until maintainer Mode A sign-off
+    for kid in NEW_WAVE1_ORACLES:
+        item = kn.get(kid)
+        assert item is not None, f"missing oracle {kid}"
+        assert item["status"] == "unconfirmed", f"{kid} must stay unconfirmed pending human sign-off"
+
+    rd = readiness(ws)
+    assert rd["summary"]["analysis_errors"] == 0
+    assert rd["summary"]["inspection_errors"] == 0
+
+
+def test_wave1_runtime_data_fail_closed_on_missing_or_xpath_injection(tmp_path):
+    ws = _temp_prod_workspace(tmp_path)
+    world = _make_wave1_world(tmp_path)
+
+    # Missing required target_floor fails closed before device creation
+    with pytest.raises(ValueError, match="target_floor"):
+        runner.run_case(
+            ws, "TC-QK-251", device_spec=f"replay:{world}",
+            authorize=["vehicle_selection"],
+            runtime_values={"vin_tail": "002685"},
+            propose=False,
+        )
+
+    # XPath injection payload in target_floor is rejected fail-closed
+    with pytest.raises(ValueError, match="target_floor"):
+        runner.run_case(
+            ws, "TC-QK-251", device_spec=f"replay:{world}",
+            authorize=["vehicle_selection"],
+            runtime_values={"vin_tail": "002685", "target_floor": 'B1"] | //*'},
+            propose=False,
+        )
+
+
+def test_tc_qk_250_passes_deterministically_with_confirmed_oracles_and_wave0_reports(tmp_path):
+    ws = _temp_prod_workspace(tmp_path)
+    world = _make_wave1_world(tmp_path)
+    run = runner.run_case(
+        ws, "TC-QK-250", device_spec=f"replay:{world}",
+        authorize=["vehicle_selection"],
+        runtime_values={"vin_tail": "002685"},
+        propose=False,
+    )
+    assert run["verdict"]["verdict"] == "passed"
+    assert run["verdict"]["product_failed"] is False
+    assert run["keep_awake"]["status"] == "applied"
+    assert run["keep_awake"]["exceeds_10min"] is True
+    rdir = Path(run["dir"])
+    assert (rdir / "report.md").is_file()
+    assert (rdir / "report.html").is_file()
+
+
+@pytest.mark.parametrize(
+    "case_id,data",
+    [
+        ("TC-QK-251", {"vin_tail": "002685", "target_floor": "B1"}),
+        ("TC-QK-252", {"vin_tail": "002685"}),
+        ("TC-QK-253", {"vin_tail": "002685"}),
+        ("TC-QK-254", {"vin_tail": "002685"}),
+        ("TC-QK-255", {"vin_tail": "002685", "spot_code_query": "A207", "spot_code_floor": "B1层"}),
+        ("TC-QK-256", {"vin_tail": "002685", "floor_query": "B1"}),
+        ("TC-QK-257", {"vin_tail": "002685", "spot_query": "A207", "spot_title": "B1层-A207 车位", "poi_id": "4000191310"}),
+        ("TC-QK-258", {"vin_tail": "002685", "spot_query": "A207", "spot_title": "B1层-A207 车位", "poi_id": "4000191310"}),
+    ],
+)
+def test_wave1_new_cases_honestly_pending_before_signoff_and_pass_after_confirmation(tmp_path, case_id, data):
+    world = _make_wave1_world(tmp_path)
+
+    # 1) Unconfirmed production oracles -> steps execute cleanly, every assertion observed_holds=True, verdict stays pending
+    ws_unconf = _temp_prod_workspace(tmp_path / "unconf", confirm_wave1_oracles=False)
+    run_u = runner.run_case(
+        ws_unconf, case_id, device_spec=f"replay:{world}",
+        authorize=["vehicle_selection"],
+        runtime_values=data,
+        propose=False,
+    )
+    assert run_u["verdict"]["verdict"] == "pending", f"{case_id} unexpected verdict: {run_u['verdict']}"
+    assert all(a["observed_holds"] is True for a in run_u["assertions"]), (
+        f"{case_id} assertion holds failed: {json.dumps(run_u['assertions'], ensure_ascii=False)}"
+    )
+
+    # 2) Once maintainer confirms K-QK-W1-* oracles -> same case flips deterministically to passed
+    ws_conf = _temp_prod_workspace(tmp_path / "conf", confirm_wave1_oracles=True)
+    run_c = runner.run_case(
+        ws_conf, case_id, device_spec=f"replay:{world}",
+        authorize=["vehicle_selection"],
+        runtime_values=data,
+        propose=False,
+    )
+    assert run_c["verdict"]["verdict"] == "passed", f"{case_id} failed after confirm: {run_c['verdict']}"
+    assert run_c["verdict"]["product_failed"] is False

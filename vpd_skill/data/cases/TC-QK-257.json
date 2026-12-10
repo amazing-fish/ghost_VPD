@@ -1,0 +1,157 @@
+{
+  "id": "TC-QK-257",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-RT-05 L0)：点击搜索结果进入车位信息/编辑面板（参数化只读）",
+  "goal": "搜索指定车位并点击搜索结果行标题跳转至车位信息面板，核验车位标题、收藏/编辑/标签入口与算路入口可见（不改动数据、不控车）",
+  "purpose": "覆盖 10 月基线 OCT-RT-05（进入编辑，L0）。复用 TC-QK-242 已实机校准的参数化目标 qk_k89_a207_result_title 与 poi_id/spot_title/spot_query/vin_tail 参数协议，只读核验车位信息面板入口，绑定候选判据 K-QK-W1-RT05（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> --data spot_query=<车位检索词> --data spot_title=<结果行完整车位标题> --data poi_id=<实体POI编号> 传入参数",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    },
+    "spot_query": {
+      "runtime": true
+    },
+    "spot_title": {
+      "runtime": true
+    },
+    "poi_id": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "tap",
+      "target": "qk_search_entry",
+      "timeout_s": 10,
+      "critical": true,
+      "expect_state": "qk_spot_search",
+      "desc": "从 VPD 首页进入搜索二级页面"
+    },
+    {
+      "id": "S2",
+      "action": "input",
+      "target": "qk_search_input",
+      "text": "${var:spot_query}",
+      "clear": true,
+      "require_empty_after_clear": true,
+      "submit_enter": true,
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "输入车位检索词并 ENTER 提交检索"
+    },
+    {
+      "id": "S3",
+      "action": "wait",
+      "duration_s": 3,
+      "desc": "等待目标车位搜索结果行渲染"
+    },
+    {
+      "id": "S4",
+      "action": "tap",
+      "target": "qk_k89_a207_result_title",
+      "target_params": {
+        "poi_id": "${var:poi_id}",
+        "spot_title": "${var:spot_title}"
+      },
+      "timeout_s": 12,
+      "critical": true,
+      "desc": "点击目标搜索结果行标题（避开路线按钮）跳转至车位信息/编辑面板"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S4",
+      "type": "text_present",
+      "text": "${var:spot_title}",
+      "exact": true,
+      "desc": "车位信息面板展示所选目标车位标题",
+      "oracle_refs": [
+        "K-QK-W1-RT05"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S4",
+      "type": "text_present_any",
+      "any": [
+        "添加标签",
+        "收藏",
+        "已收藏",
+        "编辑"
+      ],
+      "desc": "车位信息面板呈现收藏/编辑/标签等可操作入口（只读检查，不写入数据）",
+      "oracle_refs": [
+        "K-QK-W1-RT05"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S4",
+      "type": "text_present_any",
+      "any": [
+        "路线",
+        "去这里",
+        "泊入车位"
+      ],
+      "desc": "车位信息面板呈现算路入口",
+      "oracle_refs": [
+        "K-QK-W1-RT05"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出车位信息面板"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-W1-RT05",
+      "use": "候选判据（待确认）：点击搜索结果跳转车位信息面板并展示收藏/编辑与算路入口",
+      "applicability": "unknown",
+      "rationale": "对应 OCT-RT-05（L0）；未获维护者 confirm 前断言诚实返回 pending。",
+      "steps": [
+        "S4"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-05（进入编辑，L0）"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-05（L0）"
+    }
+  ]
+}

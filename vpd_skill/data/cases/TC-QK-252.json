@@ -1,0 +1,125 @@
+{
+  "id": "TC-QK-252",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-UI-34 L0)：点击 VPD 首页搜索框进入搜索二级页面（参数化）",
+  "goal": "从 VPD 首页点击搜索框进入搜索二级页面，核验搜索页状态与输入框可见，并通过左上角返回按钮退回首页",
+  "purpose": "覆盖 10 月基线 OCT-UI-34（点击进入搜索二级页面，L0）。全流程复用已实证的 vpd_ready、qk_search_entry、qk_search_input 与 qk_search_back，绑定候选判据 K-QK-W1-UI34（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且绑定测试车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 1,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认位于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_search_entry",
+      "timeout_s": 10,
+      "critical": true,
+      "expect_state": "qk_spot_search",
+      "desc": "点击 VPD 首页搜索框进入搜索二级页面"
+    },
+    {
+      "id": "S3",
+      "action": "tap",
+      "target": "qk_search_back",
+      "timeout_s": 10,
+      "critical": true,
+      "expect_state": "qk_vpd_home",
+      "desc": "点击搜索页返回按钮退回 VPD 首页，确认页面闭环可返回"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S2",
+      "type": "state_is",
+      "state": "qk_spot_search",
+      "desc": "点击搜索框后进入搜索二级页面（qk_spot_search）",
+      "oracle_refs": [
+        "K-QK-W1-UI34"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S2",
+      "type": "target_present",
+      "target": "qk_search_input",
+      "desc": "搜索二级页面输入框控件可见",
+      "oracle_refs": [
+        "K-QK-W1-UI34"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S3",
+      "type": "state_is",
+      "state": "qk_vpd_home",
+      "desc": "点击返回后可正常回到 VPD 首页",
+      "oracle_refs": [
+        "K-QK-W1-UI34"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出 VPD 首页"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-W1-UI34",
+      "use": "候选判据（待确认）：点击首页搜索框进入搜索二级页并可闭环返回",
+      "applicability": "unknown",
+      "rationale": "对应 OCT-UI-34（L0）；未获维护者 confirm 前断言诚实返回 pending。",
+      "steps": [
+        "S2",
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-34（L0）"
+    }
+  ]
+}

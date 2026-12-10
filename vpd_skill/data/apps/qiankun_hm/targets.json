@@ -1459,6 +1459,107 @@
           "source": "无 VPD_HOME_VIEW 包装时的兼容容器（不兜底退化为整页根容器）"
         }
       ]
+    },
+    "qk_home_floor_group": {
+      "desc": "VPD 首页多层停车场楼层控件组容器（只读；泛化自 TC-QK-243 已校准 L1/B1 控件组）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：基于 TC-QK-243 已回归 L1/B1 控件组结构泛化至多层园区，待真机首跑校准"
+        },
+        {
+          "kind": "xpath",
+          "value": "//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：无 VPD_HOME_VIEW 包装时兼容楼层控件组"
+        }
+      ]
+    },
+    "qk_home_floor_btn": {
+      "desc": "VPD 首页楼层控件组内指定目标楼层按钮（${param:target_floor}）",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text[@text=\"${param:target_floor}\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：参数化楼层切换按钮，限定在首页多楼层控件组内"
+        },
+        {
+          "kind": "xpath",
+          "value": "//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text[@text=\"${param:target_floor}\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：无 VPD_HOME_VIEW 包装时兼容目标楼层按钮"
+        }
+      ]
+    },
+    "qk_home_floor_selected_btn": {
+      "desc": "VPD 首页楼层控件组内处于选中态的目标楼层按钮（${param:target_floor}，只读）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[(@selected=\"true\" or Text[@selected=\"true\"]) and Text[@text=\"${param:target_floor}\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：只读校验目标楼层切换后呈选中态（兼容 Row 或子 Text 携带 selected=true）"
+        },
+        {
+          "kind": "xpath",
+          "value": "//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[(@selected=\"true\" or Text[@selected=\"true\"]) and Text[@text=\"${param:target_floor}\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：无 VPD_HOME_VIEW 包装时兼容选中态校验"
+        }
+      ]
+    },
+    "qk_home_parked_location_card": {
+      "desc": "VPD 首页底部卡片「停泊位置」展示区容器（只读；读取车辆停泊楼层与车位号）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[self::Column or self::Row][./Text[@text=\"停泊位置\"] or ./Row/Text[@text=\"停泊位置\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-38)：基于 2.0.4.106 首页「停泊位置」三锚点实测容器，待真机上滑首跑校准"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[self::Column or self::Row][./Text[@text=\"停泊位置\"] or ./Row/Text[@text=\"停泊位置\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-38)：无 VPD_HOME_VIEW 包装时兼容「停泊位置」局部容器"
+        }
+      ]
+    },
+    "qk_search_query_matched_spot_row": {
+      "desc": "搜索页结果列表中首个命中当前非空查询词且带路线入口的可见车位/路点实体行（只读）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//RelativeContainer[@id=\"SearchPoiPage\"]/Column[@id=\"search_list\"]//*[starts-with(@id,\"searchPoiSpot_\")][string-length(ancestor::RelativeContainer[@id=\"SearchPoiPage\"][1]//SearchField[@id=\"__SearchField__search_input\"]/@text)>0 and .//Text[contains(translate(@text,\"abcdefghijklmnopqrstuvwxyz\",\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"), translate(ancestor::RelativeContainer[@id=\"SearchPoiPage\"][1]//SearchField[@id=\"__SearchField__search_input\"]/@text,\"abcdefghijklmnopqrstuvwxyz\",\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"))] and .//Text[@text=\"路线\" or @text=\"去这里\"]][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "Wave 1 (OCT-RT-01/RT-03)：源自 SearchPoiPage#search_list searchPoiSpot_* 实测结构，强制非空查询词匹配与同行路线入口"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"SearchPoiPage\"]//*[starts-with(@id,\"searchPoiSpot_\")][string-length(ancestor::*[@id=\"SearchPoiPage\"][1]//SearchField[@id=\"__SearchField__search_input\"]/@text)>0 and .//Text[contains(translate(@text,\"abcdefghijklmnopqrstuvwxyz\",\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"), translate(ancestor::*[@id=\"SearchPoiPage\"][1]//SearchField[@id=\"__SearchField__search_input\"]/@text,\"abcdefghijklmnopqrstuvwxyz\",\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"))] and .//Text[@text=\"路线\" or @text=\"去这里\"]][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "Wave 1 (OCT-RT-01/RT-03)：SearchPoiPage 容器层级变动时的兼容后备"
+        }
+      ]
+    },
+    "qk_search_poi_route_btn": {
+      "desc": "搜索结果中指定 POI(${param:poi_id}) 实体行右侧的「路线/去这里」算路入口（限定同行防多行歧义）",
+      "side_effect": "route_planning",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"SearchPoiPage\"]//*[@id=\"searchPoiSpot_${param:poi_id}\"]//*[(@text=\"路线\" or @text=\"去这里\")][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-RT-06)：限定在 searchPoiSpot_${param:poi_id} 同行内触发算路，避免裸 text=路线 在多行结果下 ambiguous"
+        }
+      ]
     }
   }
 }
