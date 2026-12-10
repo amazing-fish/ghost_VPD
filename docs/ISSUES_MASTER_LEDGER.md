@@ -129,4 +129,11 @@
 - **`TC-QK-230` v6 晋级 `regression`（`11/23` 达标，零引擎代码改动）与全量单测基线同步**：
   - 接收工作机在 [`#355`](https://github.com/amazing-fish/ghost_VPD/issues/355) 回传的 4 轮 20 字段真机 `replay` 记录（`ec9d922e6fdb` / `3ab164dab305`），通过 `vpdtest case promote` 晋级 `TC-QK-230` 至 `regression`，主干 `approved_regression` 推进至 **`11/23`**（`business_vpd_core = 2/13`，`business_k89_map = 9/10`），同步修复 `test_k89_case_display_evidence.py` 与 `test_p0_role_accounting.py` 两处全量基线陈旧断言。
 
+### 6. 2026-12-09 Wave 0 云端闭环与 v0.4 范围重排
 
+- **Wave 0 云端双 PR 落地**：[PR #385](https://github.com/amazing-fish/ghost_VPD/pull/385)（[`c87bc749`](https://github.com/amazing-fish/ghost_VPD/commit/c87bc749b065d24053be6021cc1e3f00941687bb)）与 [PR #386](https://github.com/amazing-fish/ghost_VPD/pull/386)（[`d44443d2`](https://github.com/amazing-fish/ghost_VPD/commit/d44443d22fe432ed6fd93ab1a4d63162f318f1cc)）已全量合入，交付测试开始自动息屏保活（默认 15 min > 10 min）、回归（`run`/`suite`）与探索（`explore`/`session`）四态结论截图依据（`verdict_evidence`）、`report.md` + 单文件离线 `report.html` 双产出与轻量 `metrics` 埋点。
+- **陈旧单核销与队列重排（v0.4 方案 A）**：
+  - **[`#326`](https://github.com/amazing-fish/ghost_VPD/issues/326)（核销关单）**：所列 P0/P1/P2 项均已修复或拆入独立子单，模块 B 双 APP 登录已验关，且「设备反复熄屏」已由 Wave 0 `keep_awake`（>10min）能力闭环。
+  - **[`#111`](https://github.com/amazing-fish/ghost_VPD/issues/111)（保留追踪剩余验收项）**：同轮读回收藏搜索已在 `TC-QK-230` v6 + `TC-QK-230-SPOT-NAME` 达成双 `regression`，余留跨第二园区/空收藏 `not_applicable` 泛化验证，随 Wave 1/2 择机收口。
+  - **[`#247`](https://github.com/amazing-fish/ghost_VPD/issues/247) / [`#332`](https://github.com/amazing-fish/ghost_VPD/issues/332) / [`#333`](https://github.com/amazing-fish/ghost_VPD/issues/333)（转入 v0.5，不阻塞 v0.4）**：按维护者批准方案 A，v0.4 主打乾崑 APP 完整闭环，鸿蒙智行保持 `TC-MOTOR-HM-002` 基础冒烟。
+  - **Wave 0 工作机待收口验关**：[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376) / [`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344) / [`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377) + `TC-QK-242` v7 首跑（顺手清零 [`#135`](https://github.com/amazing-fish/ghost_VPD/issues/135)）+ 真机核查 Wave 0 双态报告与 >10min 息屏保活。

@@ -45,14 +45,10 @@ description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智
    先执行 `case review-route`：明确判据、当前证据充分且仅导航的资产可由独立 Agent 复核；
    知识未明/高影响须人确认，缺证据由 Agent 补齐，不反复请求签字。不得自审自批；单条诊断可先作 informal 取证。
    审核、产品判据确认、成熟度与动作授权分别办理，完整门槛见[晋级条件](references/workflows.md#晋级条件)。
-6. **执行与判定**：`run <case> --device <spec> --authorize …`。结论只取执行器的 verdict；读 report 的
-   "尚未验证的检查""清理""用到的知识与适用性"。执行命令退出码 2 或 `action_required` 表示需要人工接管。优先看 `human_handoffs`：已登记时先用 `handoff <event_id> --claim` 领取，只有 `acquired` 的宿主在原获准渠道处理；已领则核对先前回执，未登记或登记失败时直接在原任务提示。领取不等于发送；
-   退出码 3 是命令或工具错误（含 `UsageError`），修正命令即可。`blocked` 时按 `findings[].detail` 逐项补齐条件
-   （执行 error 需核对 execution.errors 的阶段与原错；退出码表见 [host-integration](references/host-integration.md)）。
-7. **交接**：汇报用到的知识及理由、每一步对应的命令、证据位置（obs/截图）、结论、未覆盖的范围，
-   并分开说明离线回放与真机验证。下一位 Agent 只靠用例、知识和证据就能复测。
+6. **执行与判定**：`run <case> --device <spec> --authorize …`（批量回归用 `suite <suite>`）。`run` / `suite` / `explore` 在 preflight 与解锁通过后**默认自动将手机熄屏时间提升至 15 分钟（>10min，`--keep-awake MIN`，传 `0` 关闭，可选 `--restore-keep-awake`）**，防止长用例或连续执行间隙锁屏。每次回归（`run`/`suite`）与探索（`explore`/`session`）都会同步落盘 **`report.md` + 单文件离线 `report.html`**，并在 `verdict_evidence` 中为 `passed` / `failed` / `error` / `blocked` / `pending` 四态绑定结论依据截图（白名单扣留时写明原因与 `screen_cover` 诊断路径；未捕获崩溃另落 `diagnostic_report.html`），同步写入轻量 `metrics`（阶段耗时、观测与截图统计，供后续 Console 维测消费）。结论只取执行器的 verdict；读 report 的"结论依据截图""尚未验证的检查""清理""用到的知识与适用性"。执行命令退出码 2 或 `action_required` 表示需要人工接管。优先看 `human_handoffs`：已登记时先用 `handoff <event_id> --claim` 领取，只有 `acquired` 的宿主在原获准渠道处理；已领则核对先前回执，未登记或登记失败时直接在原任务提示。领取不等于发送；退出码 3 是命令或工具错误（含 `UsageError`），修正命令即可。`blocked` 时按 `findings[].detail` 逐项补齐条件（执行 error 需核对 execution.errors 的阶段与原错；退出码表见 [host-integration](references/host-integration.md)）。
+7. **交接**：汇报用到的知识及理由、每一步对应的命令、证据位置（obs/截图与 `report.md`/`report.html` 路径，**本机含图报告严禁上传至 GitHub**）、结论、未覆盖的范围，并分开说明离线回放与真机验证。下一位 Agent 只靠用例、知识和证据就能复测。
 
-回归（执行已确认用例）、自动探索（`explore`，只在已声明状态上枚举）与经验验证见 [workflows](references/workflows.md)。
+回归（执行已确认用例）、自动探索（`explore`，只在已声明状态上枚举）、交互探索报告（`session <name> --goal "..."`）与经验验证见 [workflows](references/workflows.md)。当前面向 v0.4 的主交付范围为 **乾崑 APP 非控车回归 + 探索闭环**（鸿蒙智行保持基础冒烟 `TC-MOTOR-HM-002`，智行登录能力演进后置 v0.5）。
 
 ## 判定规则（硬约束）
 
@@ -133,17 +129,18 @@ description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智
 .\vpdtest.ps1 login --app qiankun_hm --device hdc:<serial> --authorize account_state
 .\vpdtest.ps1 switch-vehicle --app qiankun_hm --device hdc:<serial> --vin-tail 000228 --authorize vehicle_selection
 .\vpdtest.ps1 enter-vpd --app qiankun_hm --device hdc:<serial> [--vin-tail 000228 --authorize vehicle_selection]
-.\vpdtest.ps1 run TC-MOTOR-HM-001 --device hdc:<serial> [--env account_state=logged_out] [--record-replay]
-.\vpdtest.ps1 run TC-QK-101 --device hdc:<serial> --env account_state=logged_out --authorize account_state vehicle_selection
+.\vpdtest.ps1 search-spot --app qiankun_hm --device hdc:<serial> --query <车位名或编号>
+.\vpdtest.ps1 start-plan --app qiankun_hm --device hdc:<serial> --mode default_spot
+.\vpdtest.ps1 run TC-QK-230 --device hdc:<serial> [--keep-awake 15] [--record-replay]
+.\vpdtest.ps1 run TC-QK-242 --device hdc:<serial> --authorize vehicle_selection user_data --data parking_area=<园区> --data spot_title=<车位> --data spot_query=<关键词> --data poi_id=<POI> --data vin_tail=<尾号>
 .\vpdtest.ps1 run TC-QK-103 --device hdc:<serial> --env account_state=logged_in --authorize vehicle_motion --supervisor <监护人>
-.\vpdtest.ps1 suite motor_hm_smoke --device hdc:<serial>
-.\vpdtest.ps1 suite <含乾崑用例的集合> --device hdc:<serial> --authorize user_data   # 每条用例只拿到自己申请的部分
-.\vpdtest.ps1 explore --start car_tab --budget 30 --goal "我的页导航" --device hdc:<serial>
+.\vpdtest.ps1 suite biz_k89_map_candidates --device hdc:<serial> [--keep-awake 15] --fail-on failed error blocked
+.\vpdtest.ps1 explore --app qiankun_hm --start qk_vpd_home --budget 30 --goal "VPD 首页探索" --device hdc:<serial>
 .\vpdtest.ps1 knowledge search 收藏 重命名 --app qiankun_hm --device hdc:<serial>
 .\vpdtest.ps1 observe --app qiankun_hm --session s1 --device hdc:<serial>
 .\vpdtest.ps1 act tap --select "text=重命名" --side-effect user_data --authorize user_data --app qiankun_hm --session s1 --device hdc:<serial>
 .\vpdtest.ps1 act input --select "xpath=//TextInput" --allow-input --text 测试名 --side-effect user_data --authorize user_data --app qiankun_hm --session s1 --device hdc:<serial>
-.\vpdtest.ps1 session s1
+.\vpdtest.ps1 session s1 --goal "验证车位重命名与搜索"   # 同时产出 runs/session-s1/report.md 与 report.html
 .\vpdtest.ps1 case from-session --session s1 --new-id <新用例ID> --app qiankun_hm --goal "<目标原文>" [--drop A4=理由]
 .\vpdtest.ps1 act tap --target tab_my --expect my_tab --session s1 --device hdc:<serial>
 .\vpdtest.ps1 case from-exploration --run <explore-id> --transitions T3 T5 --new-id TC-EXP-001
