@@ -231,3 +231,28 @@ def test_cli_run_keep_awake_flags_and_json_contract(tmp_path, capsys):
     finally:
         if run_dir.exists() and run_dir.name.startswith("run-"):
             shutil.rmtree(run_dir, ignore_errors=True)
+
+
+def test_corrupted_newest_observation_falls_back_to_earlier_valid_evidence(tmp_path):
+    from vpdtest import evidence, run_diagnostic
+
+    rdir = tmp_path / "run-corrupt"
+    obs1 = rdir / "obs" / "obs-0001"
+    obs2 = rdir / "obs" / "obs-0002"
+    obs1.mkdir(parents=True)
+    obs2.mkdir(parents=True)
+    (obs1 / "screen.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    write_json(obs1 / "observation.json", {
+        "obs_id": "obs-0001",
+        "ts": "2026-12-10T00:00:00Z",
+        "foreground": "app.test",
+        "page": {"state": "home"},
+        "screenshot": {"status": "ok", "path": "obs/obs-0001/screen.png", "sha256": "deadbeef"},
+    })
+    (obs2 / "observation.json").write_text('{"obs_id": "obs-0002", "broken": ', encoding="utf-8")
+
+    diag_ev = run_diagnostic._latest_obs_evidence(rdir)
+    assert diag_ev is not None and diag_ev["obs_id"] == "obs-0001"
+    ev_meta = evidence.latest_obs_evidence(rdir, prefer_ok=True)
+    assert ev_meta is not None and ev_meta["obs_id"] == "obs-0001" and ev_meta["screenshot_status"] == "ok"
+

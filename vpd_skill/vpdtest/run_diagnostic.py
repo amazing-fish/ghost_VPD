@@ -27,7 +27,10 @@ def _latest_obs_evidence(run_dir: Path):
             obs_file = folder / "observation.json"
             if not obs_file.is_file():
                 continue
-            obs = json.loads(obs_file.read_text(encoding="utf-8"))
+            try:
+                obs = json.loads(obs_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
             if not isinstance(obs, dict):
                 continue
             shot = obs.get("screenshot") if isinstance(obs.get("screenshot"), dict) else {}

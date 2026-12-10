@@ -32,7 +32,10 @@ def read_obs_meta(run_dir: Path, obs_id: Optional[str]) -> Optional[dict]:
     obs_path = Path(run_dir) / "obs" / obs_id / "observation.json"
     if not obs_path.is_file():
         return None
-    obs = read_json(obs_path, {})
+    try:
+        obs = read_json(obs_path, {})
+    except (OSError, ValueError):
+        return None
     if not isinstance(obs, dict) or not obs:
         return None
     shot = obs.get("screenshot") if isinstance(obs.get("screenshot"), dict) else {}
