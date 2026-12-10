@@ -4,9 +4,9 @@
 确定性执行器 `vpdtest`（Python，零服务依赖）负责设备操作、观测、超时、证据、判定与安全边界。
 当前工程能力、业务缺口和工作机分工见[项目方向](../docs/PROJECT_DIRECTION.md)；可控范围初版 Skill v0.1 交付清单与边界见[v0.1 交付清单](../docs/V01_SKILL_DELIVERY.md)；下述阶段与验证记录保留各自历史范围。
 
-- 首版范围：**HarmonyOS + 鸿蒙智行（`app.huawei.hmos.motor`）+ 底部导航 / 我的 / 设置 切片**，已在真机上运行。
-- 阶段 3 增加乾崑（`com.yinwang.qiankunapp.hm`）样例：登录→切车→进入 VPD→算路（TC-QK-101）、地图收藏→按名搜索算路→读距离（TC-QK-102）、有人监护的激活→运动→暂停→后台→继续→完成（TC-QK-103）。**目前只在离线回放上验证，未在真机运行**。
-- 登录、切车、改收藏等受控副作用按当前policy申请运行时`--authorize`；进入VPD和算路沿已委派任务许可，仍核真实控件语义。车辆运动另需`--supervisor`与用例`safety`；自动探索不带运动授权。
+- 当前演进范围（面向 v0.4 乾崑优先交付）：**HarmonyOS NEXT + 乾崑 APP（`com.yinwang.qiankunapp.hm`）**已在真机达成 `11/23` 业务回归（K89 地图 `9/10` + 收藏搜索 `2/13`，`TC-QK-230` v6 搭载 `requires_capabilities: vpd_ready` 双真机 4/4 通过）；**鸿蒙智行（`app.huawei.hmos.motor`）**保持基础冒烟 `TC-MOTOR-HM-002`（智行登录能力 `#247/#332/#333` 后置 v0.5）。
+- Wave 0 面向工作机交付能力已合入：`run` / `suite` / `explore` 默认测试开始自动提升息屏时间至 **15 分钟（>10min，`--keep-awake`）**；回归（`run`/`suite`）与探索（`explore`/`session`）均同步产出 **`report.md` + 单文件离线 `report.html`**，统一绑定 `passed/failed/error/blocked/pending` 四态结论依据截图（`verdict_evidence`）与轻量维测（`metrics`，重型看板/录屏回放后置 Console 阶段）。
+- 登录、切车、改收藏等受控副作用按当前policy申请运行时`--authorize`；进入VPD和算路（含沿途找车位、唤醒车辆，见 DEC-214）沿已委派任务许可，仍核真实控件语义。车辆运动另需`--supervisor`与用例`safety`；自动探索不带运动授权。
 - 首版选型依据：当时连接Harmony真机（SGT-AL10，OpenHarmony 7.0，已装3.0.3.200），原工程Harmony选择器最完整（`MOTOR_HARMONY_CONFIG`）；首版切片覆盖页面切换、状态识别、弹窗和定位变化，不需要车辆授权。
 - 与原工程的关系：从未 import 原 `app` 包；原工程代码已从主干删除，只保留在提交 `90545b9`。当时的复用边界见 [references/repo-reuse.md](references/repo-reuse.md)。
 
@@ -19,6 +19,9 @@ vpd_skill/
   vpdtest/                 执行器（CLI: python -m vpdtest）
     devices/harmony_hdc.py 真机适配（hdc / uitest / aa / bm）
     devices/replay.py      离线替身设备（回放 world.json）
+    keep_awake.py          测试开始自动保活（熄屏时间 >10min，默认 15min）
+    evidence.py            单源四态结论截图依据（verdict_evidence）与轻量维测（metrics）
+    report.py / report_html.py  回归与探索双态报告（Markdown + 单文件离线 HTML）
   data/
     policy.json            运行边界（APP 白名单、禁止文本、副作用授权、预算）
     apps/motor_hm/         app.json / targets.json（定位策略）/ states.json（状态签名、中断、recipe）
@@ -84,7 +87,7 @@ $env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '
 .venv\Scripts\python.exe -m pytest -q tests
 ```
 
-每次运行输出到 `runs/<run_id>/`：`report.md`、`run.json`、`events.jsonl`、`obs/<id>/{observation.json, tree.json, screen.png}`。
+每次运行输出到 `runs/<run_id>/`：`report.md`、`report.html`（离线单文件图文报告，含内联结论依据截图，**严禁上传 GitHub**）、`run.json`（或 `suite_summary.json` / `exploration.json` / `session_report.json`）、`events.jsonl`、`obs/<id>/{observation.json, tree.json, screen.png}`；未捕获异常中断另落 `run_diagnostic.json` 与 `diagnostic_report.html`。
 按 #32 裁决，UI 树、事件、运行汇总与截图保留采集原文，不脱敏，也不因系统覆盖物或窗口查询失败停止取证。截图仍受 APP 白名单约束，业务树仍要求属于本次目标 APP 且观测新鲜；空业务树另留整屏诊断证据。`runs/` 已 gitignore。用例中的账号/密码继续写成 `{"secret": "NAME"}`，由环境变量 `VPD_SECRET_NAME` 或 `config.local.json` 的 `secrets` 提供；生成资产保持外置参数引用。
 
 探索/会话/母版实例资产须经 `case review-route` 分流与有效 `case approve` 记录才能晋级或批量使用；

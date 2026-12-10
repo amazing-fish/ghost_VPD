@@ -100,3 +100,14 @@ CI 或无人值守执行时不需要 Agent：`.\vpdtest.ps1 suite motor_hm_smoke
 旧式片段只有一个不同的非空版本时保持兼容；多个不同版本、不匹配的包名或结构化输出缺顶层版本
 返回未知并给出 `app_version_ambiguous`、`app_version_bundle_mismatch` 或 `app_version_unavailable`。
 它们不是 APP 缺失的证据，也不自动扩大用例适用范围；现场格式仍须在工作机验证。
+
+## Wave 0 交付契约：双态报告、四态截图依据、息屏保活与轻量维测
+
+1. **息屏保活（`>10min`）**：`run`、`suite`、`explore` 在 `preflight` 与自动解锁通过后默认调用 `keep_awake.ensure_keep_awake()` 将设备熄屏时间覆盖为 **15 分钟（`900000 ms > 10min`）**，已有 `>= target_ms` 且 `> 10min` 覆盖时跳过冗余写；可通过 `--keep-awake MIN` 调整（`0` 关闭）或 `--restore-keep-awake` 在结束时安全恢复（跳过 HarmonyOS 锁屏瞬态 `10000ms` 覆盖回写）。前置失败时不触发，设备不支持时优雅降级并记入 `keep_awake`。
+2. **回归 + 探索双态报告（`report.md` + 离线单文件 `report.html`）**：
+   - `run`、`suite`、`explore`、`session`（健康日志态）均同步落盘 `report.md` 与零外部 CDN 依赖的 `report.html`，并在 stdout JSON 中返回 `report`、`report_html` 与 `verdict_evidence`。
+   - `verdict_evidence[]` 对 `passed / failed / error / blocked / pending / not_applicable` 统一绑定关键观测与相对截图路径；离线 HTML 将 `<= 4MiB` 结论截图内联为 base64 data URI，单文件拷贝也可离线点开核查。白名单扣留（`withheld`）时保留前台包名与 `screen_cover` 诊断路径，不伪造截图。
+   - 截断尾行会话（`truncated_tail`）上的 `vpdtest session` 严格保持只读，不落盘覆盖文件。
+   - 含截图的本地 `report.html` / `obs/` 仅限工作机本机查阅与归档，**严禁**上传至 GitHub。
+3. **轻量维测预埋（`metrics`）**：`run.json`、`suite_summary.json`、`exploration.json`、`session_report.json` 写入 `schema_version=1` 轻量统计（总耗时、分阶段耗时、观测与截图 `ok/withheld/error`、树状态、重试/恢复次数），供后续 Console 维测看板与趋势分析直接消费。
+

@@ -112,3 +112,12 @@
   - 无损接收工作机回传于 [`#355`](https://github.com/amazing-fish/ghost_VPD/issues/355) 的 `TC-QK-230` v6（`hash=ec9d922e6fdb` / `deps=3ab164dab305`）4 轮完整 20 字段真机 `replay` 记录（`run-20261209-102921-65ed` / `103352-7bde` / `104442-46ef` / `110153-785e`，`K-QK-TC-059 confirmed`，`0 alerts`），按 `case promote` 晋级至 `regression`。
   - 主干 `approved_regression` 达成 **`11/23`**（`business_k89_map = 9/10`、`business_vpd_core = 2/13`、`framework_smoke = 2/10`，总 `regression = 13`）；`TC-QK-230` 成为首条搭载 `requires_capabilities: vpd_ready` 晋级 `regression` 的生产业务用例，正式验证 KC-5 真机消费闭环。同步校准 `test_k89_case_display_evidence.py` 与 `test_p0_role_accounting.py` 两条全量测试陈旧基线，恢复全量 `pytest` 零失败。
 
+---
+
+## 8. 2026-12-09 Wave 0 云端闭环：息屏保活（>10min）、四态截图依据、回归/探索双态报告与 v0.4 范围定标
+
+按维护者确认的 **方案 A（`report.md` + 单文件离线 `report.html` 双产出；v0.4 主打乾崑 APP 闭环，`motor_hm` 保持 `TC-MOTOR-HM-002` 基础冒烟，`#247/#332/#333` 智行登录转入 v0.5）** 及新增 **测试开始自动保持熄屏时间 >10min** 要求，Wave 0 云端工程已全量合入主干（AST 结构熵棘轮持续全绿：`SCC = 0`、`deferred_imports_internal = 43`、`app_id_literal_lines = 20`、`screen_id_literal_lines = 0`、`dead_config_keys = 0`）：
+
+1. **[PR #385](https://github.com/amazing-fish/ghost_VPD/pull/385)（[`c87bc749`](https://github.com/amazing-fish/ghost_VPD/commit/c87bc749b065d24053be6021cc1e3f00941687bb)）**：交付 `keep_awake.py`（`run` 在 preflight+解锁通过后默认自动设置熄屏覆盖 `15 min = 900000 ms > 10min`，支持 `--keep-awake` / `--restore-keep-awake` 并防锁屏 `10000ms` 误回写）、`evidence.py`（单源四态 `verdict_evidence` 截图依据 + 轻量 `metrics` 埋点；修复 `preflight-blocked` 丢观测、清理回桌面冲掉终态图及最新 `observation.json` 损坏回退）、`report_html.py`（零 CDN 单文件离线 HTML 含内联截图与本地留存红线）及 `RunDiagnostic` 异常兜底报告。
+2. **[PR #386](https://github.com/amazing-fish/ghost_VPD/pull/386)（[`d44443d2`](https://github.com/amazing-fish/ghost_VPD/commit/d44443d22fe432ed6fd93ab1a4d63162f318f1cc)）**：补齐 `suite` 汇总双态报告（`suite_summary.json` + `report.md` + `report.html`，含 `action_required` 暂停 `not_run` 与逐例结论截图）、`explore` 息屏保活 / `preflight_blocked` 截图取证 / 四态结论映射，以及 `session` 交互探索双态报告（`truncated_tail` 严守只读）。
+3. **交接至工作机收口与 Wave 1**：待工作机当前执行完成后合并验关 `#376/#344/#377`、`TC-QK-242` v7（收口 `#135`）并抽验真机双态图文报告与 >10min 息屏保活；随后进入 **Wave 1（`B1` 10 行非控车扩面，覆盖 `10/150 → 20/150`，L0 `4 → 11`）** 并签发对外 **v0.4 Skill**。重型维测看板、历史趋势与同步录屏回放继续按计划归入后续 Console 阶段。
