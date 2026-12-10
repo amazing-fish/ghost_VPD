@@ -6,7 +6,49 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
+
+_OBS_RE = re.compile(r"^obs-([0-9]{4,})$")
+
+
+def _latest_obs_evidence(run_dir: Path):
+    """Pure filesystem scan for the newest observation screenshot (never touches device/safety)."""
+    try:
+        obs_root = run_dir / "obs"
+        if not obs_root.is_dir():
+            return None
+        candidates = []
+        for entry in obs_root.iterdir():
+            m = _OBS_RE.match(entry.name)
+            if m and entry.is_dir() and not entry.is_symlink():
+                candidates.append((int(m.group(1)), entry.name, entry))
+        for _, oid, folder in sorted(candidates, reverse=True):
+            obs_file = folder / "observation.json"
+            if not obs_file.is_file():
+                continue
+            try:
+                obs = json.loads(obs_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(obs, dict):
+                continue
+            shot = obs.get("screenshot") if isinstance(obs.get("screenshot"), dict) else {}
+            status = shot.get("status") or ("ok" if shot.get("path") else "missing")
+            rel = shot.get("path").replace("\\", "/") if isinstance(shot.get("path"), str) else None
+            return {
+                "obs_id": oid,
+                "ts": obs.get("ts"),
+                "state": (obs.get("page") or {}).get("state") if isinstance(obs.get("page"), dict) else None,
+                "foreground": obs.get("foreground"),
+                "screenshot": rel,
+                "screenshot_status": status,
+                "sha256": shot.get("sha256"),
+                **({"screenshot_reason": shot.get("reason") or shot.get("error")} if status != "ok" else {}),
+            }
+    except (Exception, KeyboardInterrupt):
+        return None
+    return None
 
 
 class RunDiagnostic:
@@ -23,11 +65,13 @@ class RunDiagnostic:
     def capture(self, error):
         if self.store is None or self.record is not None:
             return
+        last_ev = _latest_obs_evidence(Path(self.store.dir))
         record = {"schema_version": 1, "run_id": self.store.run_id, "dir": str(self.store.dir),
                   "state": "interrupted" if isinstance(error, KeyboardInterrupt) else "tool_error",
                   "phase": self.phase, "step": self.step, "error_type": type(error).__name__,
                   "persisted": False,
-                  "safety": {"motion_armed": None, "motion_timeout": None, "safety_hold": None}}
+                  "safety": {"motion_armed": None, "motion_timeout": None, "safety_hold": None},
+                  **({"last_evidence": last_ev} if last_ev is not None else {})}
         self.record = record
         # Attach first: even serialization or writing failures retain the locator.
         try:

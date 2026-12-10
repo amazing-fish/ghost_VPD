@@ -124,7 +124,37 @@ def render_run(run: dict) -> str:
             f"| 用例版本 | v{c.get('version')} hash `{c['hash']}` |",
             f"| policy / 经验 overlay | {run['policy']['version']} / v{run['overlay']['version']}"
             + (f"（试验 {run['overlay']['trial']}）" if run["overlay"].get("trial") else "") + " |",
-            f"| 动作数 | {run['actions']} |", ""]
+            f"| 动作数 | {run['actions']} |"]
+    if isinstance(run.get("keep_awake"), dict):
+        ka = run["keep_awake"]
+        eff = ka.get("effective_ms")
+        ka_val = (f"{ka.get('status')}（{eff // 60000} min / {eff} ms）"
+                  if ka.get("status") in ("applied", "already_sufficient") and isinstance(eff, int)
+                  else f"{ka.get('status')}（{_esc(ka.get('reason') or ka.get('error') or '—')}）")
+        out.append(f"| 息屏保活 | {ka_val} |")
+    if isinstance((run.get("metrics") or {}).get("total_ms"), (int, float)):
+        out.append(f"| 总耗时 | {run['metrics']['total_ms'] / 1000:.2f}s（{run['metrics']['total_ms']} ms） |")
+    out.append("")
+
+    if run.get("verdict_evidence"):
+        out += ["## 结论依据截图", "",
+                "本地截图仅限工作机留存核查，严禁上传至 GitHub。", "",
+                "| 证据角色 | 结果 | 观测 | 页面 | 截图状态 | 截图与说明 |",
+                "|---|---|---|---|---|---|"]
+        for ev in run["verdict_evidence"]:
+            st = ev.get("screenshot_status") or "unavailable"
+            rel = ev.get("screenshot")
+            if st == "ok" and rel:
+                shot_cell = f"[{_esc(rel)}]({rel})" + (f" (`{_esc(ev.get('sha256'))}`)" if ev.get("sha256") else "")
+            else:
+                cover = ev.get("screen_cover") or {}
+                cov_note = f"；整屏诊断 `{_esc(cover.get('matched') or cover.get('screen_tree'))}`" if cover else ""
+                shot_cell = f"无图（{_esc(ev.get('screenshot_reason') or st)}{cov_note}）"
+            reason = f"；{_esc(ev.get('reason'))}" if ev.get("reason") else ""
+            out.append(f"| `{_esc(ev.get('role'))}` | {RESULT.get(ev.get('result'), _esc(ev.get('result')))} "
+                       f"| `{_esc(ev.get('obs_id') or '—')}` | `{_esc(ev.get('state') or '—')}` "
+                       f"| `{_esc(st)}` | {shot_cell}{reason} |")
+        out.append("")
 
     out += ["## 判定依据与发现", ""]
     findings = [f for f in v["findings"] if f["result"] != "not_verified"]
@@ -297,7 +327,19 @@ def render_run(run: dict) -> str:
     if run.get("experience_candidates"):
         out += ["", "## 本次产生的经验候选", ""] + [f"- `{x}`（候选，需 `experience validate` 通过后才会生效）"
                                                    for x in run["experience_candidates"]]
-    out += ["", "原始证据：`events.jsonl`（追加写）与 `obs/*/`（独占创建，不会被恢复动作覆盖）。", ""]
+    if isinstance(run.get("metrics"), dict) and run["metrics"]:
+        m = run["metrics"]
+        pms = " · ".join(f"{k}={val}ms" for k, val in (m.get("phase_ms") or {}).items()) or "—"
+        shots = m.get("screenshots") or {}
+        trees = m.get("trees") or {}
+        out += [
+            "", "## 轻量维测摘要", "",
+            f"- 观测 {m.get('obs_count', 0)} 次；结论截图就绪 {m.get('verdict_screenshots_ok', 0)}/{m.get('verdict_evidence_count', 0)}；"
+            f"截图统计 ok={shots.get('ok', 0)} / withheld={shots.get('withheld', 0)} / error={shots.get('error', 0)} / skipped={shots.get('skipped', 0)}",
+            f"- 树统计 ok={trees.get('ok', 0)} / empty={trees.get('empty', 0)} / stale={trees.get('stale', 0)} / error={trees.get('error', 0)}；"
+            f"下发={m.get('dispatches', 0)} / 重试={m.get('retries', 0)} / 恢复={m.get('recoveries', 0)} / 阶段耗时：{pms}",
+        ]
+    out += ["", "原始证据：`events.jsonl`（追加写）、`obs/*/`（独占创建）与同目录 `report.html`（离线单文件报告，严禁上传 GitHub）。", ""]
     return "\n".join(out)
 
 

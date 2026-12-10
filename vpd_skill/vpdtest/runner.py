@@ -1,6 +1,8 @@
 """回归执行：前置检查 → 执行步骤 → 清理 → 断言判定 → 报告 → 经验候选。"""
 from __future__ import annotations
 
+import time
+from pathlib import Path
 from typing import Optional
 
 from . import __version__
@@ -23,14 +25,17 @@ from .cases import (
     review_status,
 )
 from .conditions import definitions
+from .evidence import collect_run_metrics, collect_run_verdict_evidence
 from .execute import Executor, capability_handoff, halts_sequence, unresolved_takeover
 from .experience import ExperienceStore
+from .keep_awake import DEFAULT_KEEP_AWAKE_MIN, ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
 from .knowledge import KnowledgeStore
 from .observe import RunStore
 from .outcomes import PASSED, load_observation
 from .params import Params
 from . import runtime_data
 from .report import render_run
+from .report_html import render_diagnostic_html, render_run_html
 from .run_diagnostic import RunDiagnostic
 from .util import now_iso, read_json, read_jsonl, write_json
 from .verdict import (
@@ -77,9 +82,12 @@ def cleanup_dispatch_owned(steps: list, owner: str) -> bool:
 
 def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] = None, device_spec: Optional[str] = None,
              overlay=None, env: Optional[dict] = None, run_id: Optional[str] = None, propose: bool = True,
-             authorize: Optional[list] = None, supervisor: Optional[str] = None, require_asset_review: bool = False, runtime_values: Optional[dict] = None) -> dict:
+             authorize: Optional[list] = None, supervisor: Optional[str] = None, require_asset_review: bool = False,
+             runtime_values: Optional[dict] = None, keep_awake_min: Optional[float] = DEFAULT_KEEP_AWAKE_MIN,
+             restore_screen_off: bool = False) -> dict:
     case = case or ws.load_case(case_id)
     app = ws.app(case["app"])
+    keep_awake_min = validate_keep_awake_min(keep_awake_min)
     # 定义错误先拒绝，不能先解锁或关闭系统弹窗，再发现步骤无法唯一解释。
     structure_issues = execution_structure_issues(case, app)
     if structure_issues:
@@ -95,6 +103,8 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
     context = review_context(ws, app)
     asset_review = (require_review if require_asset_review else review_status)(ws, case, knowledge, app, policy, context)
     diagnostic = RunDiagnostic()
+    t_run_start = time.monotonic()
+    phase_ms: dict[str, float] = {}
     try:
         store = RunStore(ws.runs_dir, run_id, kind="run", on_allocated=diagnostic.allocated)
         diagnostic.phase = "device"
@@ -117,6 +127,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                     steps=[{"id": s["id"], "action": s["action"]} for s in case.get("steps", [])])
 
         diagnostic.phase = "preflight"
+        t_pre = time.monotonic()
         pre = device.preflight(app.bundle)
         device_facts = device.env_facts()
         declared = {**device_facts, **(env or {})}
@@ -198,133 +209,158 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         store.event("authorization", requested=requested, granted=sorted(ctx.authorized), grant_sources=grant_sources,
                     supervisor=bool(supervisor))
         steps, cleanup, safety_stops, cap_results = [], [], [], []
+        blocked_observation: Optional[str] = None
+        keep_awake: Optional[dict] = None
+        phase_ms["preflight"] = (time.monotonic() - t_pre) * 1000.0
         if pre["ok"] and envc["ok"]:
-            ex = Executor(ctx)
-            cap_halted = None
-            for i, cap_req in enumerate(case.get("requires_capabilities") or []):
-                cap_id = f"CAP{i + 1}"
-                diagnostic.phase, diagnostic.step = "capability_precondition", cap_id
-                store.event("capability_precondition_start", step=cap_id,
-                            capability=cap_req.get("capability") if isinstance(cap_req, dict) else cap_req)
-                cap_res = ex.run_capability(cap_req, step_id=cap_id)
-                cap_results.append(cap_res)
-                store.event("capability_precondition_done", step=cap_id, capability=cap_res.get("capability"),
-                            outcome=cap_res["outcome"], capability_status=cap_res.get("capability_status"))
-                if cap_res["outcome"] not in PASSED:
-                    cap_halted = cap_res
-                    break
+            t_ka = time.monotonic()
+            keep_awake = ensure_keep_awake(device, store, min_minutes=keep_awake_min, source="run")
+            phase_ms["keep_awake"] = (time.monotonic() - t_ka) * 1000.0
+            try:
+                ex = Executor(ctx)
+                cap_halted = None
+                t_cap = time.monotonic()
+                for i, cap_req in enumerate(case.get("requires_capabilities") or []):
+                    cap_id = f"CAP{i + 1}"
+                    diagnostic.phase, diagnostic.step = "capability_precondition", cap_id
+                    store.event("capability_precondition_start", step=cap_id,
+                                capability=cap_req.get("capability") if isinstance(cap_req, dict) else cap_req)
+                    cap_res = ex.run_capability(cap_req, step_id=cap_id)
+                    cap_results.append(cap_res)
+                    store.event("capability_precondition_done", step=cap_id, capability=cap_res.get("capability"),
+                                outcome=cap_res["outcome"], capability_status=cap_res.get("capability_status"))
+                    if cap_res["outcome"] not in PASSED:
+                        cap_halted = cap_res
+                        break
+                phase_ms["capabilities"] = (time.monotonic() - t_cap) * 1000.0
 
-            if cap_halted is not None:
-                if ctx.motion.armed or ctx.motion.locked():
-                    diagnostic.phase, diagnostic.step = "safety_stop", cap_halted["step_id"]
-                    safety_stops.append(safety_mod.safe_stop(
-                        ex,
-                        "motion_timeout" if ctx.motion.locked() else "capability_precondition_failed",
-                        {
-                            "step": cap_halted["step_id"],
-                            "capability": cap_halted.get("capability"),
-                            "status": cap_halted.get("final_status"),
-                        },
-                    ))
-                steps = [{
-                    "step_id": s["id"], "action": s["action"], "outcome": "not_run",
-                    "critical": s.get("critical", True), "attempts": [], "recoveries": [], "adapted": False,
-                    "oracle_refs": s.get("oracle_refs", []),
-                    "final_status": "capability_precondition_failed",
-                    "blocked_by": cap_halted["step_id"],
-                    "reason": f"前置原子能力 {cap_halted.get('capability')} 未就绪（{cap_halted.get('capability_status')}），未执行业务步骤",
-                } for s in case["steps"]]
-            else:
-                halted = None
-                for st in case["steps"]:
-                    if halted:
-                        blocked = {"step_id": st["id"], "action": st["action"], "outcome": "not_run",
-                                      "critical": st.get("critical", True), "attempts": [], "recoveries": [], "adapted": False,
-                                      "oracle_refs": st.get("oracle_refs", [])}
-                        if halted["outcome"] == "skipped":
-                            blocked.update(final_status="required_step_skipped", blocked_by=halted["step_id"],
-                                           reason="必需前置步骤因操作条件未满足而未执行，后继步骤停止")
-                        # A cancelled operation is still not_run. Only gather a separate,
-                        # read-only applicability observation before cleanup; never invent
-                        # final_obs or reuse the old observation as a current timestamp.
-                        cause = halted.get("condition") or {}
-                        matched = any(a.get("at") == st["id"] and a.get("guard") == {
-                            "condition": cause.get("condition"), "equals": cause.get("equals")}
-                            for a in case.get("assertions", []))
-                        if (halted.get("final_status") == "condition_false" and cause.get("status") == "false"
-                                and halted.get("outcome") == "skipped" and halted.get("attempts") == []
-                                and halted.get("recoveries") == [] and not cause.get("at")
-                                and matched and st.get("when") == {"condition": cause.get("condition"), "equals": cause.get("equals")}
-                                and not ctx.safety_hold and not ctx.motion.locked()):
-                            diagnostic.phase, diagnostic.step = "cancelled_applicability", st["id"]
-                            applicability_obs, _ = ctx.observe(f"{st['id']}:cancelled-applicability")
-                            blocked["applicability_evidence"] = {
-                                "source_step": halted["step_id"], "source_obs": halted.get("final_obs"),
-                                "cancelled_obs": applicability_obs["obs_id"], "operation_guard": st["when"]}
-                        if unresolved_takeover(halted):
-                            blocked.update(blocked_by=halted["step_id"],
-                                           reason="前置动作效果未知且需要人工接管，后继业务步骤停止")
-                        elif capability_handoff(halted):
-                            blocked.update(blocked_by=halted["step_id"],
-                                           reason=f"前置原子能力 {halted.get('capability')} 需要人工接管（{halted.get('capability_status')}），后继业务步骤停止")
-                        steps.append(blocked)
-                        continue
-                    diagnostic.phase, diagnostic.step = "step_start", st["id"]
-                    store.event("step_start", step=st["id"], action=st["action"])
-                    diagnostic.phase = "step"
-                    res = ex.run_step(st, case["id"])
-                    steps.append(res)
-                    diagnostic.phase = "step_done"
-                    store.event("step_done", step=st["id"], outcome=res["outcome"])
-                    if halts_sequence(res):
-                        halted = res
-                        diagnostic.phase = "safety_stop"
-                        if ctx.motion.armed or ctx.motion.locked():
-                            # 运动中出现关键失败或未知效果/能力接管：先安全停止，再清理，保留首次失败。
-                            safety_stops.append(safety_mod.safe_stop(
-                                ex,
-                                "critical_step_failed" if res["critical"] else (
-                                    "capability_handoff" if capability_handoff(res) else "action_effect_unknown"
-                                ),
-                                {"step": st["id"], "status": res.get("final_status")},
-                            ))
-                diagnostic.phase, diagnostic.step = "safety_stop", None
-                # 超时锁住后不管 stop_at_end 都要走安全停止：它确认已停、解锁之后，清理才能继续下发
-                if ctx.motion.locked() or (ctx.motion.armed and (case.get("safety") or {}).get("stop_at_end", True)):
-                    safety_stops.append(safety_mod.safe_stop(ex, "motion_timeout" if ctx.motion.locked()
-                                                             else "case_end_still_moving"))
-                cap_challenge_halt = (
-                    halted is not None
-                    and halted.get("capability_status") in CHALLENGE_HALT_STATUSES
-                )
-                if not cap_challenge_halt:
-                    for i, c in enumerate(case.get("cleanup", [])):
-                        owner = c.get("after_dispatch")
-                        operation = {"critical": False, "retry": 0, **c, "id": c.get("id", f"C{i + 1}")}
-                        diagnostic.phase, diagnostic.step = "cleanup", operation["id"]
-                        operation.pop("after_dispatch", None)
-                        owned = owner is None or cleanup_dispatch_owned(steps, owner)
-                        if owned:
-                            res = ex.run_step(operation, case["id"])
-                        else:
-                            res = {"step_id": operation["id"], "action": operation["action"], "critical": False,
-                                   "outcome": "skipped", "attempts": [], "recoveries": [], "adapted": False,
-                                   "final_status": "cleanup_not_owned", "reason": "本次未下发所引用的用户数据动作，不清理既有数据"}
-                        if owner is not None:
-                            res["cleanup_guard"] = {"after_dispatch": owner, "may_have_changed_user_data": owned}
-                        if res.get("final_status") == "safety_hold":
-                            res.update(outcome="not_run", reason="安全停止未确认，清理暂停，需人工接管")
-                        res["required"] = c.get("required", True) if owned else False
-                        cleanup.append(res)
-                        store.event("cleanup_done", step=res["step_id"], outcome=res["outcome"], required=res["required"])
+                if cap_halted is not None:
+                    if not cap_halted.get("final_obs"):
+                        try:
+                            cap_obs, _ = ctx.observe(f"{cap_halted['step_id']}:capability-halted")
+                            cap_halted["terminal_obs"] = cap_obs["obs_id"]
+                        except Exception:
+                            pass
+                    if ctx.motion.armed or ctx.motion.locked():
+                        diagnostic.phase, diagnostic.step = "safety_stop", cap_halted["step_id"]
+                        safety_stops.append(safety_mod.safe_stop(
+                            ex,
+                            "motion_timeout" if ctx.motion.locked() else "capability_precondition_failed",
+                            {
+                                "step": cap_halted["step_id"],
+                                "capability": cap_halted.get("capability"),
+                                "status": cap_halted.get("final_status"),
+                            },
+                        ))
+                    steps = [{
+                        "step_id": s["id"], "action": s["action"], "outcome": "not_run",
+                        "critical": s.get("critical", True), "attempts": [], "recoveries": [], "adapted": False,
+                        "oracle_refs": s.get("oracle_refs", []),
+                        "final_status": "capability_precondition_failed",
+                        "blocked_by": cap_halted["step_id"],
+                        "reason": f"前置原子能力 {cap_halted.get('capability')} 未就绪（{cap_halted.get('capability_status')}），未执行业务步骤",
+                    } for s in case["steps"]]
+                else:
+                    halted = None
+                    t_steps = time.monotonic()
+                    for st in case["steps"]:
+                        if halted:
+                            blocked = {"step_id": st["id"], "action": st["action"], "outcome": "not_run",
+                                          "critical": st.get("critical", True), "attempts": [], "recoveries": [], "adapted": False,
+                                          "oracle_refs": st.get("oracle_refs", [])}
+                            if halted["outcome"] == "skipped":
+                                blocked.update(final_status="required_step_skipped", blocked_by=halted["step_id"],
+                                               reason="必需前置步骤因操作条件未满足而未执行，后继步骤停止")
+                            # A cancelled operation is still not_run. Only gather a separate,
+                            # read-only applicability observation before cleanup; never invent
+                            # final_obs or reuse the old observation as a current timestamp.
+                            cause = halted.get("condition") or {}
+                            matched = any(a.get("at") == st["id"] and a.get("guard") == {
+                                "condition": cause.get("condition"), "equals": cause.get("equals")}
+                                for a in case.get("assertions", []))
+                            if (halted.get("final_status") == "condition_false" and cause.get("status") == "false"
+                                    and halted.get("outcome") == "skipped" and halted.get("attempts") == []
+                                    and halted.get("recoveries") == [] and not cause.get("at")
+                                    and matched and st.get("when") == {"condition": cause.get("condition"), "equals": cause.get("equals")}
+                                    and not ctx.safety_hold and not ctx.motion.locked()):
+                                diagnostic.phase, diagnostic.step = "cancelled_applicability", st["id"]
+                                applicability_obs, _ = ctx.observe(f"{st['id']}:cancelled-applicability")
+                                blocked["applicability_evidence"] = {
+                                    "source_step": halted["step_id"], "source_obs": halted.get("final_obs"),
+                                    "cancelled_obs": applicability_obs["obs_id"], "operation_guard": st["when"]}
+                            if unresolved_takeover(halted):
+                                blocked.update(blocked_by=halted["step_id"],
+                                               reason="前置动作效果未知且需要人工接管，后继业务步骤停止")
+                            elif capability_handoff(halted):
+                                blocked.update(blocked_by=halted["step_id"],
+                                               reason=f"前置原子能力 {halted.get('capability')} 需要人工接管（{halted.get('capability_status')}），后继业务步骤停止")
+                            steps.append(blocked)
+                            continue
+                        diagnostic.phase, diagnostic.step = "step_start", st["id"]
+                        store.event("step_start", step=st["id"], action=st["action"])
+                        diagnostic.phase = "step"
+                        res = ex.run_step(st, case["id"])
+                        steps.append(res)
+                        diagnostic.phase = "step_done"
+                        store.event("step_done", step=st["id"], outcome=res["outcome"])
+                        if halts_sequence(res):
+                            halted = res
+                            diagnostic.phase = "safety_stop"
+                            if ctx.motion.armed or ctx.motion.locked():
+                                # 运动中出现关键失败或未知效果/能力接管：先安全停止，再清理，保留首次失败。
+                                safety_stops.append(safety_mod.safe_stop(
+                                    ex,
+                                    "critical_step_failed" if res["critical"] else (
+                                        "capability_handoff" if capability_handoff(res) else "action_effect_unknown"
+                                    ),
+                                    {"step": st["id"], "status": res.get("final_status")},
+                                ))
+                    phase_ms["steps"] = (time.monotonic() - t_steps) * 1000.0
+                    diagnostic.phase, diagnostic.step = "safety_stop", None
+                    # 超时锁住后不管 stop_at_end 都要走安全停止：它确认已停、解锁之后，清理才能继续下发
+                    if ctx.motion.locked() or (ctx.motion.armed and (case.get("safety") or {}).get("stop_at_end", True)):
+                        safety_stops.append(safety_mod.safe_stop(ex, "motion_timeout" if ctx.motion.locked()
+                                                                 else "case_end_still_moving"))
+                    cap_challenge_halt = (
+                        halted is not None
+                        and halted.get("capability_status") in CHALLENGE_HALT_STATUSES
+                    )
+                    t_clean = time.monotonic()
+                    if not cap_challenge_halt:
+                        for i, c in enumerate(case.get("cleanup", [])):
+                            owner = c.get("after_dispatch")
+                            operation = {"critical": False, "retry": 0, **c, "id": c.get("id", f"C{i + 1}")}
+                            diagnostic.phase, diagnostic.step = "cleanup", operation["id"]
+                            operation.pop("after_dispatch", None)
+                            owned = owner is None or cleanup_dispatch_owned(steps, owner)
+                            if owned:
+                                res = ex.run_step(operation, case["id"])
+                            else:
+                                res = {"step_id": operation["id"], "action": operation["action"], "critical": False,
+                                       "outcome": "skipped", "attempts": [], "recoveries": [], "adapted": False,
+                                       "final_status": "cleanup_not_owned", "reason": "本次未下发所引用的用户数据动作，不清理既有数据"}
+                            if owner is not None:
+                                res["cleanup_guard"] = {"after_dispatch": owner, "may_have_changed_user_data": owned}
+                            if res.get("final_status") == "safety_hold":
+                                res.update(outcome="not_run", reason="安全停止未确认，清理暂停，需人工接管")
+                            res["required"] = c.get("required", True) if owned else False
+                            cleanup.append(res)
+                            store.event("cleanup_done", step=res["step_id"], outcome=res["outcome"], required=res["required"])
+                    phase_ms["cleanup"] = (time.monotonic() - t_clean) * 1000.0
+            finally:
+                if restore_screen_off and keep_awake:
+                    keep_awake["restore"] = restore_keep_awake(device, store, keep_awake, source="run")
         else:
+            keep_awake = {"status": "skipped_preflight_blocked", "requested_min": keep_awake_min, "applied": False}
             diagnostic.phase = "blocked_observation"
-            ctx.observe("preflight-blocked")
+            blocked_obs, _ = ctx.observe("preflight-blocked")
+            blocked_observation = blocked_obs["obs_id"]
             steps = [{"step_id": s["id"], "action": s["action"], "outcome": "not_run", "critical": s.get("critical", True),
                       "attempts": [], "recoveries": [], "adapted": False, "oracle_refs": s.get("oracle_refs", [])}
                      for s in case["steps"]]
 
         diagnostic.phase, diagnostic.step = "evaluation", None
+        t_eval = time.monotonic()
 
         def load(obs_id: str):
             return load_observation(store.dir, obs_id)
@@ -380,6 +416,8 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                "layout": {"display": pre.get("display"), "profile": pre_layout,
                           "seen": ctx.observer.layouts_seen},
                "env": envc, "preflight": pre,
+               **({"keep_awake": keep_awake} if keep_awake is not None else {}),
+               **({"blocked_observation": blocked_observation} if blocked_observation else {}),
                **({"capability_preconditions": cap_results} if cap_results else {}),
                "steps": steps, "cleanup": cleanup, "assertions": assertions,
                "knowledge_snapshot": knowledge.oracle_status(refs)["items"] if refs else [],
@@ -417,6 +455,10 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 "dispatch_count": sum(e.get("event") == "dispatch" for e in dispatch_events),
                 "product_observations": sum(bool(s.get("final_obs")) for s in steps),
             }
+        run["verdict_evidence"] = collect_run_verdict_evidence(run, store.dir)
+        phase_ms["evaluation"] = (time.monotonic() - t_eval) * 1000.0
+        phase_ms["total"] = (time.monotonic() - t_run_start) * 1000.0
+        run["metrics"] = collect_run_metrics(run, store.dir, phase_ms=phase_ms)
         diagnostic.phase = "experience"
         try:
             run["experience_candidates"] = [c["id"] for c in xstore.propose_from_run(run)] if propose else []
@@ -434,6 +476,9 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                 verdict["execution"]["status"] = "error"
                 verdict.update(verdict="error", label=LABEL["error"], attribution="tool",
                                attribution_label=ATTR_LABEL["tool"])
+                run["verdict_evidence"] = collect_run_verdict_evidence(run, store.dir)
+                phase_ms["total"] = (time.monotonic() - t_run_start) * 1000.0
+                run["metrics"] = collect_run_metrics(run, store.dir, phase_ms=phase_ms)
             except (Exception, KeyboardInterrupt):
                 pass  # Never persist an unqualified result or mask the proposal error.
             else:
@@ -445,15 +490,28 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                     (store.dir / "report.md").write_text(render_run(run), encoding="utf-8")
                 except (Exception, KeyboardInterrupt):
                     pass
+                try:
+                    (store.dir / "report.html").write_text(render_run_html(run, store.dir), encoding="utf-8")
+                except (Exception, KeyboardInterrupt):
+                    pass
             raise
         diagnostic.phase = "run_record"
         write_json(store.dir / "run.json", run)
         diagnostic.phase = "report"
         (store.dir / "report.md").write_text(render_run(run), encoding="utf-8")
+        (store.dir / "report.html").write_text(render_run_html(run, store.dir), encoding="utf-8")
         diagnostic.phase = "run_end"
         store.event("run_end", verdict=verdict["verdict"])
         run["dir"] = str(store.dir)
         return run
     except (Exception, KeyboardInterrupt) as error:
         diagnostic.capture(error)
+        if diagnostic.record and diagnostic.record.get("persisted") and diagnostic.phase != "report":
+            try:
+                run_dir = Path(diagnostic.record["dir"])
+                (run_dir / "diagnostic_report.html").write_text(
+                    render_diagnostic_html(diagnostic.record, run_dir), encoding="utf-8"
+                )
+            except (Exception, KeyboardInterrupt):
+                pass
         raise

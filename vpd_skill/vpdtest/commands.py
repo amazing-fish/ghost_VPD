@@ -576,7 +576,9 @@ def cmd_run(ws: Workspace, a) -> dict:
     if len({key for key, _ in pairs}) != len(pairs):
         raise ValueError("--data 不允许重复字段")
     run = run_case(ws, a.case, device_spec=a.device, overlay=overlay, env=env, authorize=a.authorize,
-                   supervisor=a.supervisor, runtime_values=dict(pairs))
+                   supervisor=a.supervisor, runtime_values=dict(pairs),
+                   keep_awake_min=getattr(a, "keep_awake", None),
+                   restore_screen_off=bool(getattr(a, "restore_keep_awake", False)))
     if a.record_replay:
         case_mod.record_replay(ws, a.case, run)
     return _run_brief(run)
@@ -603,6 +605,10 @@ def _run_brief(run: dict) -> dict:
                          | ({"detail": f["detail"]} if f.get("detail") else {}) for f in v["findings"]],
             "experience_candidates": run["experience_candidates"], "validation_level": run["validation_level"],
             "report": str(Path(run["dir"]) / "report.md"),
+            "report_html": str(Path(run["dir"]) / "report.html"),
+            **({"verdict_evidence": run["verdict_evidence"]} if run.get("verdict_evidence") else {}),
+            **({"keep_awake": run["keep_awake"]} if run.get("keep_awake") is not None else {}),
+            **({"metrics": run["metrics"]} if run.get("metrics") else {}),
             "informal": run.get("informal", run["case"].get("status") != "regression"),
             "asset_review": run.get("asset_review")}
 
