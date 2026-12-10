@@ -256,3 +256,114 @@ def test_corrupted_newest_observation_falls_back_to_earlier_valid_evidence(tmp_p
     ev_meta = evidence.latest_obs_evidence(rdir, prefer_ok=True)
     assert ev_meta is not None and ev_meta["obs_id"] == "obs-0001" and ev_meta["screenshot_status"] == "ok"
 
+
+def test_keep_awake_require_unlocked_skips_locked_and_unknown_devices():
+    calls = []
+
+    class LockableDev:
+        def __init__(self, locked):
+            self._locked = locked
+
+        def screen_locked(self):
+            return self._locked
+
+        def screen_off_override(self):
+            return None
+
+        def set_screen_off(self, ms):
+            calls.append(ms)
+            return DeviceResult("screen_off_override", True, True, None, None, "ok", 0, {})
+
+    class NoLockQueryDev:
+        def set_screen_off(self, ms):
+            calls.append(ms)
+            return DeviceResult("screen_off_override", True, True, None, None, "ok", 0, {})
+
+    rec_locked = keep_awake.ensure_keep_awake(LockableDev(True), source="observe", require_unlocked=True)
+    assert rec_locked["status"] == "skipped_locked" and rec_locked["applied"] is False
+    rec_unknown = keep_awake.ensure_keep_awake(LockableDev(None), source="act", require_unlocked=True)
+    assert rec_unknown["status"] == "skipped_locked" and rec_unknown["applied"] is False
+    rec_no_query = keep_awake.ensure_keep_awake(NoLockQueryDev(), source="observe", require_unlocked=True)
+    assert rec_no_query["status"] == "skipped_locked" and rec_no_query["applied"] is False
+    assert calls == []
+
+    rec_unlocked = keep_awake.ensure_keep_awake(LockableDev(False), source="observe", require_unlocked=True)
+    assert rec_unlocked["status"] == "applied" and rec_unlocked["target_ms"] == 900_000
+    assert calls == [900_000]
+
+
+def test_cli_observe_and_act_apply_keep_awake_when_unlocked_and_skip_when_locked(tmp_path, capsys):
+    import shutil
+    ws = Workspace(load_local_config=False)
+    sess = f"w0ka_{tmp_path.name[-8:]}"
+    sess_dir = ws.runs_dir / f"session-{sess}"
+    # Locked replay world for verifying skipped_locked without mutating screen_off_override_ms
+    base_world = read_json(Path(__file__).resolve().parents[1] / "fixtures" / "worlds" / "motor_hm_base.json")
+    locked_world = dict(base_world)
+    locked_world["initial"] = {**dict(base_world.get("initial") or {}), "locked": True, "screen_on": False}
+    locked_world_path = tmp_path / "locked_world.json"
+    write_json(locked_world_path, locked_world)
+
+    try:
+        # 1) Unlocked observe applies 15min (>10min) keep-awake
+        rc1 = cli.main([
+            "--workspace", str(ws.root),
+            "observe", "--app", "motor_hm", "--session", sess,
+            "--device", "replay:motor_hm_base.json",
+        ])
+        assert rc1 == 0
+        out1 = json.loads(capsys.readouterr().out)
+        assert out1["keep_awake"]["status"] == "applied"
+        assert out1["keep_awake"]["target_ms"] == 900_000
+        assert out1["keep_awake"]["exceeds_10min"] is True
+
+        # 2) Subsequent act in same session sees already_sufficient (no redundant write)
+        rc2 = cli.main([
+            "--workspace", str(ws.root),
+            "act", "launch", "--app", "motor_hm", "--session", sess,
+            "--device", "replay:motor_hm_base.json",
+        ])
+        assert rc2 == 0
+        out2 = json.loads(capsys.readouterr().out)
+        assert out2["keep_awake"]["status"] == "already_sufficient"
+        assert out2["keep_awake"]["applied"] is False
+
+        # 3) Explicit --keep-awake 0 disables keep-awake cleanly
+        rc3 = cli.main([
+            "--workspace", str(ws.root),
+            "observe", "--app", "motor_hm", "--session", sess,
+            "--device", "replay:motor_hm_base.json", "--keep-awake", "0",
+        ])
+        assert rc3 == 0
+        out3 = json.loads(capsys.readouterr().out)
+        assert out3["keep_awake"]["status"] == "disabled"
+
+        # 4) Invalid --keep-awake fails fast with exit code 3 before touching device/session
+        bad_sess = f"w0bad_{tmp_path.name[-8:]}"
+        rc_bad = cli.main([
+            "--workspace", str(ws.root),
+            "observe", "--app", "motor_hm", "--session", bad_sess,
+            "--device", "replay:motor_hm_base.json", "--keep-awake", "-5",
+        ])
+        assert rc_bad == 3
+        capsys.readouterr()
+        assert not (ws.runs_dir / f"session-{bad_sess}").exists()
+
+        # 5) Locked device skips keep-awake safely without overriding timeout
+        locked_sess = f"w0lk_{tmp_path.name[-8:]}"
+        try:
+            rc_lk = cli.main([
+                "--workspace", str(ws.root),
+                "observe", "--app", "motor_hm", "--session", locked_sess,
+                "--device", f"replay:{locked_world_path}",
+            ])
+            assert rc_lk == 0
+            out_lk = json.loads(capsys.readouterr().out)
+            assert out_lk["keep_awake"]["status"] == "skipped_locked"
+            assert out_lk["keep_awake"]["applied"] is False
+            rstate_path = ws.runs_dir / f"session-{locked_sess}" / "replay_state.json"
+            assert not rstate_path.exists() or read_json(rstate_path, {}).get("screen_off_override_ms") is None
+        finally:
+            shutil.rmtree(ws.runs_dir / f"session-{locked_sess}", ignore_errors=True)
+    finally:
+        shutil.rmtree(sess_dir, ignore_errors=True)

@@ -137,3 +137,11 @@
   - **[`#111`](https://github.com/amazing-fish/ghost_VPD/issues/111)（保留追踪剩余验收项）**：同轮读回收藏搜索已在 `TC-QK-230` v6 + `TC-QK-230-SPOT-NAME` 达成双 `regression`，余留跨第二园区/空收藏 `not_applicable` 泛化验证，随 Wave 1/2 择机收口。
   - **[`#247`](https://github.com/amazing-fish/ghost_VPD/issues/247) / [`#332`](https://github.com/amazing-fish/ghost_VPD/issues/332) / [`#333`](https://github.com/amazing-fish/ghost_VPD/issues/333)（转入 v0.5，不阻塞 v0.4）**：按维护者批准方案 A，v0.4 主打乾崑 APP 完整闭环，鸿蒙智行保持 `TC-MOTOR-HM-002` 基础冒烟。
   - **Wave 0 工作机待收口验关**：[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376) / [`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344) / [`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377) + `TC-QK-242` v7 首跑（顺手清零 [`#135`](https://github.com/amazing-fish/ghost_VPD/issues/135)）+ 真机核查 Wave 0 双态报告与 >10min 息屏保活。
+
+### 7. 2026-12-10 Wave 0 三项关键决策确认与 Wave 1 建档待实机
+
+- **Wave 0 三项决策确认落盘**：
+  - `W0-DEC-1`：确认保持测试结束后默认不自动恢复熄屏时间（规避 `#136` HarmonyOS `power-shell timeout -r` 失败），并将亮屏解锁态自动保活（`>10min`）补齐至交互单步命令 `observe` / `act`。
+  - `W0-DEC-2`：[`#343`](https://github.com/amazing-fish/ghost_VPD/issues/343)（启境等 Image 型车名）明确列为 **v0.4 已知限制、排入 v0.5**；[`#64`](https://github.com/amazing-fish/ghost_VPD/issues/64)（未登录冷启验关）不阻塞 v0.4 发版。
+  - `W0-DEC-3`：`SKILL.md` 版本号待 Wave 1 真机收口切 v0.4 tag 时统一升版；离线 HTML 维持原图内联保真。
+- **Wave 1 (`B1` 10 行) 云端建档就绪、待实机执行后再签字晋级**：[PR #388](https://github.com/amazing-fish/ghost_VPD/pull/388)（[`1d95d97d`](https://github.com/amazing-fish/ghost_VPD/commit/1d95d97d7fac25127929775382de45678cc352ec)）已合入 `TC-QK-250~258` + `TC-QK-242` 套件与 8 条 `unconfirmed` 候选判据（关联 [`#136`](https://github.com/amazing-fish/ghost_VPD/issues/136)），按维护者「其他先等实机执行」指示暂不预签判据或预晋级。
