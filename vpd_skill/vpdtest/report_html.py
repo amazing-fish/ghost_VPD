@@ -454,3 +454,196 @@ def render_diagnostic_html(record: dict, run_dir: Optional[Path] = None) -> str:
         body_sections=sections,
         footer_note="vpdtest 异常诊断兜底报告 · 详见 run_diagnostic.json",
     )
+
+
+def render_exploration_html(exp: dict, run_dir: Optional[Path] = None) -> str:
+    """Render a standalone offline HTML5 report for an exploration run."""
+    v = exp.get("verdict") if isinstance(exp.get("verdict"), dict) else {}
+    vkind = v.get("verdict") or "passed"
+    vlabel = v.get("label") or VERDICT_LABEL.get(vkind, vkind)
+    cov = exp.get("coverage") or {}
+    ev_list = exp.get("verdict_evidence") or []
+    metrics = exp.get("metrics") or {}
+    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+    dur_ms = metrics.get("total_ms")
+    dur_txt = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
+
+    kpis = [
+        ("探索结论", f"{vlabel} ({vkind})", f"退出原因：{(exp.get('exit') or {}).get('reason') or '—'}"),
+        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
+         f"总观测 {metrics.get('obs_count', 0)} 次 · 异常 {len(exp.get('anomalies') or [])} 条"),
+        ("状态覆盖", f"{len(cov.get('visited_declared') or [])} / {len(cov.get('declared') or [])} 已知态",
+         f"迁移 {len(exp.get('transitions') or [])} 条 · 未声明页 {len(cov.get('unknown_states') or [])} 个"),
+        ("耗时与息屏保活", dur_txt, f"息屏保活：{_format_keep_awake(exp.get('keep_awake'))}"),
+    ]
+    alerts = ([f"人工接管（{(exp.get('exit') or {}).get('source_step')}）：{exp['action_required']}"]
+              if exp.get("action_required") else [])
+
+    sections = [
+        '<section class="section"><h2>1. 探索结论依据截图（成功 / 异常 / 阻塞 / 未声明页）</h2>'
+        f'{render_evidence_gallery(ev_list, run_dir)}</section>',
+    ]
+    t_rows = []
+    for t in exp.get("transitions") or []:
+        t_rows.append(
+            f'<tr><td><code>{_h(t.get("id"))}</code></td><td><code>{_h(t.get("from"))}</code></td>'
+            f'<td>点击「{_h(t.get("label"))}」</td>'
+            f'<td><code>{_h(t.get("to"))}</code>{_h("" if t.get("to_declared") else "（未声明）")}</td>'
+            f'<td><code>{_h(t.get("obs_before"))}</code> → <code>{_h(t.get("obs_after"))}</code></td></tr>'
+        )
+    sections.append(
+        '<section class="section"><h2>2. 状态迁移与覆盖</h2>'
+        f'<p>目标：<strong>{_h(exp.get("goal") or "（未填写）")}</strong> · 起点：<code>{_h(exp.get("start"))}</code> · '
+        f'动作 {exp.get("actions", 0)}/{exp.get("budget", 0)}</p>'
+        + ('<div class="tbl-wrap"><table><thead><tr><th>ID</th><th>从</th><th>动作</th><th>到</th><th>前后观测</th></tr></thead>'
+           f'<tbody>{"".join(t_rows)}</tbody></table></div>' if t_rows else '<p class="mono">本次探索无已验证迁移。</p>')
+        + '</section>'
+    )
+    anoms = exp.get("anomalies") or []
+    anom_html = "".join(f"<li>{_h(a)}</li>" for a in anoms) if anoms else "<li>无</li>"
+    sections.append(f'<section class="section"><h2>3. 异常候选与跳过统计</h2><ul>{anom_html}</ul>'
+                    f'<p class="mono">被策略跳过 {len(exp.get("skipped") or [])} 项 · '
+                    f'受控运动入口 {len(cov.get("supervised_entries") or [])} 项</p></section>')
+    return render_html_shell(
+        title=f"探索报告：{exp.get('run_id')}",
+        subtitle=f"app={exp.get('app')} · start={exp.get('start')}",
+        verdict_text=vlabel,
+        verdict_tone=vkind,
+        kpis=kpis,
+        body_sections=sections,
+        alerts=alerts,
+        footer_note="vpdtest 探索离线单文件报告 · 原始证据见同目录 exploration.json / events.jsonl / obs/",
+    )
+
+
+def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
+    """Render a standalone offline HTML5 report for a suite execution."""
+    counts = summary.get("counts") or {}
+    ev_list = summary.get("verdict_evidence") or []
+    metrics = summary.get("metrics") or {}
+    if counts.get("error"):
+        overall, label = "error", "含执行错误"
+    elif counts.get("failed"):
+        overall, label = "failed", "含产品失败"
+    elif counts.get("blocked") or not summary.get("completed", True):
+        overall, label = "blocked", "含阻塞/暂停"
+    elif counts.get("pending"):
+        overall, label = "pending", "含待确认"
+    else:
+        overall, label = "passed", "全部通过"
+
+    total_cases = len(summary.get("results") or []) + len(summary.get("not_run") or [])
+    dur_ms = metrics.get("total_ms")
+    dur_txt = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
+    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+
+    kpis = [
+        ("套件总评", label,
+         f"通过 {counts.get('passed', 0)} · 失败 {counts.get('failed', 0)} · 错误 {counts.get('error', 0)} · 阻塞 {counts.get('blocked', 0)}"),
+        ("执行进度", f"{len(summary.get('results') or [])} / {total_cases} 已跑",
+         f"待确认 {counts.get('pending', 0)} · 不涉及 {counts.get('not_applicable', 0)} · 未执行 {counts.get('not_run', 0)}"),
+        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
+         "每条已执行用例保留至少 1 张结论依据截图（或扣留诊断）"),
+        ("总耗时与息屏保活", dur_txt,
+         f"息屏保活：{_format_keep_awake(summary.get('keep_awake'))}"),
+    ]
+    alerts = [f"套件提前暂停，需要人工接管：{summary['action_required']}"] if summary.get("action_required") else []
+
+    case_rows = []
+    for idx, row in enumerate(summary.get("results") or [], 1):
+        rid = row.get("run_id") or ""
+        v = str(row.get("verdict") or "pending")
+        dms = (row.get("metrics") or {}).get("total_ms")
+        dtxt = f"{dms / 1000:.2f}s" if isinstance(dms, (int, float)) else "—"
+        f_txt = "；".join(str(f.get("reason") or f.get("result")) for f in (row.get("findings") or [])[:2]) or "—"
+        sub_links = (f'<a href="../{_h(rid)}/report.html">HTML</a> / <a href="../{_h(rid)}/report.md">MD</a>'
+                     if rid else "—")
+        case_rows.append(
+            f'<tr><td>{idx}</td><td><code>{_h(row.get("case"))}</code></td><td><code>{_h(row.get("device") or "—")}</code></td>'
+            f'<td>{_badge(v, v)}</td><td>{_h(row.get("attribution") or "—")}</td><td>{dtxt}</td>'
+            f'<td>{sub_links}</td><td>{_h(f_txt[:140])}</td></tr>'
+        )
+
+    sections = [
+        '<section class="section"><h2>1. 用例执行总览</h2><div class="tbl-wrap"><table><thead><tr>'
+        '<th>#</th><th>用例</th><th>设备</th><th>结论</th><th>归属</th><th>耗时</th><th>子报告</th><th>摘要发现</th>'
+        f'</tr></thead><tbody>{"".join(case_rows)}</tbody></table></div></section>',
+        '<section class="section"><h2>2. 逐例结论依据截图汇总</h2>'
+        f'{render_evidence_gallery(ev_list, suite_dir)}</section>',
+    ]
+    if summary.get("not_run"):
+        nr = "".join(f'<li><code>{_h(x.get("case"))}</code>（设备 <code>{_h(x.get("device") or "—")}</code>）</li>'
+                     for x in summary["not_run"])
+        sections.append(f'<section class="section"><h2>3. 未执行用例（因人工接管暂停）</h2><ul>{nr}</ul></section>')
+    return render_html_shell(
+        title=f"用例集回归报告：{summary.get('suite')}",
+        subtitle=f"suite_run={summary.get('suite_run')}",
+        verdict_text=label,
+        verdict_tone=overall,
+        kpis=kpis,
+        body_sections=sections,
+        alerts=alerts,
+        footer_note="vpdtest 用例集离线单文件报告 · 原始证据见 suite_summary.json 及各子 run 目录",
+    )
+
+
+def render_session_html(summary: dict, session_dir: Optional[Path] = None) -> str:
+    """Render a standalone offline HTML5 report for an interactive observe/act exploration session."""
+    ident = summary.get("identity") or {}
+    counts = summary.get("counts") or {}
+    ev_list = summary.get("verdict_evidence") or []
+    metrics = summary.get("metrics") or {}
+    vkind = summary.get("verdict") or "passed"
+    vlabel = summary.get("label") or VERDICT_LABEL.get(vkind, vkind)
+    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+
+    kpis = [
+        ("会话结论", f"{vlabel} ({vkind})",
+         f"APP：{ident.get('app') or '—'} · 设备：{ident.get('device') or '—'}"),
+        ("四态动作统计", f"通过 {counts.get('passed', 0)} · 失败 {counts.get('failed', 0)}",
+         f"阻塞 {counts.get('blocked', 0)} · 错误 {counts.get('error', 0)} · 观测 {counts.get('observe', 0)}"),
+        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
+         f"总观测 {metrics.get('obs_count', 0)} 次 · 页面告警 {len(summary.get('ui_alerts') or [])} 条"),
+        ("物理动作数", str(metrics.get("actions", 0)),
+         f"验证级别：{ident.get('validation_level') or '—'}"),
+    ]
+
+    trail_rows = []
+    for idx, row in enumerate(summary.get("trail") or [], 1):
+        if row.get("kind") == "observe":
+            trail_rows.append(
+                f'<tr><td>{idx}</td><td><code>observe</code></td><td>{_h(row.get("label") or "observe")}</td>'
+                f'<td>{_badge("observe", "muted")}</td><td><code>{_h(row.get("obs"))}</code> ({_h(row.get("state") or "—")})</td>'
+                f'<td>{_h(row.get("screenshot_status") or "—")}</td></tr>'
+            )
+        else:
+            b = str(row.get("bucket") or "pending")
+            outcome_val = row.get("outcome")
+            tgt = row.get("select") or row.get("target") or row.get("point") or ""
+            obs_pair = row.get("obs") or [None, None]
+            trail_rows.append(
+                f'<tr><td>{idx}</td><td><code>{_h(row.get("step") or row.get("kind"))}</code></td>'
+                f'<td><code>{_h(row.get("action"))}</code> <code>{_h(tgt)}</code></td>'
+                f'<td>{_badge(f"{b} ({outcome_val})", b)}</td>'
+                f'<td><code>{_h(obs_pair[0] or "—")}</code> → <code>{_h(obs_pair[1] or "—")}</code></td>'
+                f'<td>{_h(row.get("reason") or "—")}</td></tr>'
+            )
+
+    goal_html = f'<p><strong>探索目标：</strong>{_h(summary["goal"])}</p>' if summary.get("goal") else ""
+    sections = [
+        '<section class="section"><h2>1. 探索会话结论依据截图</h2>'
+        f'{goal_html}{render_evidence_gallery(ev_list, session_dir)}</section>',
+        '<section class="section"><h2>2. 完整探索轨迹</h2><div class="tbl-wrap"><table><thead><tr>'
+        '<th>#</th><th>步骤</th><th>动作与目标</th><th>四态结果</th><th>前后观测</th><th>说明</th>'
+        f'</tr></thead><tbody>{"".join(trail_rows)}</tbody></table></div></section>',
+    ]
+    return render_html_shell(
+        title=f"探索会话报告：{summary.get('session')}",
+        subtitle=f"app={ident.get('app')} · device={ident.get('device')}",
+        verdict_text=vlabel,
+        verdict_tone=vkind,
+        kpis=kpis,
+        body_sections=sections,
+        footer_note="vpdtest 交互探索离线单文件报告 · 原始证据见同目录 events.jsonl / steps.jsonl / obs/",
+    )
+

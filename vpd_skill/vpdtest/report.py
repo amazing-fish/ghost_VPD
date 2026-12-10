@@ -343,21 +343,63 @@ def render_run(run: dict) -> str:
     return "\n".join(out)
 
 
+def _render_evidence_md_table(entries: list) -> list[str]:
+    if not entries:
+        return []
+    out = [
+        "", "## 结论依据截图", "",
+        "本地截图仅限工作机留存核查，严禁上传至 GitHub。", "",
+        "| 证据角色 | 结果 | 观测 | 页面 | 截图状态 | 截图与说明 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for ev in entries:
+        st = ev.get("screenshot_status") or "unavailable"
+        rel = ev.get("screenshot")
+        if st == "ok" and rel:
+            shot_cell = f"[{_esc(rel)}]({rel})" + (f" (`{_esc(ev.get('sha256'))}`)" if ev.get("sha256") else "")
+        else:
+            cover = ev.get("screen_cover") or {}
+            cov_note = f"；整屏诊断 `{_esc(cover.get('matched') or cover.get('screen_tree'))}`" if cover else ""
+            shot_cell = f"无图（{_esc(ev.get('screenshot_reason') or st)}{cov_note}）"
+        reason = f"；{_esc(ev.get('reason'))}" if ev.get("reason") else ""
+        out.append(f"| `{_esc(ev.get('role'))}` | {RESULT.get(ev.get('result'), _esc(ev.get('result')))} "
+                   f"| `{_esc(ev.get('obs_id') or '—')}` | `{_esc(ev.get('state') or '—')}` "
+                   f"| `{_esc(st)}` | {shot_cell}{reason} |")
+    return out
+
+
 def render_exploration(exp: dict) -> str:
     cov = exp["coverage"]
-    out = [f"# 探索记录：{exp['run_id']}", "", f"- 目标：{exp.get('goal') or '（未填写）'}",
-           f"- 起点：`{exp['start']}`，退出原因：`{exp['exit']['reason']}`，动作数 {exp['actions']}/{exp['budget']}",
-           f"- 验证级别：{'离线回放' if exp['validation_level'] == 'offline_replay' else '真机'}"]
+    v = exp.get("verdict") if isinstance(exp.get("verdict"), dict) else {}
+    out = [f"# 探索报告：{exp['run_id']}", ""]
+    if v:
+        out.append(f"**结论：{_esc(v.get('label') or v.get('verdict'))}**（`{_esc(v.get('verdict'))}`）")
+        out.append("")
+    out += [
+        f"- 目标：{exp.get('goal') or '（未填写）'}",
+        f"- 起点：`{exp['start']}`，退出原因：`{exp['exit']['reason']}`，动作数 {exp['actions']}/{exp['budget']}",
+        f"- 验证级别：{'离线回放' if exp['validation_level'] == 'offline_replay' else '真机'}",
+    ]
+    if isinstance(exp.get("keep_awake"), dict):
+        ka = exp["keep_awake"]
+        eff = ka.get("effective_ms")
+        ka_val = (f"{ka.get('status')}（{eff // 60000} min）"
+                  if ka.get("status") in ("applied", "already_sufficient") and isinstance(eff, int)
+                  else str(ka.get("status")))
+        out.append(f"- 息屏保活：{ka_val}")
     if exp.get("action_required"):
         out.append(f"- 人工接管（{_esc(exp['exit']['source_step'])}）：{_esc(exp['action_required'])}")
+    out += _render_evidence_md_table(exp.get("verdict_evidence") or [])
     out += ["", "## 覆盖（仅基于本次实际观察与已声明状态模型）", "",
-           f"- 已声明状态 {len(cov['declared'])} 个，本次到达 {len(cov['visited_declared'])} 个：{cov['visited_declared']}",
-           f"- 未到达的已声明状态：{cov['unvisited_declared']}",
-           f"- 观察到的未声明页面签名：{cov['unknown_states']}", f"- {cov['disclaimer']}", "",
-           "## 迁移", "", "| ID | 从 | 动作 | 到 | 证据 |", "|---|---|---|---|---|"]
+            f"- 已声明状态 {len(cov['declared'])} 个，本次到达 {len(cov['visited_declared'])} 个：{cov['visited_declared']}",
+            f"- 未到达的已声明状态：{cov['unvisited_declared']}",
+            f"- 观察到的未声明页面签名：{cov['unknown_states']}", f"- {cov['disclaimer']}", "",
+            "## 迁移", "", "| ID | 从 | 动作 | 到 | 证据 |", "|---|---|---|---|---|"]
     for t in exp["transitions"]:
+        after_obs = t.get("obs_after")
+        after_link = f"[{after_obs}](obs/{after_obs}/screen.png)" if after_obs else "—"
         out.append(f"| {t['id']} | {t['from']} | 点击「{_esc(t['label'])}」 | {t['to']}{'' if t['to_declared'] else '（未声明）'} "
-                   f"| {t['obs_before']} → {t['obs_after']} |")
+                   f"| {t['obs_before']} → {after_link} |")
     sup = [s for s in exp["skipped"] if s.get("supervised")]
     if sup:
         out += ["", "## 控车/运动入口（自动探索不点，交给有人监护的 act 单步或回归用例）", ""]
@@ -365,4 +407,109 @@ def render_exploration(exp: dict) -> str:
     out += ["", "## 被策略跳过的动作", ""] + [f"- `{s['state']}`「{_esc(s['label'])}」：{_esc(s['reason'])}"
                                             for s in exp["skipped"] if not s.get("supervised")]
     out += ["", "## 异常 / 未知", ""] + ([f"- {_esc(a)}" for a in exp["anomalies"]] or ["- 无"])
-    return "\n".join(out) + "\n"
+    if isinstance(exp.get("metrics"), dict):
+        m = exp["metrics"]
+        shots = m.get("screenshots") or {}
+        out += ["", "## 轻量维测摘要", "",
+                f"- 总耗时 {m.get('total_ms', 0) / 1000:.2f}s；观测 {m.get('obs_count', 0)} 次；"
+                f"结论截图就绪 {m.get('verdict_screenshots_ok', 0)}/{m.get('verdict_evidence_count', 0)}；"
+                f"截图 ok={shots.get('ok', 0)} / withheld={shots.get('withheld', 0)} / error={shots.get('error', 0)}"]
+    out += ["", "原始证据：`exploration.json`、`events.jsonl`、`obs/*/` 与同目录 `report.html`（离线单文件报告，严禁上传 GitHub）。", ""]
+    return "\n".join(out)
+
+
+def render_suite(summary: dict) -> str:
+    """Render a Markdown summary report for a suite execution."""
+    counts = summary.get("counts") or {}
+    out = [
+        f"# 用例集回归报告：{summary.get('suite')}", "",
+        f"**运行 ID**：`{summary.get('suite_run')}` · **完成状态**：{'已完成' if summary.get('completed') else '因人工接管提前暂停'}", "",
+    ]
+    if summary.get("action_required"):
+        out.append(f"> **需要人工接管**：{_esc(summary['action_required'])}\n")
+    out += [
+        "| 统计项 | 数量 |", "|---|---|",
+        f"| 通过 (`passed`) | {counts.get('passed', 0)} |",
+        f"| 失败 (`failed`) | {counts.get('failed', 0)} |",
+        f"| 执行错误 (`error`) | {counts.get('error', 0)} |",
+        f"| 阻塞 (`blocked`) | {counts.get('blocked', 0)} |",
+        f"| 待确认 (`pending`) | {counts.get('pending', 0)} |",
+        f"| 不涉及 (`not_applicable`) | {counts.get('not_applicable', 0)} |",
+        f"| 未执行 (`not_run`) | {counts.get('not_run', 0)} |",
+    ]
+    if isinstance((summary.get("metrics") or {}).get("total_ms"), (int, float)):
+        out.append(f"| 总耗时 | {summary['metrics']['total_ms'] / 1000:.2f}s |")
+    out += [
+        "", "## 用例执行明细", "",
+        "| # | 用例 | 设备 | 结论 | 归属 | 耗时 | 结论截图 | 子报告 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for idx, row in enumerate(summary.get("results") or [], 1):
+        rid = row.get("run_id") or ""
+        ev_list = row.get("verdict_evidence") or []
+        lead = next((e for e in ev_list if e.get("screenshot_status") == "ok" and e.get("screenshot")),
+                    ev_list[0] if ev_list else None)
+        if lead and lead.get("screenshot_status") == "ok" and lead.get("screenshot"):
+            shot_rel = f"../{rid}/{lead['screenshot']}"
+            shot_cell = f"[{_esc(lead.get('obs_id') or 'screen.png')}]({shot_rel})"
+        elif lead:
+            shot_cell = f"无图（{_esc(lead.get('screenshot_status'))}）"
+        else:
+            shot_cell = "—"
+        dur_ms = (row.get("metrics") or {}).get("total_ms")
+        dur_cell = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
+        rep_links = f"[MD](../{rid}/report.md) / [HTML](../{rid}/report.html)" if rid else "—"
+        out.append(f"| {idx} | `{_esc(row.get('case'))}` | `{_esc(row.get('device') or '—')}` "
+                   f"| **{RESULT.get(row.get('verdict'), _esc(row.get('verdict')))}** "
+                   f"| {_esc(row.get('attribution') or '—')} | {dur_cell} | {shot_cell} | {rep_links} |")
+    if summary.get("not_run"):
+        out += ["", "## 未执行用例", ""]
+        out += [f"- `{_esc(x.get('case'))}`（设备 `{_esc(x.get('device') or '—')}`）" for x in summary["not_run"]]
+    out += _render_evidence_md_table(summary.get("verdict_evidence") or [])
+    out += ["", "原始证据：`suite_summary.json`、`events.jsonl` 与同目录 `report.html`（离线单文件报告，严禁上传 GitHub）。", ""]
+    return "\n".join(out)
+
+
+def render_session(summary: dict) -> str:
+    """Render a Markdown exploration report for an interactive observe/act session."""
+    ident = summary.get("identity") or {}
+    counts = summary.get("counts") or {}
+    out = [
+        f"# 探索会话报告：{summary.get('session')}", "",
+        f"**结论：{_esc(summary.get('label') or summary.get('verdict'))}**（`{_esc(summary.get('verdict'))}`）", "",
+    ]
+    if summary.get("goal"):
+        out.append(f"> 探索目标：{_esc(summary['goal'])}\n")
+    out += [
+        "| 项 | 值 |", "|---|---|",
+        f"| APP | `{_esc(ident.get('app'))}` (`{_esc(ident.get('bundle'))}`) |",
+        f"| 设备 | `{_esc(ident.get('device'))}`（{_esc(ident.get('validation_level'))}） |",
+        f"| 观测 / 动作统计 | 观测 {counts.get('observe', 0)} · 通过 {counts.get('passed', 0)} · 失败 {counts.get('failed', 0)} · 阻塞 {counts.get('blocked', 0)} · 错误 {counts.get('error', 0)} |",
+    ]
+    out += _render_evidence_md_table(summary.get("verdict_evidence") or [])
+    out += [
+        "", "## 探索轨迹", "",
+        "| 序号 | 步骤/类型 | 动作与目标 | 状态 | 截图依据 | 说明 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for idx, row in enumerate(summary.get("trail") or [], 1):
+        if row.get("kind") == "observe":
+            shot = row.get("screenshot")
+            shot_cell = f"[{_esc(row.get('obs'))}]({shot})" if shot else f"`{_esc(row.get('obs'))}`（{_esc(row.get('screenshot_status'))}）"
+            out.append(f"| {idx} | `observe` | `{_esc(row.get('label') or 'observe')}` → `{_esc(row.get('state'))}` | 观测 | {shot_cell} | — |")
+        else:
+            tgt = row.get("select") or row.get("target") or row.get("point") or ""
+            sa = row.get("screenshot_after") or row.get("screenshot_before")
+            obs_pair = row.get("obs") or [None, None]
+            oid = obs_pair[1] or obs_pair[0] or "—"
+            shot_cell = f"[{_esc(oid)}]({sa})" if sa else f"`{_esc(oid)}`（{_esc(row.get('screenshot_status'))}）"
+            out.append(f"| {idx} | `{_esc(row.get('step') or row.get('kind'))}` | `{_esc(row.get('action'))}` `{_esc(tgt)}` "
+                       f"| `{_esc(row.get('bucket'))}` ({_esc(row.get('outcome'))}) | {shot_cell} | {_esc(row.get('reason') or '')} |")
+    if summary.get("ui_alerts"):
+        out += ["", "## 页面内异常提示（产品问题候选）", "", "| 观测 | 提示文字 | 截图 |", "|---|---|---|"]
+        for u in summary["ui_alerts"]:
+            sc = f"[screen.png]({u['screenshot']})" if u.get("screenshot") else "无图"
+            out.append(f"| `{_esc(u.get('obs'))}` | {_esc('；'.join(u.get('texts') or []))} | {sc} |")
+    out += ["", "原始证据：`events.jsonl`、`steps.jsonl`、`obs/*/` 与同目录 `report.html`（离线单文件报告，严禁上传 GitHub）。", ""]
+    return "\n".join(out)
+

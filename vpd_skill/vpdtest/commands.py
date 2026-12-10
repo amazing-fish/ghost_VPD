@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -11,14 +12,18 @@ from . import __version__, cases as case_mod, scope_inspection as scope_inspecti
 from .capability_runtime import validate_vin_tail
 from .case_readiness import readiness
 from .case_templates import build_case
+from .evidence import collect_session_evidence
 from .execute import Executor
 from .experience import ExperienceStore
 from .explore import explore
+from .keep_awake import restore_keep_awake, validate_keep_awake_min
 from .knowledge import KnowledgeStore, import_repo_selectors
 from .login import login_app
 from .observe import RunStore, observation_number
 from .outcomes import PASSED
 from .params import Params
+from .report import render_session, render_suite
+from .report_html import render_session_html, render_suite_html
 from .review_routing import route
 from .runner import run_case
 from .session import (IDENTITY_KEYS, SessionMismatch, append_blocker, dispatched, effect_unknown, from_session, next_seq,
@@ -702,43 +707,164 @@ def _operation_conditions(steps: list, phase: str = "steps") -> list:
     return rows
 
 
+def _suite_counts(rows: list, not_run: list) -> dict:
+    counts = {"passed": 0, "failed": 0, "error": 0, "blocked": 0, "pending": 0, "not_applicable": 0, "not_run": len(not_run)}
+    for r in rows:
+        v = r.get("verdict")
+        if v in counts:
+            counts[v] += 1
+        else:
+            counts["pending"] += 1
+    return counts
+
+
+def _suite_evidence(rows: list) -> list[dict]:
+    out = []
+    for r in rows:
+        rid = r.get("run_id") or ""
+        cid = r.get("case") or ""
+        ev_list = r.get("verdict_evidence") or []
+        lead = next((e for e in ev_list if e.get("screenshot_status") == "ok" and e.get("screenshot")),
+                    ev_list[0] if ev_list else None)
+        if not lead:
+            continue
+        item = dict(lead)
+        item["role"] = f"{cid} ({r.get('verdict')})"
+        item["result"] = r.get("verdict") or lead.get("result")
+        if item.get("screenshot") and rid:
+            item["screenshot"] = f"../{rid}/{item['screenshot']}"
+        out.append(item)
+    return out
+
+
+def _write_suite_reports(sstore: RunStore, summary: dict) -> dict:
+    summary_path = sstore.dir / "suite_summary.json"
+    md_path = sstore.dir / "report.md"
+    html_path = sstore.dir / "report.html"
+    write_json(summary_path, summary)
+    md_path.write_text(render_suite(summary), encoding="utf-8")
+    html_path.write_text(render_suite_html(summary, sstore.dir), encoding="utf-8")
+    return {
+        "summary_json": str(summary_path),
+        "report": str(md_path),
+        "report_html": str(html_path),
+    }
+
+
 def cmd_suite(ws: Workspace, a) -> dict:
+    keep_awake_min = validate_keep_awake_min(getattr(a, "keep_awake", None))
+    restore_ka = bool(getattr(a, "restore_keep_awake", False))
     suite = ws.load_suite(a.suite)
     devices = a.device or [None]
     case_ids = [e["id"] if isinstance(e, dict) else e for e in suite["cases"]]
     case_mod.preflight_batch(ws, case_ids)  # 全成员先过闸，不能前几条已执行后才拒绝
     # 用例集进度写在自己的 events.jsonl（runs/suite-*），每条用例仍是独立的 run-* 目录
+    t_suite_start = time.monotonic()
+    started = now_iso()
     sstore = RunStore(ws.runs_dir, kind="suite")
     sstore.event("suite_start", suite=a.suite, total=len(suite["cases"]) * len(devices),
                  cases=[e["id"] if isinstance(e, dict) else e for e in suite["cases"]], devices=devices)
     rows = []
     plan = [(dev, entry) for dev in devices for entry in suite["cases"]]
-    for index, (dev, entry) in enumerate(plan):
-        cid = entry["id"] if isinstance(entry, dict) else entry
-        env = entry.get("env", {}) if isinstance(entry, dict) else {}
-        sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
-        # 授权与 run 同一语义：run_case 只授予用例自己申请的部分，监护人缺失时该用例阻塞
-        row = _run_brief(run_case(ws, cid, device_spec=dev, env=env, authorize=a.authorize,
-                                  supervisor=a.supervisor, require_asset_review=True))
-        sstore.event("case_done", case=cid, device=dev, run_id=row["run_id"], verdict=row["verdict"])
-        rows.append(row)
-        if row.get("action_required"):
-            not_run = [{"case": e["id"] if isinstance(e, dict) else e, "device": d}
-                       for d, e in plan[index + 1:]]
-            sstore.event("suite_end", verdicts=[r["verdict"] for r in rows], completed=False,
-                         action_required=row["action_required"], not_run=not_run)
-            return {"suite": a.suite, "suite_run": sstore.run_id, "results": rows,
-                    "action_required": row["action_required"], "completed": False, "not_run": not_run}
-    sstore.event("suite_end", verdicts=[r["verdict"] for r in rows], completed=True, not_run=[])
-    return {"suite": a.suite, "suite_run": sstore.run_id, "results": rows, "completed": True, "not_run": []}
+    applied_ka: dict[Optional[str], dict] = {}
+    suite_ka: Optional[dict] = None
+    halted_action_required = None
+    not_run: list = []
+    try:
+        for index, (dev, entry) in enumerate(plan):
+            cid = entry["id"] if isinstance(entry, dict) else entry
+            env = entry.get("env", {}) if isinstance(entry, dict) else {}
+            sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
+            # 授权与 run 同一语义：run_case 只授予用例自己申请的部分，监护人缺失时该用例阻塞
+            row = _run_brief(run_case(ws, cid, device_spec=dev, env=env, authorize=a.authorize,
+                                      supervisor=a.supervisor, require_asset_review=True,
+                                      keep_awake_min=keep_awake_min, restore_screen_off=False))
+            row["device"] = dev or ws.config.get("device")
+            ka = row.get("keep_awake")
+            if isinstance(ka, dict):
+                if suite_ka is None or ka.get("applied"):
+                    suite_ka = dict(ka)
+                if ka.get("applied") and dev not in applied_ka:
+                    applied_ka[dev] = ka
+            sstore.event("case_done", case=cid, device=dev, run_id=row["run_id"], verdict=row["verdict"])
+            rows.append(row)
+            if row.get("action_required"):
+                halted_action_required = row["action_required"]
+                not_run = [{"case": e["id"] if isinstance(e, dict) else e, "device": d}
+                           for d, e in plan[index + 1:]]
+                break
+    finally:
+        if restore_ka and applied_ka:
+            restores = {}
+            for dev, rec in applied_ka.items():
+                try:
+                    restores[str(dev or "default")] = restore_keep_awake(ws.device(dev), sstore, rec, source="suite")
+                except Exception as exc:
+                    restores[str(dev or "default")] = {"status": "error", "restored": False, "error": str(exc)}
+            if isinstance(suite_ka, dict):
+                suite_ka["restore"] = restores
+
+    completed = halted_action_required is None
+    counts = _suite_counts(rows, not_run)
+    suite_ev = _suite_evidence(rows)
+    total_ms = int(round((time.monotonic() - t_suite_start) * 1000.0))
+    metrics = {
+        "schema_version": 1,
+        "total_ms": total_ms,
+        "cases_total": len(plan),
+        "cases_executed": len(rows),
+        "cases_not_run": len(not_run),
+        "verdict_evidence_count": len(suite_ev),
+        "verdict_screenshots_ok": sum(1 for e in suite_ev if e.get("screenshot_status") == "ok"),
+    }
+    summary = {
+        "suite": a.suite,
+        "suite_run": sstore.run_id,
+        "started": started,
+        "finished": now_iso(),
+        "completed": completed,
+        "counts": counts,
+        "results": rows,
+        "not_run": not_run,
+        "verdict_evidence": suite_ev,
+        "metrics": metrics,
+        **({"keep_awake": suite_ka} if suite_ka is not None else {}),
+        **({"action_required": halted_action_required} if halted_action_required else {}),
+    }
+    paths = _write_suite_reports(sstore, summary)
+    sstore.event("suite_end", verdicts=[r["verdict"] for r in rows], completed=completed,
+                 **({"action_required": halted_action_required} if halted_action_required else {}),
+                 not_run=not_run)
+    out = {
+        "suite": a.suite,
+        "suite_run": sstore.run_id,
+        "results": rows,
+        "completed": completed,
+        "not_run": not_run,
+        "counts": counts,
+        "metrics": metrics,
+        **paths,
+        **({"keep_awake": suite_ka} if suite_ka is not None else {}),
+        **({"action_required": halted_action_required} if halted_action_required else {}),
+    }
+    return out
 
 
 def cmd_explore(ws: Workspace, a) -> dict:
-    exp = explore(ws, a.app, a.start, a.device, a.budget, a.goal or "", a.prefer)
-    return {"run_id": exp["run_id"], "exit": exp["exit"], "coverage": exp["coverage"],
+    exp = explore(ws, a.app, a.start, a.device, a.budget, a.goal or "", a.prefer,
+                  keep_awake_min=getattr(a, "keep_awake", None),
+                  restore_screen_off=bool(getattr(a, "restore_keep_awake", False)))
+    return {"run_id": exp["run_id"], "verdict": (exp.get("verdict") or {}).get("verdict"),
+            "label": (exp.get("verdict") or {}).get("label"),
+            "exit": exp["exit"], "coverage": exp["coverage"],
             **({"action_required": exp["action_required"]} if exp.get("action_required") else {}),
             "transitions": [{k: t[k] for k in ("id", "from", "label", "to", "to_declared")} for t in exp["transitions"]],
-            "skipped": len(exp["skipped"]), "anomalies": exp["anomalies"], "report": str(Path(exp["dir"]) / "report.md")}
+            "skipped": len(exp["skipped"]), "anomalies": exp["anomalies"],
+            "verdict_evidence": exp.get("verdict_evidence") or [],
+            **({"keep_awake": exp["keep_awake"]} if exp.get("keep_awake") is not None else {}),
+            **({"metrics": exp["metrics"]} if exp.get("metrics") else {}),
+            "report": str(Path(exp["dir"]) / "report.md"),
+            "report_html": str(Path(exp["dir"]) / "report.html")}
 
 
 def cmd_case(ws: Workspace, a) -> dict:
@@ -833,7 +959,33 @@ def cmd_session(ws: Workspace, a) -> dict:
     sdir = _session_dir(ws, a.session)
     if not (sdir / "events.jsonl").exists():
         raise FileNotFoundError(f"没有会话 {sdir}")
-    return summarize(trail(sdir))
+    tr = trail(sdir)
+    base = summarize(tr)
+    ev = collect_session_evidence(tr, sdir)
+    out = {
+        **base,
+        "verdict": ev["verdict"],
+        "label": ev["label"],
+        "counts": ev["counts"],
+        "trail": ev["trail"],
+        "ui_alerts": ev["ui_alerts"],
+        "verdict_evidence": ev["verdict_evidence"],
+        "metrics": ev["metrics"],
+    }
+    goal = getattr(a, "goal", None)
+    if goal:
+        out["goal"] = goal
+    # 截断尾行会话保持只读核验，避免破坏现场；健康会话默认产出双态探索报告
+    if not tr.get("truncated_tail") and not getattr(a, "no_report", False):
+        md_path = sdir / "report.md"
+        html_path = sdir / "report.html"
+        json_path = sdir / "session_report.json"
+        write_json(json_path, out)
+        md_path.write_text(render_session(out), encoding="utf-8")
+        html_path.write_text(render_session_html(out, sdir), encoding="utf-8")
+        out["report"] = str(md_path)
+        out["report_html"] = str(html_path)
+    return out
 
 
 def cmd_knowledge(ws: Workspace, a) -> dict:

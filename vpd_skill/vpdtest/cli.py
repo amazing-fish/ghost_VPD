@@ -164,21 +164,29 @@ def build_parser() -> argparse.ArgumentParser:
                    help="测试结束时尝试恢复覆盖前的熄屏时间（默认保持至自动超时，避免连续命令间隙锁屏）")
     r.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
 
-    s = sub.add_parser("suite", help="执行用例集")
+    s = sub.add_parser("suite", help="执行用例集并产出双态汇总报告（MD+HTML）")
     s.add_argument("suite")
     s.add_argument("--device", action="append")
     s.add_argument("--authorize", nargs="*", default=[],
                    help="同 run：授予的副作用对集合内每条用例生效，但每条用例只拿到自己申请的那部分")
     s.add_argument("--supervisor", help="同 run：授予 vehicle_motion/vehicle_control 时必填")
+    s.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
+                   help="开始套件后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
+    s.add_argument("--restore-keep-awake", action="store_true",
+                   help="套件结束时尝试恢复覆盖前的熄屏时间")
     s.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
 
-    e = sub.add_parser("explore", help="在允许的页面、动作和预算内探索")
+    e = sub.add_parser("explore", help="在允许的页面、动作和预算内探索并产出双态报告（MD+HTML）")
     e.add_argument("--app", default="motor_hm")
     e.add_argument("--start", required=True)
     e.add_argument("--device")
     e.add_argument("--budget", type=int, default=30)
     e.add_argument("--goal")
     e.add_argument("--prefer", nargs="*", help="优先尝试包含这些文字的元素（Agent 的路径选择）")
+    e.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
+                   help="开始探索后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
+    e.add_argument("--restore-keep-awake", action="store_true",
+                   help="探索结束时尝试恢复覆盖前的熄屏时间")
 
     cs = sub.add_parser("case", help="用例 lint / 探索转候选 / 晋级")
     csub = cs.add_subparsers(dest="case_cmd", required=True)
@@ -238,8 +246,10 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--basis", required=True)
     x.add_argument("--allow-offline", action="store_true")
 
-    ss = sub.add_parser("session", help="查看 observe/act 会话的完整轨迹")
+    ss = sub.add_parser("session", help="查看 observe/act 探索会话轨迹并产出双态报告（MD+HTML）")
     ss.add_argument("session")
+    ss.add_argument("--goal", help="可选：写入会话探索报告的目标说明")
+    ss.add_argument("--no-report", action="store_true", help="仅输出 JSON 摘要，不落盘 report.md / report.html")
 
     k = sub.add_parser("knowledge", help="知识条目管理")
     ksub = k.add_subparsers(dest="k_cmd", required=True)
