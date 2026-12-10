@@ -1,0 +1,158 @@
+{
+  "id": "TC-QK-253",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-UI-35 L0)：VPD 首页快捷算路（沿途找车位，免控车通用态）",
+  "goal": "进入 VPD 首页点击快捷算路区域「沿途找车位」发起算路，核验进入算路结果卡片（兼容正常车与故障车），绝不点「开始」控车",
+  "purpose": "覆盖 10 月基线 OCT-UI-35（快捷算路显示，L0）。延续 DEC-214 裁定（沿途找车位属 route_planning 算路，唤醒车辆无需额外授权），解绑历史 TC-QK-214 对 F03 故障态的强依赖，绑定 K-QK-014 与候选泛化判据 K-QK-W1-UI35（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区（兼容正常健康车与 VPD 故障态车辆）",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号；算路可能唤醒车辆，全程不点击「开始」",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection",
+    "route_planning"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后留存 VPD 首页快捷算路入口观测帧"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_find_along",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "点击快捷算路区域「沿途找车位」发起免控车算路（DEC-214）"
+    },
+    {
+      "id": "S3",
+      "action": "monitor",
+      "duration_s": 45,
+      "interval_s": 3,
+      "until_text": "泊入沿途最近空车位|开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败",
+      "watch": {
+        "result": "泊入沿途最近空车位|开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败"
+      },
+      "desc": "等待快捷算路任务结果卡片终态（兼容正常车与故障车，严禁点击开始）"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S1",
+      "type": "target_present",
+      "target": "qk_find_along",
+      "desc": "VPD 首页快捷算路区域可见「沿途找车位」入口",
+      "oracle_refs": [
+        "K-QK-014",
+        "K-QK-W1-UI35"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S3",
+      "type": "text_present_any",
+      "any": [
+        "泊入沿途最近空车位",
+        "开始",
+        "泊车代驾辅助暂不可用",
+        "VPD功能故障",
+        "系统功能启动失败"
+      ],
+      "desc": "点击快捷算路后呈现算路任务结果卡片或明确的不可用结果态",
+      "oracle_refs": [
+        "K-QK-014",
+        "K-QK-W1-UI35"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S3",
+      "type": "text_absent",
+      "text": "暂停",
+      "exact": true,
+      "desc": "安全护栏：仅止步于算路结果，未激活车辆运动",
+      "oracle_refs": [
+        "K-QK-014",
+        "K-QK-W1-UI35"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出算路任务页（不触碰开始/退出任务等控车按钮）"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-014",
+      "use": "已确认判据：沿途找车位属算路且唤醒车辆无需额外授权",
+      "applicability": "applies",
+      "rationale": "2026-12-08 DEC-214 裁定确认。",
+      "steps": [
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "id": "K-QK-006",
+      "use": "已确认领域规则：算路唤醒/上电车辆无需额外授权",
+      "applicability": "applies",
+      "rationale": "2026-12-08 DEC-214 裁定确认。",
+      "steps": [
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "id": "K-QK-W1-UI35",
+      "use": "候选泛化判据（待确认）：将快捷算路结果判定泛化至健康车与故障车",
+      "applicability": "unknown",
+      "rationale": "解绑历史 F03 故障前提，待维护者 Mode A 签字确认后方产生 pass/fail。",
+      "steps": [
+        "S1",
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-35（快捷算路显示，L0）；DEC-214"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-35（L0）"
+    }
+  ]
+}

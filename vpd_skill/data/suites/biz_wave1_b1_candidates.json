@@ -1,0 +1,18 @@
+{
+  "id": "biz_wave1_b1_candidates",
+  "track": "business",
+  "role": "business_vpd_core",
+  "desc": "Wave 1 (B1 10 行非控车基线扩面) 候选集：1:1 映射 10 月基线 OCT-UI-04/20/34/35/38 与 OCT-RT-01/03/04/05/06（含 7 条 L0、2 条 L1、1 条 L2），全部采用 vpd_ready 能力前置与参数化运行数据，用于推动基线覆盖从 10/150 跃升至 20/150 并支撑 v0.4 对外发布。",
+  "cases": [
+    "TC-QK-250",
+    "TC-QK-251",
+    "TC-QK-252",
+    "TC-QK-253",
+    "TC-QK-254",
+    "TC-QK-255",
+    "TC-QK-256",
+    "TC-QK-242",
+    "TC-QK-257",
+    "TC-QK-258"
+  ]
+}

@@ -121,3 +121,18 @@
 1. **[PR #385](https://github.com/amazing-fish/ghost_VPD/pull/385)（[`c87bc749`](https://github.com/amazing-fish/ghost_VPD/commit/c87bc749b065d24053be6021cc1e3f00941687bb)）**：交付 `keep_awake.py`（`run` 在 preflight+解锁通过后默认自动设置熄屏覆盖 `15 min = 900000 ms > 10min`，支持 `--keep-awake` / `--restore-keep-awake` 并防锁屏 `10000ms` 误回写）、`evidence.py`（单源四态 `verdict_evidence` 截图依据 + 轻量 `metrics` 埋点；修复 `preflight-blocked` 丢观测、清理回桌面冲掉终态图及最新 `observation.json` 损坏回退）、`report_html.py`（零 CDN 单文件离线 HTML 含内联截图与本地留存红线）及 `RunDiagnostic` 异常兜底报告。
 2. **[PR #386](https://github.com/amazing-fish/ghost_VPD/pull/386)（[`d44443d2`](https://github.com/amazing-fish/ghost_VPD/commit/d44443d22fe432ed6fd93ab1a4d63162f318f1cc)）**：补齐 `suite` 汇总双态报告（`suite_summary.json` + `report.md` + `report.html`，含 `action_required` 暂停 `not_run` 与逐例结论截图）、`explore` 息屏保活 / `preflight_blocked` 截图取证 / 四态结论映射，以及 `session` 交互探索双态报告（`truncated_tail` 严守只读）。
 3. **交接至工作机收口与 Wave 1**：待工作机当前执行完成后合并验关 `#376/#344/#377`、`TC-QK-242` v7（收口 `#135`）并抽验真机双态图文报告与 >10min 息屏保活；随后进入 **Wave 1（`B1` 10 行非控车扩面，覆盖 `10/150 → 20/150`，L0 `4 → 11`）** 并签发对外 **v0.4 Skill**。重型维测看板、历史趋势与同步录屏回放继续按计划归入后续 Console 阶段。
+
+---
+
+## 9. 2026-12-10 Wave 1 启动（`B1` 10 行全参数化资产包）与 Wave 0 关键决策复核
+
+按维护者「直接启动 Wave 1，并确认 Wave 0 是否存在关键决策项」指令，云端已完成 **Wave 1 (`B1` 10 行非控车基线扩面)** 参数化资产与候选判据建档，并完成 Wave 0 遗留决策项复核：
+
+1. **Wave 1 `B1` 10 行 1:1 映射建档（零历史回归破坏、全量 `vpd_ready` 能力前置）**：
+   - 新建 9 条参数化 `draft` 用例 `TC-QK-250`~`TC-QK-258`（配已有全参数化 `TC-QK-242` v7），在 `data/suites/biz_wave1_b1_candidates.json` 与 `data/case_roles.json` 中 1:1 绑定 10 月基线 `OCT-UI-04/20/34/35/38` 与 `OCT-RT-01/03/04/05/06`（含 7 条 L0、2 条 L1、1 条 L2），`capability_adopted_cases` 从 `3/43` 跃升至 **`12/52`**，且零改动既有 F03 历史用例与 `11` 条已批准回归资产。
+   - 新增 6 项泛化/限定作用域目标（`targets.json` 诚实标注 `status: unverified` 待首跑校准）及 `runtime_data.py` 对 `target_floor` 参数的 XPath 注入 fail-closed 护栏。
+   - 新增 8 条 `unconfirmed` 候选产品判据 `K-QK-W1-UI20/UI34/UI35/UI38` 与 `K-QK-W1-RT01/RT03/RT05/RT06`（严格不越权自确认，离线回放诚实输出 `pending`）；`TC-QK-250`（`OCT-UI-04`）与 `TC-QK-242`（`OCT-RT-04`）已直接复用已确认判据 `K-QK-013`/`K-QK-TC-004`/`K-QK-IDX-242`。
+2. **Wave 0 关键决策项复核（3 项，不阻塞 Wave 1 云端建档，需随 Mode A 统一拍板）**：
+   - **W0-DEC-1（熄屏保活恢复与交互命令覆盖）**：因实机历史（`#136`）多次复现 HarmonyOS `power-shell timeout -r` 报 `Restore screen off time failed`，当前默认结束不恢复（保持 15 min）属安全设计；需确认是否维持该默认策略，并评估是否将 `keep_awake` 同步补入交互单步命令 `observe`/`act`。
+   - **W0-DEC-2（v0.4 发布放行门槛边界）**：确认 `#343`（启境等 Image 车名）列为 v0.4 已知限制转 v0.5，并拍板 `#64`（未登录态一键登录现场闭环）是否列为 v0.4 放行必验项。
+   - **W0-DEC-3（版本标识升级时机与大套件 HTML 体积）**：`SKILL.md` 仍标 `v0.1`，建议待 Wave 1 真机验收收口切 v0.4 tag 时统一升级；单文件 HTML 暂保持原图 PNG 内联保真。

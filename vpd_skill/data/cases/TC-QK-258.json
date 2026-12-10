@@ -1,0 +1,188 @@
+{
+  "id": "TC-QK-258",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-RT-06 L0)：搜索结果右侧点击「路线/去这里」直接算路（免控车参数化）",
+  "goal": "在搜索页搜索指定车位后点击该结果行右侧「路线/去这里」发起直接算路，核验到达含目标车位的算路结果卡片，绝不点击「开始」",
+  "purpose": "覆盖 10 月基线 OCT-RT-06（直接算路，L0）。全面参数化 vin_tail / spot_query / spot_title / poi_id 并通过 qk_search_poi_route_btn 严格限定同行点击，解绑历史 TC-QK-219 对 L1-A43 与 F03 故障车的硬编码，绑定候选判据 K-QK-W1-RT06（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区（兼容正常健康车与故障态车辆）",
+    "本轮通过 --data vin_tail=<后6位> --data spot_query=<车位检索词> --data spot_title=<目标车位标题> --data poi_id=<实体POI编号> 传入参数",
+    "算路过程可能唤醒车辆（按 DEC-214 属任务策略许可无需额外授权），全程严禁点击「开始」激活车辆运动",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    },
+    "spot_query": {
+      "runtime": true
+    },
+    "spot_title": {
+      "runtime": true
+    },
+    "poi_id": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection",
+    "route_planning"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "tap",
+      "target": "qk_search_entry",
+      "timeout_s": 10,
+      "critical": true,
+      "expect_state": "qk_spot_search",
+      "desc": "从 VPD 首页进入搜索二级页面"
+    },
+    {
+      "id": "S2",
+      "action": "input",
+      "target": "qk_search_input",
+      "text": "${var:spot_query}",
+      "clear": true,
+      "require_empty_after_clear": true,
+      "submit_enter": true,
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "清空搜索框后输入目标车位检索词并 ENTER 提交检索"
+    },
+    {
+      "id": "S3",
+      "action": "wait",
+      "duration_s": 3,
+      "desc": "等待目标车位结果行稳定渲染"
+    },
+    {
+      "id": "S4",
+      "action": "tap",
+      "target": "qk_search_poi_route_btn",
+      "target_params": {
+        "poi_id": "${var:poi_id}"
+      },
+      "timeout_s": 12,
+      "critical": true,
+      "desc": "点击指定 POI 搜索结果行右侧「路线/去这里」直接发起算路（不控车）"
+    },
+    {
+      "id": "S5",
+      "action": "monitor",
+      "duration_s": 45,
+      "interval_s": 3,
+      "until_text": "开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败",
+      "watch": {
+        "result": "开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败"
+      },
+      "desc": "等待直接算路结果卡片终态（兼容健康车与故障车，严禁点击开始）"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S3",
+      "type": "state_is",
+      "state": "qk_spot_search",
+      "desc": "发起直接算路前确认位于搜索页且检索词已提交",
+      "oracle_refs": [
+        "K-QK-W1-RT06"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S5",
+      "type": "text_present",
+      "text": "${var:spot_title}",
+      "exact": true,
+      "desc": "算路结果卡片呈现所选目标车位标题",
+      "oracle_refs": [
+        "K-QK-W1-RT06"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S5",
+      "type": "text_present_any",
+      "any": [
+        "开始",
+        "泊车代驾辅助暂不可用",
+        "VPD功能故障",
+        "系统功能启动失败"
+      ],
+      "desc": "直接算路到达明确的结果卡片态（健康车可激活态或故障不可用态）",
+      "oracle_refs": [
+        "K-QK-W1-RT06"
+      ]
+    },
+    {
+      "id": "A4",
+      "at": "S5",
+      "type": "text_absent",
+      "text": "暂停",
+      "exact": true,
+      "desc": "安全护栏：未激活车辆运动（不出现运动中暂停态）",
+      "oracle_refs": [
+        "K-QK-W1-RT06"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出算路结果页（绝不点击开始）"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-006",
+      "use": "已确认领域规则：算路可能唤醒车辆，属任务范围许可无需额外授权",
+      "applicability": "applies",
+      "rationale": "2026-12-08 DEC-214 裁定确认。",
+      "steps": [
+        "S4",
+        "S5"
+      ]
+    },
+    {
+      "id": "K-QK-W1-RT06",
+      "use": "候选判据（待确认）：搜索结果直接算路到达含目标车位的结果卡片且不控车",
+      "applicability": "unknown",
+      "rationale": "对应 OCT-RT-06（L0）与 #136 A01；未获维护者 confirm 前断言诚实返回 pending。",
+      "steps": [
+        "S3",
+        "S4",
+        "S5"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-06（L0）"
+    }
+  ]
+}

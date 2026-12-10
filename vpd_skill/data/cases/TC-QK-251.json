@@ -1,0 +1,139 @@
+{
+  "id": "TC-QK-251",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-UI-20 L0)：VPD 首页楼层控件切换楼层（参数化）",
+  "goal": "进入多层 VPD 地图首页后，读取楼层控件组并点击指定目标楼层，验证楼层控件选中态成功切换",
+  "purpose": "覆盖 10 月基线 OCT-UI-20（VPD图切换楼层，L0）控制层子范围。通过 vpd_ready 与 --data target_floor=<楼层> 参数化执行，绑定候选判据 K-QK-W1-UI20（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于多层支持 VPD 园区（如包含 L1/B1）",
+    "本轮通过 --data vin_tail=<后6位> --data target_floor=<目标非当前楼层，如B1> 传入参数",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    },
+    "target_floor": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "read",
+      "target": "qk_home_floor_group",
+      "read_scope": "self",
+      "measure": "initial_floors",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "进入 VPD 首页后读取多楼层控件组文本，确认存在多层入口"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_home_floor_btn",
+      "target_params": {
+        "target_floor": "${var:target_floor}"
+      },
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "点击楼层控件组中的参数化目标楼层按钮"
+    },
+    {
+      "id": "S3",
+      "action": "read",
+      "target": "qk_home_floor_selected_btn",
+      "target_params": {
+        "target_floor": "${var:target_floor}"
+      },
+      "read_scope": "self",
+      "measure": "selected_floor",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "核验目标楼层按钮已切换为选中态并读取其文本"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S1",
+      "type": "value_present",
+      "pattern": ".+\\s+.+",
+      "desc": "切换前多楼层控件组至少包含两个楼层标签",
+      "oracle_refs": [
+        "K-QK-W1-UI20"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S3",
+      "type": "value_present",
+      "pattern": "[A-Za-z0-9层-]+",
+      "desc": "点击目标楼层后，该楼层在楼层控件组中呈选中态",
+      "oracle_refs": [
+        "K-QK-W1-UI20"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S3",
+      "type": "text_absent",
+      "text": "停车场信息加载失败",
+      "exact": false,
+      "desc": "切换楼层后页面保持正常，无加载失败提示",
+      "oracle_refs": [
+        "K-QK-W1-UI20"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出 VPD 首页"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-W1-UI20",
+      "use": "候选判据（待确认）：多层首页点击目标楼层后选中态切换且无报错",
+      "applicability": "unknown",
+      "rationale": "对应 OCT-UI-20 与 #136 C15；未获维护者 confirm 前断言诚实返回 pending。",
+      "steps": [
+        "S1",
+        "S2",
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-20（VPD图切换楼层，L0）；Issue #136 C15"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-20（L0）"
+    }
+  ]
+}

@@ -12,7 +12,7 @@ _FLOW_RUNTIME_PARAMS = {
     "switch_vehicle": frozenset({"vin_tail"}),
     "restore_k89_a207_stair": frozenset({"vin_tail", "spot_query", "spot_title", "poi_id"}),
 }
-_TARGET_RUNTIME_PARAMS = frozenset({"parking_area", "spot_title", "poi_id"})
+_TARGET_RUNTIME_PARAMS = frozenset({"parking_area", "spot_title", "poi_id", "target_floor"})
 
 
 def declarations(case):

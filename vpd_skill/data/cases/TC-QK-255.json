@@ -1,0 +1,158 @@
+{
+  "id": "TC-QK-255",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-RT-01 L1)：搜索页按真实车位号检索并核对同行结果（参数化）",
+  "goal": "进入 VPD 搜索页输入本园区真实车位号提交检索，核验结果列表展示匹配该车位号、所属楼层及同行路线入口",
+  "purpose": "覆盖 10 月基线 OCT-RT-01（搜索车位号，L1）。去硬编码并全面参数化 vin_tail / spot_code_query / spot_code_floor（同时可用于本层与未加载楼层车位号传参复跑），启用 clear + submit_enter 检索收敛，绑定候选判据 K-QK-W1-RT01（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> --data spot_code_query=<真实车位号> --data spot_code_floor=<预期楼层，如B1层或L1层> 传入参数",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    },
+    "spot_code_query": {
+      "runtime": true
+    },
+    "spot_code_floor": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "tap",
+      "target": "qk_search_entry",
+      "timeout_s": 10,
+      "critical": true,
+      "expect_state": "qk_spot_search",
+      "desc": "从 VPD 首页点击搜索框进入搜索二级页面"
+    },
+    {
+      "id": "S2",
+      "action": "input",
+      "target": "qk_search_input",
+      "text": "${var:spot_code_query}",
+      "clear": true,
+      "require_empty_after_clear": true,
+      "submit_enter": true,
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "清空搜索框后输入本轮参数化车位号并 ENTER 提交检索"
+    },
+    {
+      "id": "S3",
+      "action": "wait",
+      "duration_s": 3,
+      "desc": "等待车位号搜索结果列表稳定渲染"
+    },
+    {
+      "id": "S4",
+      "action": "read",
+      "target": "qk_search_query_matched_spot_row",
+      "read_scope": "self",
+      "measure": "matched_spot_row",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "读取命中当前车位号查询词且含同行路线入口的可见结果实体行"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S3",
+      "type": "state_is",
+      "state": "qk_spot_search",
+      "desc": "检索终态仍位于搜索页",
+      "oracle_refs": [
+        "K-QK-W1-RT01"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S3",
+      "type": "target_text_equals",
+      "target": "qk_search_input",
+      "expected": "${var:spot_code_query}",
+      "desc": "搜索输入框实际值与本轮注入车位号一致",
+      "oracle_refs": [
+        "K-QK-W1-RT01"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S4",
+      "type": "value_present",
+      "pattern": ".+(路线|去这里).*",
+      "desc": "匹配车位号的实体结果行包含同行路线/去这里入口",
+      "oracle_refs": [
+        "K-QK-W1-RT01"
+      ]
+    },
+    {
+      "id": "A4",
+      "at": "S4",
+      "type": "text_present",
+      "text": "${var:spot_code_floor}",
+      "exact": true,
+      "within": "qk_search_query_matched_spot_row",
+      "desc": "匹配结果行内同时展示预期所属楼层（跨园区参数绑定）",
+      "oracle_refs": [
+        "K-QK-W1-RT01"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "tap",
+      "target": "qk_search_back",
+      "desc": "点击搜索页返回键退回 VPD 首页"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-W1-RT01",
+      "use": "候选判据（待确认）：按真实车位号检索命中同行车位、楼层与路线入口",
+      "applicability": "unknown",
+      "rationale": "对应 OCT-RT-01（L1）；未获维护者 confirm 前断言诚实返回 pending。",
+      "steps": [
+        "S2",
+        "S3",
+        "S4"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-01（搜索车位号，L1）"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-01（L1）"
+    }
+  ]
+}

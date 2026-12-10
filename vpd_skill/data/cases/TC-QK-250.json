@@ -1,0 +1,139 @@
+{
+  "id": "TC-QK-250",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-UI-04 L0)：进入 VPD 地图首页展示核验（参数化）",
+  "goal": "参数化选车后进入 VPD 首页，核验「泊车代驾」标题、「回自车」控件、搜索入口可见且无停车场信息加载失败提示",
+  "purpose": "覆盖 10 月基线 OCT-UI-04（进入VPD的地图，L0）。通过 requires_capabilities: vpd_ready 完成任意态进入并参数化 vin_tail，对齐已确认判据 K-QK-013 与 K-QK-TC-004，不依赖历史 F03 故障车硬编码。",
+  "preconditions": [
+    "乾崑 APP 已登录且绑定测试车辆支持 VPD、处于白名单支持园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号，前置由 vpd_ready 自动完成选车与进入 VPD 首页",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认处于 VPD 首页并采集终态观测帧"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S1",
+      "type": "state_is",
+      "state": "qk_vpd_home",
+      "desc": "终态处于 VPD 首页（排除加载中、充电退化卡与活动任务页）",
+      "oracle_refs": [
+        "K-QK-013",
+        "K-QK-TC-004"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S1",
+      "type": "target_present",
+      "target": "qk_search_entry",
+      "desc": "VPD 首页搜索入口可见",
+      "oracle_refs": [
+        "K-QK-013",
+        "K-QK-TC-004"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S1",
+      "type": "text_absent",
+      "text": "停车场信息加载失败",
+      "exact": false,
+      "desc": "不出现停车场信息加载失败占位提示",
+      "oracle_refs": [
+        "K-QK-013"
+      ]
+    },
+    {
+      "id": "A4",
+      "at": "S1",
+      "type": "text_present",
+      "text": "泊车代驾",
+      "exact": false,
+      "desc": "页面呈现「泊车代驾」标识",
+      "oracle_refs": [
+        "K-QK-TC-004"
+      ]
+    },
+    {
+      "id": "A5",
+      "at": "S1",
+      "type": "target_present",
+      "target": "qk_ego_view",
+      "desc": "地图「回自车」控件可见",
+      "oracle_refs": [
+        "K-QK-TC-004"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出 VPD 首页"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-013",
+      "use": "已确认判据：VPD 首页搜索入口可见且排除停车场信息加载失败",
+      "applicability": "applies",
+      "rationale": "复用已确认的首页健康进入判据 K-QK-013。",
+      "steps": [
+        "S1"
+      ]
+    },
+    {
+      "id": "K-QK-TC-004",
+      "use": "已确认判据：园区图加载后首页呈现泊车代驾、回自车与搜索入口",
+      "applicability": "applies",
+      "rationale": "直接对应 OCT-UI-04 预期「显示VPD图」的已确认最小树面断言。",
+      "steps": [
+        "S1"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-04（进入VPD的地图，L0）"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-04（L0）"
+    }
+  ]
+}

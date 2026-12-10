@@ -1,0 +1,115 @@
+{
+  "id": "TC-QK-254",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave 1 (OCT-UI-38 L0)：VPD 首页卡片底部车辆停泊位置展示（参数化）",
+  "goal": "在车辆停泊下电常态下进入 VPD 首页，上滑底部卡片露出「停泊位置」区域并核验楼层与车位号（若有）可读",
+  "purpose": "覆盖 10 月基线 OCT-UI-38（车辆停泊位置，L0）。通过 vpd_ready 与参数化 vin_tail 进入首页并上滑展开底部卡片，绑定候选判据 K-QK-W1-UI38（待 Mode A 签字确认）。",
+  "preconditions": [
+    "乾崑 APP 已登录且目标测试车辆处于支持 VPD 园区内停泊下电常态",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认位于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "swipe",
+      "direction": "up",
+      "timeout_s": 8,
+      "desc": "从下往上滑展开底部卡片至可见「停泊位置」区域"
+    },
+    {
+      "id": "S3",
+      "action": "read",
+      "target": "qk_home_parked_location_card",
+      "read_scope": "self",
+      "measure": "parked_location",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "读取「停泊位置」局部容器中的楼层与车位号文本"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S3",
+      "type": "text_present",
+      "text": "停泊位置",
+      "exact": false,
+      "desc": "上滑卡片底部后「停泊位置」标题可见",
+      "oracle_refs": [
+        "K-QK-W1-UI38"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S3",
+      "type": "value_present",
+      "pattern": ".*((L|B)\\d+|\\d+F|\\d+层|车位).*",
+      "desc": "停泊位置容器内显示有效停泊楼层或车位号信息",
+      "oracle_refs": [
+        "K-QK-W1-UI38"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出 VPD 首页"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-W1-UI38",
+      "use": "候选判据（待确认）：停泊下电常态下卡片底部展示停泊楼层与车位号（无车位号时至少显示楼层）",
+      "applicability": "unknown",
+      "rationale": "对应 OCT-UI-38 与 #136 C21；未获维护者 confirm 前断言诚实返回 pending。",
+      "steps": [
+        "S2",
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 C21"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-10T09:15:00Z",
+      "to": "draft",
+      "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-38（L0）"
+    }
+  ]
+}

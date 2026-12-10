@@ -3673,6 +3673,190 @@
         }
       ],
       "note": "这是测试边界要求而不是产品判据：落实为 policy-0.3 的 supervised 类（--authorize + --supervisor + safety）。"
+    },
+    {
+      "id": "K-QK-W1-UI20",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_ui_20_switch_floor",
+      "statement": "Wave 1 候选子范围（OCT-UI-20 / #136 C15）：多层 VPD 地图首页展示楼层控件组，点击非当前楼层（如 B1/L1）后，该目标楼层控件切换为选中态且楼层控件组保持可用无加载报错；图面车位编号随层变化与离开园区控件消失留待 Wave 2 画面与拖动能力补齐。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-20（VPD图切换楼层，L0）；Issue #136 判据提案 C15"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档，待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-UI20）：未获维护者 confirm 前，关联断言严格返回 pending，不放水通过。"
+    },
+    {
+      "id": "K-QK-W1-UI34",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_ui_34_enter_search_page",
+      "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档，待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-UI34）：独立验证搜索二级页可达与闭环返回。"
+    },
+    {
+      "id": "K-QK-W1-UI35",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_ui_35_quick_route_display",
+      "statement": "Wave 1 候选判据（OCT-UI-35）：在 VPD 首页快捷算路区域点击「沿途找车位」（或已设置的默认车位）属于免控车算路（DEC-214 确认唤醒车辆无需额外授权），点击后应进入算路并呈现算路任务结果卡片（兼容正常车辆出现可用「开始」或故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动；「无默认车位提示设置」分支按前置条件适用性另行覆盖。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-35（快捷算路显示，L0）；延续 2026-12-08 DEC-214 已确认 K-QK-014 / K-QK-006"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档（从历史 F03 故障专属泛化至兼容健康车与故障车），待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-UI35）：解绑历史 F03 故障车前提，保持严禁点「开始」安全红线。"
+    },
+    {
+      "id": "K-QK-W1-UI38",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_ui_38_vehicle_parked_location",
+      "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档，待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-UI38）：确认无车位号时降级为至少展示楼层的口径。"
+    },
+    {
+      "id": "K-QK-W1-RT01",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_rt_01_search_spot_code",
+      "statement": "Wave 1 候选判据（OCT-RT-01）：在 VPD 搜索页清空输入框并输入本园区真实车位号（经 --data 参数注入，含本层或未加载楼层车位号）提交检索后，搜索结果列表应展示匹配该车位号及所属楼层的可见实体行与同行「路线/去这里」入口。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-01（搜索车位号，L1）"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档（去硬编码全参数化），待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-RT01）：替代历史限定金桥模糊词的 K-QK-019，支持跨园区参数化车位号检索。"
+    },
+    {
+      "id": "K-QK-W1-RT03",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_rt_03_search_floor",
+      "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档，待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-RT03）：请确认楼层搜索命中车位或路点均满足原表「显示对应楼层的车位/路点结果」。"
+    },
+    {
+      "id": "K-QK-W1-RT05",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_rt_05_enter_spot_edit_panel",
+      "statement": "Wave 1 候选判据（OCT-RT-05）：在 VPD 搜索页搜索指定车位并点击搜索结果行标题（避开路线按钮）后，应跳转至车位信息面板，展示目标车位标识，并同时呈现可操作的收藏/编辑/添加标签入口与算路入口（只读核验入口存在，不改动用户收藏或触发控车）。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-05（进入编辑，L0）"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档，待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-RT05）：纯导航只读核验，零用户数据副作用。"
+    },
+    {
+      "id": "K-QK-W1-RT06",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave1_b1.oct_rt_06_direct_route_plan",
+      "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-10T09:15:00Z",
+      "history": [
+        {
+          "ts": "2026-12-10T09:15:00Z",
+          "to": "unconfirmed",
+          "why": "Wave 1 B1 云端启动建档（去硬编码并解绑 F03 故障前提），待维护者 Mode A 审批签字确认"
+        }
+      ],
+      "note": "待签字（DEC-W1-RT06）：严格止步于算路结果展示，严禁触碰「开始」按钮。"
     }
   ]
 }
