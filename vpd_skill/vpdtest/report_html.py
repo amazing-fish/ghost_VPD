@@ -1,9 +1,9 @@
 """单文件离线 HTML 报告渲染器（纯内联 CSS/JS，零外部 CDN 依赖）。
 
 设计边界：
-- 仅读取已落盘的 run / diagnostic（及后续 suite / explore / session）记录与本地截图，不重新判定结论。
+- 仅消费 report_model 的只读视图数据与本地关键点截图，不重新判定结论。
 - 关键结论依据截图（verdict_evidence）在文件存在且不超过上限时内联为 base64 data URI，单文件拷贝也可离线查看。
-- 顶部与页脚醒目标注「含本地截图，严禁上传 GitHub」。
+- 顶部与页脚醒目标注「含本地截图，严禁上传 GitHub 或混入 report-for-human@v2.1.0」。
 """
 from __future__ import annotations
 
@@ -12,10 +12,23 @@ import html
 import json
 from pathlib import Path, PurePosixPath
 import re
-from typing import Optional
+from typing import Any, Optional
 
 from .evidence import safe_rel_evidence_path
-from .verdict import LABEL as VERDICT_LABEL
+from .report_model import (
+    EvidenceItem,
+    LOCAL_RETENTION_MESSAGE,
+    LOCAL_RETENTION_TITLE,
+    build_diagnostic_model,
+    build_exploration_model,
+    build_run_model,
+    build_session_model,
+    build_suite_model,
+    clean_str,
+    compact_json,
+    safe_rel_href,
+    safe_sibling_report_href,
+)
 
 _IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 _SUITE_SHOT_RE = re.compile(r"^run-[^/]+/obs/obs-[0-9]{4,}/[^/]+\.(?:png|jpe?g|webp)$", re.IGNORECASE)
@@ -32,6 +45,9 @@ _TONE = {
     "pending": "muted",
     "not_applicable": "muted",
     "alert": "warn",
+    "critical": "danger",
+    "warn": "warn",
+    "info": "info",
 }
 
 _CSS = """
@@ -39,6 +55,7 @@ _CSS = """
   --bg: #f6f8fa; --surface: #ffffff; --surface-2: #f1f5f9; --border: #d8dee4;
   --text: #1f2328; --muted: #59636e; --accent: #0969da;
   --ok: #1a7f37; --ok-bg: #dafbe1; --warn: #9a6700; --warn-bg: #fff8c5;
+  --info: #0969da; --info-bg: #ddf4ff;
   --danger: #cf222e; --danger-bg: #ffebe9; --muted-bg: #eaeef2;
   --shadow: 0 1px 3px rgba(31,35,40,.08);
 }
@@ -46,39 +63,54 @@ _CSS = """
   --bg: #0d1117; --surface: #161b22; --surface-2: #21262d; --border: #30363d;
   --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
   --ok: #3fb950; --ok-bg: #12261e; --warn: #d29922; --warn-bg: #2e2412;
+  --info: #58a6ff; --info-bg: #13233a;
   --danger: #f85149; --danger-bg: #31171a; --muted-bg: #21262d;
   --shadow: 0 1px 4px rgba(0,0,0,.35);
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
        background: var(--bg); color: var(--text); line-height: 1.5; font-size: 14px; }
-.topbar { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border);
+.topbar { position: sticky; top: 0; z-index: 25; background: var(--surface); border-bottom: 1px solid var(--border);
           padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
           box-shadow: var(--shadow); }
 .topbar-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .topbar h1 { margin: 0; font-size: 17px; font-weight: 650; }
+.subnav { position: sticky; top: 56px; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border);
+          padding: 6px 20px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.subnav a { color: var(--text); text-decoration: none; padding: 3px 9px; border-radius: 999px;
+            background: var(--surface-2); border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 5px; }
+.subnav a:hover { border-color: var(--accent); color: var(--accent); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .badge.ok { background: var(--ok-bg); color: var(--ok); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.info { background: var(--info-bg); color: var(--info); }
 .badge.danger { background: var(--danger-bg); color: var(--danger); }
 .badge.muted { background: var(--muted-bg); color: var(--muted); }
+.badge.mini { padding: 0 6px; font-size: 11px; }
 .btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
        padding: 5px 11px; cursor: pointer; font-size: 12px; }
 .btn:hover { border-color: var(--accent); }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 44px; }
-.notice { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--border); border-radius: 8px;
-          padding: 10px 14px; margin-bottom: 16px; font-size: 13px; }
-.alert-box { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger); border-radius: 8px;
-             padding: 10px 14px; margin-bottom: 14px; font-weight: 600; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.banner { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.banner.critical { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); font-weight: 600; }
+.banner.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0 18px; }
 .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: var(--shadow); }
 .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .kpi-val { font-size: 20px; font-weight: 700; }
 .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; word-break: break-word; }
 .section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
-           margin-bottom: 16px; box-shadow: var(--shadow); }
+           margin-bottom: 16px; box-shadow: var(--shadow); scroll-margin-top: 104px; }
 .section h2 { margin: 0 0 12px; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.section.critical-sec { border-color: var(--danger); }
+details.fold > summary { cursor: pointer; font-size: 15px; font-weight: 600; list-style: none;
+                         display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "展开"; font-size: 12px; font-weight: 400; color: var(--muted); }
+details.fold[open] > summary::after { content: "收起"; }
+details.fold[open] > summary { border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
 .ev-card { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); overflow: hidden;
            display: flex; flex-direction: column; }
@@ -94,15 +126,26 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "P
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { border-bottom: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; }
 th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr.sub-err td { background: var(--danger-bg); font-size: 12px; }
 code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
-.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 18px; font-size: 13px; }
+a { color: var(--accent); }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 18px; font-size: 13px; margin-bottom: 12px; }
 .meta-row span { color: var(--muted); margin-right: 6px; }
+.mon-block { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: var(--surface-2); }
+.mon-block h3 { margin: 0 0 8px; font-size: 14px; }
+.stop-block { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.stop-block.unconfirmed { border-color: var(--danger); background: var(--danger-bg); }
+.muted-note { color: var(--muted); font-size: 12px; margin: 6px 0; }
 .footer { margin-top: 22px; text-align: center; color: var(--muted); font-size: 12px; }
 .lightbox { display: none; position: fixed; inset: 0; z-index: 99; background: rgba(0,0,0,.85);
             align-items: center; justify-content: center; padding: 20px; }
 .lightbox.open { display: flex; }
 .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,.6); }
-@media print { .topbar .btn, .lightbox { display: none !important; } body { background: #fff; } }
+@media print {
+  .topbar .btn, .subnav, .lightbox { display: none !important; }
+  body { background: #fff; }
+  details.fold > summary::after { display: none; }
+}
 """
 
 _JS = """
@@ -114,6 +157,9 @@ _JS = """
       document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
     });
   }
+  window.addEventListener('beforeprint', function() {
+    document.querySelectorAll('details').forEach(function(d) { d.open = true; });
+  });
   var lb = document.getElementById('lightbox');
   var lbImg = document.getElementById('lightbox-img');
   if (lb && lbImg) {
@@ -130,13 +176,59 @@ _JS = """
 """
 
 
-def _h(value) -> str:
-    return html.escape("" if value is None else str(value), quote=True)
+def _h(value: Any) -> str:
+    return html.escape(clean_str(value), quote=True)
 
 
-def _badge(text: str, tone: str = "muted") -> str:
-    cls = _TONE.get(tone, tone if tone in ("ok", "warn", "danger", "muted") else "muted")
-    return f'<span class="badge {cls}">{_h(text)}</span>'
+def _badge(text: str, tone: str = "muted", *, mini: bool = False) -> str:
+    cls = _TONE.get(tone, tone if tone in ("ok", "warn", "info", "danger", "muted") else "muted")
+    extra = " mini" if mini else ""
+    return f'<span class="badge {cls}{extra}">{_h(text)}</span>'
+
+
+_safe_href = safe_rel_href
+_safe_sibling_report_href = safe_sibling_report_href
+
+
+def _link(rel_path: Optional[str], label: str) -> str:
+    href = _safe_href(rel_path)
+    if not href:
+        return _h(label)
+    return f'<a href="{_h(href)}">{_h(label)}</a>'
+
+
+def _render_banner_html(banner: dict[str, Any]) -> str:
+    code = clean_str(banner.get("code"), "notice")
+    sev = clean_str(banner.get("severity"), "info")
+    if sev not in ("critical", "warn", "info"):
+        sev = "info"
+    title = clean_str(banner.get("title"))
+    msg = clean_str(banner.get("message"))
+    head = f"<strong>{_h(title)}：</strong>" if title else ""
+    return f'<div class="banner {sev}" data-banner="{_h(code)}">{head}{_h(msg)}</div>'
+
+
+def _wrap_section(
+    section_id: str,
+    title: str,
+    body_html: str,
+    *,
+    collapsible: bool = False,
+    open_by_default: bool = True,
+    critical: bool = False,
+) -> str:
+    cls = "section critical-sec" if critical else "section"
+    if collapsible:
+        op = " open" if open_by_default else ""
+        return (
+            f'<section class="{cls}" data-section="{_h(section_id)}" id="sec-{_h(section_id)}">'
+            f'<details class="fold"{op}><summary>{_h(title)}</summary>{body_html}</details>'
+            '</section>'
+        )
+    return (
+        f'<section class="{cls}" data-section="{_h(section_id)}" id="sec-{_h(section_id)}">'
+        f'<h2>{_h(title)}</h2>{body_html}</section>'
+    )
 
 
 def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optional[str], bool]:
@@ -168,19 +260,22 @@ def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optio
                     return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}", True
         except OSError:
             return None, False
-    return norm, False
+    safe = _safe_href(norm)
+    return safe, False
 
 
-def render_evidence_gallery(entries: list[dict], base_dir: Optional[Path] = None) -> str:
+def render_evidence_gallery(entries: list[Any], base_dir: Optional[Path] = None) -> str:
     if not entries:
         return '<p class="mono">本次运行未收集到结论依据截图记录。</p>'
     cards = []
-    for e in entries:
-        role = e.get("role") or "evidence"
-        res = e.get("result") or e.get("verdict") or "pending"
-        oid = e.get("obs_id") or "—"
-        status = e.get("screenshot_status") or "unavailable"
-        rel = e.get("screenshot")
+    for raw in entries:
+        e = raw.to_dict() if isinstance(raw, EvidenceItem) else (raw if isinstance(raw, dict) else {})
+        role = clean_str(e.get("role"), "evidence")
+        res = clean_str(e.get("result") or e.get("verdict"), "pending")
+        res_label = clean_str(e.get("result_label"), res)
+        oid = clean_str(e.get("obs_id"), "—")
+        status = clean_str(e.get("screenshot_status"), "unavailable")
+        rel = e.get("screenshot") if isinstance(e.get("screenshot"), str) else None
         src, inlined = _image_src(rel, base_dir) if status == "ok" and rel else (None, False)
         if src:
             media = (
@@ -188,12 +283,12 @@ def render_evidence_gallery(entries: list[dict], base_dir: Optional[Path] = None
                 f'<img src="{_h(src)}" alt="{_h(role)} {_h(oid)}"></div>'
             )
         else:
-            cover = e.get("screen_cover") or {}
-            cover_txt = f" · 整屏诊断：{cover.get('matched') or cover.get('screen_tree')}" if cover else ""
+            cover = e.get("screen_cover") if isinstance(e.get("screen_cover"), dict) else {}
+            cover_txt = f" · 整屏诊断：{clean_str(cover.get('matched') or cover.get('screen_tree'))}" if cover else ""
             media = (
                 '<div class="ev-placeholder">'
                 f'<strong>无可用截图（{_h(status)}）</strong>'
-                f'<span>{_h(e.get("screenshot_reason") or "未捕获截图")}{_h(cover_txt)}</span>'
+                f'<span>{_h(clean_str(e.get("screenshot_reason"), "未捕获截图"))}{_h(cover_txt)}</span>'
                 '</div>'
             )
         meta_bits = [f"观测：<code>{_h(oid)}</code>"]
@@ -208,17 +303,17 @@ def render_evidence_gallery(entries: list[dict], base_dir: Optional[Path] = None
             meta_bits.append(f"文件：<code>{_h(rel)}</code>（{mode_note}）")
         warn_html = ""
         raw_skipped = e.get("corrupt_observations_skipped")
-        skipped_list = [str(x) for x in raw_skipped] if isinstance(raw_skipped, (list, tuple)) else []
+        skipped_list = [str(x) for x in raw_skipped if x is not None and str(x) != ""] if isinstance(raw_skipped, (list, tuple)) else []
         if e.get("fallback_from_corrupt") or skipped_list:
             skipped = ", ".join(skipped_list)
             warn_html = (
                 f'<div>{_badge("已从损坏观测回退", "warn")} '
-                f'<span class="mono">跳过不可读观测：{ _h(skipped or "未知") }</span></div>'
+                f'<span class="mono">跳过不可读观测：{_h(skipped or "未知")}</span></div>'
             )
         reason_html = f'<div><strong>依据说明：</strong>{_h(e.get("reason"))}</div>' if e.get("reason") else ""
         cards.append(
             '<div class="ev-card">'
-            f'<div class="ev-head"><code class="mono">{_h(role)}</code>{_badge(str(res), str(res))}</div>'
+            f'<div class="ev-head"><code class="mono">{_h(role)}</code>{_badge(res_label, res)}</div>'
             f'{media}'
             f'<div class="ev-body">{warn_html}{reason_html}<div>{" · ".join(meta_bits)}</div></div>'
             '</div>'
@@ -235,6 +330,8 @@ def render_html_shell(
     kpis: list[tuple[str, str, str]],
     body_sections: list[str],
     alerts: Optional[list[str]] = None,
+    banners: Optional[list[dict[str, Any]]] = None,
+    nav_items: Optional[list[tuple[str, str, str, str]]] = None,
     footer_note: str = "",
 ) -> str:
     kpi_html = "".join(
@@ -245,7 +342,32 @@ def render_html_shell(
         '</div>'
         for label, val, sub in kpis
     )
-    alert_html = "".join(f'<div class="alert-box">{_h(a)}</div>' for a in (alerts or []))
+    banner_list = list(banners or [])
+    has_retention = any(b.get("code") == "local_retention_notice" for b in banner_list)
+    if not has_retention:
+        banner_list.insert(0, {
+            "code": "local_retention_notice",
+            "severity": "warn",
+            "title": LOCAL_RETENTION_TITLE,
+            "message": LOCAL_RETENTION_MESSAGE,
+        })
+    banners_html = "".join(_render_banner_html(b) for b in banner_list)
+    alert_html = "".join(
+        _render_banner_html({"code": "handoff_alert", "severity": "critical", "title": "", "message": a})
+        for a in (alerts or [])
+    )
+    nav_html = ""
+    if nav_items:
+        links = []
+        for sid, label, badge_txt, badge_tone in nav_items:
+            b_html = _badge(badge_txt, badge_tone, mini=True) if badge_txt else ""
+            links.append(f'<a href="#sec-{_h(sid)}">{_h(label)}{b_html}</a>')
+        nav_html = f'<nav class="subnav" aria-label="章节导航">{"".join(links)}</nav>'
+    default_footer = "vpdtest 离线单文件报告 · 零外部资源依赖 · 本地留存严禁上传 GitHub 或混入 report-for-human@v2.1.0"
+    final_footer = (
+        f"{footer_note} · 本地留存严禁上传 GitHub 或混入 report-for-human@v2.1.0"
+        if footer_note else default_footer
+    )
     return (
         '<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head>'
         '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -255,464 +377,817 @@ def render_html_shell(
         f'<span class="mono" style="color:var(--muted)">{_h(subtitle)}</span></div>'
         '<button type="button" class="btn" id="theme-toggle">深浅色切换</button>'
         '</header>'
+        f'{nav_html}'
         '<main class="wrap">'
-        '<div class="notice"><strong>本地留存红线：</strong>本报告含真机截图与运行证据，仅供工作机本机查阅与归档，<strong>严禁</strong>上传至 GitHub Issue / PR 或公网仓库。</div>'
-        f'{alert_html}'
+        f'{banners_html}{alert_html}'
         f'<section class="kpis">{kpi_html}</section>'
         f'{"".join(body_sections)}'
-        f'<footer class="footer">{_h(footer_note or "vpdtest 离线单文件报告 · 零外部资源依赖")}</footer>'
+        f'<footer class="footer">{_h(final_footer)}</footer>'
         '</main>'
         '<div class="lightbox" id="lightbox"><img id="lightbox-img" alt="放大预览"></div>'
         f'<script>{_JS}</script></body></html>'
     )
 
 
-def _format_keep_awake(ka: Optional[dict]) -> str:
-    if not isinstance(ka, dict) or not ka:
-        return "未启用"
-    st = ka.get("status")
-    eff = ka.get("effective_ms")
-    if st in ("applied", "already_sufficient") and isinstance(eff, int):
-        return f"{st}（{eff // 60000} min / {eff} ms）"
-    return f"{st}（{ka.get('reason') or ka.get('error') or '—'}）"
-
-
-def _flatten_steps_for_html(steps: list, phase: str, parent: Optional[str] = None):
-    for s in steps or []:
-        if not isinstance(s, dict):
-            continue
-        yield s, phase, parent
-        yield from _flatten_steps_for_html(s.get("sub_steps") or [], phase, s.get("step_id"))
+def _render_metrics_body(metrics: dict[str, Any]) -> str:
+    phase_ms = metrics.get("phase_ms") or {}
+    phase_txt = " · ".join(f"{k}={clean_str(val, '—')}ms" for k, val in phase_ms.items()) or "—"
+    corrupt_n = metrics.get("corrupt_observations", 0)
+    corrupt_html = (
+        f'<p class="mono">{_badge(f"跳过损坏观测：{corrupt_n}", "warn")}</p>'
+        if isinstance(corrupt_n, int) and corrupt_n > 0 else ""
+    )
+    return (
+        f'<p class="mono">观测 {_h(clean_str(metrics.get("obs_count"), "0"))} 次 · '
+        f'结论截图就绪 {_h(clean_str(metrics.get("verdict_screenshots_ok"), "0"))}/{_h(clean_str(metrics.get("verdict_evidence_count"), "0"))} · '
+        f'阶段耗时：{_h(phase_txt)}</p>'
+        f'<p class="mono">截图统计：{_h(json.dumps(metrics.get("screenshots") or {}, ensure_ascii=False))} · '
+        f'树统计：{_h(json.dumps(metrics.get("trees") or {}, ensure_ascii=False))} · '
+        f'下发={_h(clean_str(metrics.get("dispatches"), "0"))} · 重试={_h(clean_str(metrics.get("retries"), "0"))} · '
+        f'恢复={_h(clean_str(metrics.get("recoveries"), "0"))} · 页面告警={_h(clean_str(metrics.get("ui_alerts"), "0"))}</p>'
+        f'{corrupt_html}'
+    )
 
 
 def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
-    """Render a standalone offline HTML5 report for a single regression run."""
-    v = run.get("verdict") or {}
-    c = run.get("case") or {}
-    metrics = run.get("metrics") or {}
-    ev_list = run.get("verdict_evidence") or []
-    ka = run.get("keep_awake")
-    verdict_kind = v.get("verdict") or "pending"
-    verdict_label = v.get("label") or VERDICT_LABEL.get(verdict_kind, verdict_kind)
-
-    cov = v.get("coverage") or {}
+    """Render a standalone offline HTML5 report for a single regression run from report_model."""
+    m = build_run_model(run)
+    h = m.header
+    metrics = m.metrics or {}
+    cov = m.coverage or {}
     verified_n = len(cov.get("verified") or [])
     total_req = len(cov.get("assertions") or [])
-    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+    shots_ok = sum(1 for e in m.evidence if e.screenshot_status == "ok")
     total_ms = metrics.get("total_ms")
     dur_text = f"{total_ms / 1000:.2f}s" if isinstance(total_ms, (int, float)) else "—"
 
-    kpis = [
-        ("执行结论", f"{verdict_label} ({verdict_kind})",
-         f"产品结论：{v.get('product_verdict') or '—'} · 归属：{v.get('attribution_label') or '无'}"),
-        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
-         f"总观测 {metrics.get('obs_count', 0)} 次 · 扣留 {(metrics.get('screenshots') or {}).get('withheld', 0)} · 失败 {(metrics.get('screenshots') or {}).get('error', 0)}"),
-        ("断言验证覆盖", f"{verified_n} / {total_req} 已验证",
-         f"动作数 {run.get('actions', 0)} · 重试 {metrics.get('retries', 0)} · 恢复 {metrics.get('recoveries', 0)}"),
-        ("耗时与息屏保活", dur_text,
-         f"息屏保活：{_format_keep_awake(ka)}"),
-    ]
+    exec_sub = (
+        f"产品结论：{h['product_verdict_label']} · 执行状态：{h['execution_status']}"
+        if h["has_execution"]
+        else f"产品结论：{h['product_verdict_label']}"
+    )
+    if h["verdict"] != "failed" and h["product_failed"]:
+        exec_sub += " · 另有产品失败"
+    exec_sub += f" · 归属：{h['attribution_label'] or '无'}"
 
-    alerts = [
-        f"需要人工接管（{al.get('kind')} / {al.get('trigger')}）：{al.get('action_required')}"
-        for al in (v.get("alerts") or [])
+    kpis = [
+        ("执行结论", f"{h['verdict_label']} ({h['verdict']})", exec_sub),
+        (
+            "结论截图依据",
+            f"{shots_ok} / {len(m.evidence)} 张就绪",
+            f"总观测 {metrics.get('obs_count', 0)} 次 · 扣留 {(metrics.get('screenshots') or {}).get('withheld', 0)} · 失败 {(metrics.get('screenshots') or {}).get('error', 0)}",
+        ),
+        (
+            "断言验证覆盖",
+            f"{verified_n} / {total_req} 已验证",
+            f"动作数 {h['actions']} · 重试 {metrics.get('retries', 0)} · 恢复 {metrics.get('recoveries', 0)}",
+        ),
+        ("耗时与息屏保活", dur_text, f"息屏保活：{h['keep_awake_text']}"),
     ]
 
     sections: list[str] = []
+    nav_items: list[tuple[str, str, str, str]] = []
 
-    # 1. Conclusive screenshot evidence gallery
-    sections.append(
-        '<section class="section">'
-        '<h2>1. 结论依据截图（Success / Failed / Error / Blocked / Pending）</h2>'
-        f'{render_evidence_gallery(ev_list, run_dir)}'
-        '</section>'
-    )
-
-    # 2. Findings & metadata
-    meta_rows = [
-        ("运行 ID", run.get("run_id")),
-        ("验证级别", "离线回放（替身设备）" if run.get("validation_level") == "offline_replay" else "真机"),
-        ("设备", f"{(run.get('device') or {}).get('model')} / {(run.get('device') or {}).get('os')} ({run.get('device_spec')})"),
-        ("被测 APP", f"{(run.get('app') or {}).get('bundle')} {(run.get('app') or {}).get('version') or ''}"),
-        ("用例版本", f"v{c.get('version')} · hash {c.get('hash')}"),
-        ("息屏保活", _format_keep_awake(ka)),
-        ("时间窗口", f"{run.get('started') or '—'} → {run.get('finished') or '—'}"),
-        ("策略 / Overlay", f"{(run.get('policy') or {}).get('version')} / v{(run.get('overlay') or {}).get('version')}"),
-    ]
-    meta_html = '<div class="meta-grid">' + "".join(
-        f'<div class="meta-row"><span>{_h(k)}：</span><code>{_h(val)}</code></div>' for k, val in meta_rows
-    ) + '</div>'
-
-    finding_rows = []
-    for f in (v.get("findings") or []):
-        if f.get("result") == "not_verified":
-            continue
-        finding_rows.append(
-            f'<tr><td>{_badge(str(f.get("result")), str(f.get("result")))}</td>'
-            f'<td><code>{_h(f.get("step") or f.get("id") or f.get("kind"))}</code></td>'
-            f'<td>{_h(f.get("attribution") or "—")}</td>'
-            f'<td>{_h(f.get("reason") or "")}</td></tr>'
+    def add_section(
+        sec_id: str,
+        nav_label: str,
+        title: str,
+        body: str,
+        *,
+        collapsible: bool = False,
+        open_by_default: bool = True,
+        critical: bool = False,
+        badge_txt: str = "",
+        badge_tone: str = "muted",
+    ) -> None:
+        sections.append(
+            _wrap_section(
+                sec_id, title, body,
+                collapsible=collapsible, open_by_default=open_by_default, critical=critical,
+            )
         )
+        nav_items.append((sec_id, nav_label, badge_txt, badge_tone))
+
+    # 1. verdict_evidence
+    if m.section_presence["verdict_evidence"]:
+        add_section(
+            "verdict_evidence", "截图依据", "结论依据截图（关键点留证）",
+            render_evidence_gallery(m.evidence, run_dir),
+            badge_txt=f"{shots_ok}/{len(m.evidence)}", badge_tone="ok" if shots_ok == len(m.evidence) else "warn",
+        )
+
+    # 2. findings + metadata
+    meta_html = '<div class="meta-grid">' + "".join(
+        f'<div class="meta-row"><span>{_h(row["label"])}：</span><code>{_h(row["value"])}</code></div>'
+        for row in m.meta
+    ) + '</div>'
+    finding_rows = []
+    for f in m.findings:
+        finding_rows.append(
+            f'<tr><td>{_badge(f["result_label"], f["result"])}</td>'
+            f'<td><code>{_h(f["locator"])}</code></td>'
+            f'<td>{_h(f["attribution"] or "—")}</td>'
+            f'<td>{_h(f["reason"])}</td></tr>'
+        )
+        if f["result"] == "error":
+            finding_rows.append(
+                '<tr class="sub-err"><td colspan="4">'
+                f'阶段 <code>{_h(f.get("stage") or "—")}</code> · '
+                f'原始错误 <code>{_h(f.get("error_class") or "—")}</code>：{_h(f.get("error"))} · '
+                f'证据：{_h(f.get("evidence") or "—")}</td></tr>'
+            )
     findings_tbl = (
-        '<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr>'
+        '<div class="tbl-wrap"><table><thead><tr>'
         '<th>结果</th><th>定位项</th><th>归属</th><th>说明</th>'
         f'</tr></thead><tbody>{"".join(finding_rows)}</tbody></table></div>'
-        if finding_rows else '<p style="margin-top:10px;color:var(--muted)">无附加异常发现。</p>'
+        if finding_rows else f'<p class="muted-note">无附加发现；结论 <code>{_h(h["verdict"])}</code>，逐项断言与覆盖见下文。</p>'
     )
-    sections.append(f'<section class="section"><h2>2. 运行上下文与判定发现</h2>{meta_html}{findings_tbl}</section>')
+    add_section(
+        "findings", "发现", "运行上下文与判定发现", meta_html + findings_tbl,
+        badge_txt=str(len(m.findings)) if m.findings else "", badge_tone="warn",
+    )
 
-    # 3. Assertions table
-    a_rows = []
-    for a in run.get("assertions") or []:
-        ev = a.get("evidence") or {}
-        a_rows.append(
-            f'<tr><td><code>{_h(a.get("id"))}</code>{_h("（建议）" if a.get("advisory") else "")}</td>'
-            f'<td>{_badge(str(a.get("result")), str(a.get("result")))}</td>'
-            f'<td>{_h("已验证" if a.get("verified") is True else "未验证")}</td>'
-            f'<td><code>{_h(ev.get("obs") or "—")}</code></td>'
-            f'<td>{_h(a.get("desc") or "")} · {_h(a.get("reason") or "")}</td></tr>'
+    # 3. not_verified
+    if m.section_presence["not_verified"]:
+        nv_items = "".join(
+            f'<li><code>{_h(x["id"])}</code>（步骤 <code>{_h(x["at"])}</code>）：{_h(x["reason"])}</li>'
+            for x in m.not_verified
         )
-    if a_rows:
-        sections.append(
-            '<section class="section"><h2>3. 断言详情</h2><div class="tbl-wrap"><table><thead><tr>'
-            '<th>断言</th><th>结果</th><th>覆盖</th><th>观测</th><th>描述与说明</th>'
-            f'</tr></thead><tbody>{"".join(a_rows)}</tbody></table></div></section>'
+        add_section(
+            "not_verified", "未验证", "尚未验证的检查（证据不足或步骤未执行，不能推断检查成立或不成立）",
+            f'<ul>{nv_items}</ul>',
+            badge_txt=str(len(m.not_verified)), badge_tone="warn",
         )
 
-    # 4. Capability preconditions & Steps
-    cap_rows = []
-    for cap in run.get("capability_preconditions") or []:
-        cap_rows.append(
-            f'<tr><td><code>{_h(cap.get("step_id"))}</code></td><td><code>{_h(cap.get("capability"))}</code></td>'
-            f'<td>{_badge(str(cap.get("outcome")), "ok" if str(cap.get("outcome")).startswith("passed") else "warn")}</td>'
-            f'<td><code>{_h(cap.get("capability_status"))}</code></td>'
-            f'<td><code>{_h(cap.get("final_obs") or cap.get("terminal_obs") or "—")}</code></td>'
-            f'<td>{_h(cap.get("reason") or "")}</td></tr>'
-        )
-    if cap_rows:
-        sections.append(
-            '<section class="section"><h2>4. 前置原子能力</h2><div class="tbl-wrap"><table><thead><tr>'
-            '<th>步骤</th><th>能力</th><th>结果</th><th>状态</th><th>观测</th><th>说明</th>'
-            f'</tr></thead><tbody>{"".join(cap_rows)}</tbody></table></div></section>'
+    # 4. cleanup
+    if m.section_presence["cleanup"]:
+        cs = m.cleanup_summary
+        tone = "ok" if cs["ok"] else "warn"
+        body = f'<p>{_badge("全部完成" if cs["ok"] else "未完成", tone)} {_h(cs["summary_plain"])}</p>'
+        if cs["bad_steps"]:
+            items = "".join(
+                f'<li><code>{_h(b["step_id"])}</code> {_h(b["outcome_label"])}'
+                f'{"（非必需）" if not b["required"] else ""}：{_h(b["reason"])}</li>'
+                for b in cs["bad_steps"]
+            )
+            body += f'<ul>{items}</ul>'
+        if cs["cleanup_errors"]:
+            err_items = "".join(
+                f'<li>子步骤 <code>{_h(e["step"])}</code>：<code>{_h(e["error_class"])}</code> {_h(e["error"])}</li>'
+                for e in cs["cleanup_errors"]
+            )
+            body += f'<ul>{err_items}</ul>'
+        add_section("cleanup", "清理", "清理", body, badge_txt="未完成" if not cs["ok"] else "", badge_tone="warn")
+
+    # 5. preflight_env
+    if m.section_presence["preflight_env"]:
+        parts = []
+        for ch in m.preflight_unmet["preflight_failed"]:
+            parts.append(
+                f'<li>前置检查 <code>{_h(ch["check"])}</code> 未通过：'
+                f'<code>{_h(ch["error_class"])}</code> {_h(ch["value"])}</li>'
+            )
+        for u in m.preflight_unmet["env_unmet"]:
+            parts.append(
+                f'<li>环境要求 <code>{_h(u["key"])}</code> 需为 <code>{_h(u["required"])}</code>，'
+                f'实际 <code>{_h(u["actual"])}</code>（{_h(u["hint"])}）</li>'
+            )
+        add_section(
+            "preflight_env", "前置/环境", "前置检查与环境要求", f'<ul>{"".join(parts)}</ul>',
+            badge_txt=str(len(parts)), badge_tone="warn",
         )
 
+    # 6. transient_captures (collapsible; no full-burst base64 inlining)
+    if m.section_presence["transient_captures"]:
+        t_parts = [
+            '<p class="muted-note">触发动作与图片分别留证；未捕获不代表无提示。图片需查语义，手机完成提示不证明后台日志接收。</p>'
+        ]
+        for cap in m.transient_captures:
+            mf_link = _link(cap["manifest"], cap["capture_id"] or "manifest")
+            fr_items = "".join(
+                '<li>' + _link(fr["path"], f"{fr['phase']} t={clean_str(fr['t'], '—')}s")
+                + f' SHA256 <code>{_h(fr["sha256"])}</code></li>'
+                for fr in cap["frames"]
+            )
+            t_parts.append(
+                '<div class="mon-block">'
+                f'<div><code>{_h(cap["step_id"])}</code>：{_h(cap["status"])} · 清单 {mf_link} · '
+                f'帧数 {cap["frame_count"]} · 最大观测间隙 {_h(clean_str(cap["largest_observed_gap_s"], "—"))}s · '
+                f'丢帧 {_h(clean_str(cap["dropped_frames"], "0"))}</div>'
+                f'<ul>{fr_items}</ul></div>'
+            )
+        add_section(
+            "transient_captures", "短暂帧", "短暂提示帧证据", "".join(t_parts),
+            collapsible=True, open_by_default=False,
+        )
+
+    # 7. measurements (collapsible)
+    if m.section_presence["measurements"]:
+        m_rows = "".join(
+            '<tr><td><code>' + _h(meas["step"]) + '</code></td><td>' + _h(meas["name"]) + '</td>'
+            '<td>' + _h(f"{clean_str(meas['value'])} {meas['unit']}".strip()) + '</td>'
+            '<td>' + _h(meas["raw"]) + '</td></tr>'
+            for meas in m.measurements
+        )
+        add_section(
+            "measurements", "读数", "读数",
+            '<div class="tbl-wrap"><table><thead><tr><th>步骤</th><th>名称</th><th>值</th><th>原文</th></tr></thead>'
+            f'<tbody>{m_rows}</tbody></table></div>',
+            collapsible=True, open_by_default=False,
+        )
+
+    # 8. authorization (collapsible)
+    if m.section_presence["authorization"]:
+        auth = m.authorization
+        a_parts = []
+        if auth["task_allowed"]:
+            a_parts.append(
+                f'<p>任务范围允许的副作用：<code>{_h("、".join(auth["task_allowed"]))}</code>（无需逐次授权）。</p>'
+            )
+        if auth["explicit_granted"]:
+            sup_txt = (
+                f'；在场监护人：<strong>{_h(auth["supervisor"])}</strong>'
+                if auth["supervised_granted"] else ""
+            )
+            a_parts.append(
+                f'<p>本次运行由人授权的副作用：<code>{_h("、".join(auth["explicit_granted"]))}</code>'
+                f'{sup_txt}。不可逆账号变更/升级/支付/清数据任何授权下都禁止。</p>'
+            )
+        add_section(
+            "authorization", "授权/监护", "授权与监护", "".join(a_parts),
+            collapsible=True, open_by_default=False,
+        )
+
+    # 9. safety_stops (open, critical when unconfirmed)
+    if m.section_presence["safety_stops"]:
+        any_unconfirmed = any(not s["confirmed_stopped"] for s in m.safety_stops)
+        stop_blocks = []
+        for s in m.safety_stops:
+            cls = "stop-block" if s["confirmed_stopped"] else "stop-block unconfirmed"
+            head_badge = _badge("已确认停止", "ok") if s["confirmed_stopped"] else _badge("未能确认已停止，需现场人工接管", "danger")
+            st_items = "".join(
+                f'<li><code>{_h(x["id"])}</code> {_h(x["action"])} → <code>{_h(x["result"])}</code></li>'
+                for x in s["steps"]
+            )
+            stop_blocks.append(
+                f'<div class="{cls}">'
+                f'<div><strong>安全停止（{_h(s["trigger"])}）</strong> {head_badge}</div>'
+                f'<p class="muted-note">运动自 <code>{_h(s["armed_since"] or "—")}</code> 起 {_h(clean_str(s["elapsed_s"], "—"))}s；首次失败见下文，安全停止不改变它。</p>'
+                f'<ul>{st_items}</ul></div>'
+            )
+        add_section(
+            "safety_stops", "安全停止", "安全停止记录", "".join(stop_blocks),
+            critical=any_unconfirmed,
+            badge_txt="未确认!" if any_unconfirmed else str(len(m.safety_stops)),
+            badge_tone="danger" if any_unconfirmed else "ok",
+        )
+
+    # 10. monitor_timelines (collapsible)
+    if m.section_presence["monitor_timelines"]:
+        mon_blocks = []
+        for mt in m.monitor_timelines:
+            hits_txt = "、".join(
+                f"{mt_h['key']}×{mt_h['count']}（首次 t={clean_str(mt_h['first_t'], '—')}s「{mt_h['text']}」）"
+                for mt_h in mt["hits"]
+            ) or "无"
+            rows_html = "".join(
+                f'<tr><td>{_h(clean_str(r["t"]))}</td><td><code>{_h(r["state"])}</code></td>'
+                f'<td>{_h("；".join(r["new_texts"]))}</td><td>{_h(",".join(r["hits"]))}</td>'
+                f'<td><code>{_h(r["obs"])}</code></td></tr>'
+                for r in mt["rows"]
+            )
+            mon_blocks.append(
+                '<div class="mon-block">'
+                f'<h3>{_h(mt["step_id"])}（{_h(mt["phase"])}；父步骤 <code>{_h(mt["parent"] or "—")}</code>；'
+                f'{_h(clean_str(mt["samples"], "0"))} 次采样，{_h(clean_str(mt["duration_s"], "0"))}s，结束于 <code>{_h(mt["stopped_by"])}</code>）</h3>'
+                f'<p class="mono">状态序列：{_h(" → ".join(mt["states"]))}</p>'
+                f'<p class="mono">规则命中：{_h(hits_txt)}</p>'
+                '<div class="tbl-wrap"><table><thead><tr><th>t(s)</th><th>状态</th><th>新出现的文字</th><th>命中</th><th>观测</th></tr></thead>'
+                f'<tbody>{rows_html}</tbody></table></div></div>'
+            )
+        add_section(
+            "monitor_timelines", "监视时间线", f"监视时间线（{len(m.monitor_timelines)}）", "".join(mon_blocks),
+            collapsible=True, open_by_default=False,
+        )
+
+    # 11. first_anomaly (open)
+    fa = m.first_anomaly
+    if fa:
+        fa_parts = [
+            f'<p>步骤 <code>{_h(fa["step"])}</code> 第 {_h(clean_str(fa["attempt"], "—"))} 次尝试：'
+            f'{_badge(fa["status"], fa["status"])} · 执行前 <code>{_h(fa["obs_before"] or "—")}</code> · '
+            f'执行后 <code>{_h(fa["obs_after"] or "—")}</code></p>'
+        ]
+        fa_items = []
+        if fa["post"]:
+            fa_items.append(
+                f'<li>预期 <code>{_h(fa["post"]["expected"])}</code>，观测 <code>{_h(fa["post"]["observed"])}</code>，'
+                f'中断 <code>{_h(compact_json(fa["post"]["interrupts"]))}</code></li>'
+            )
+        for a in fa["locate_attempts"]:
+            match_txt = f"（{a['matches']} 个匹配）" if a["matches"] is not None else ""
+            fa_items.append(
+                f'<li>定位策略 #{_h(clean_str(a["index"]))} <code>{_h(a["kind"])}</code> '
+                f'<code>{_h(a["value"])}</code> → <code>{_h(a["status"])}</code>{_h(match_txt)}</li>'
+            )
+        for dlg in fa["blocking_dialogs"]:
+            fa_items.append(f'<li>未登记弹窗遮挡：{_h(" / ".join(dlg))}</li>')
+        if fa["dispatch_error"]:
+            fa_items.append(
+                f'<li>执行器错误 <code>{_h(fa["dispatch_error"]["error_class"])}</code>：'
+                f'{_h(fa["dispatch_error"]["error"])}</li>'
+            )
+        if fa_items:
+            fa_parts.append(f'<ul>{"".join(fa_items)}</ul>')
+        fa_body = "".join(fa_parts)
+    else:
+        fa_body = '<p class="muted-note">无</p>'
+    add_section("first_anomaly", "首次异常", "首次异常", fa_body, badge_txt="有" if fa else "", badge_tone="warn")
+
+    # 12. capability_preconditions (collapsible)
+    if m.section_presence["capability_preconditions"]:
+        cap_rows = "".join(
+            f'<tr><td><code>{_h(cap["step_id"])}</code></td><td><code>{_h(cap["capability"])}</code></td>'
+            f'<td>{_badge(cap["outcome_label"], "ok" if cap["outcome"].startswith("passed") else "warn")}</td>'
+            f'<td><code>{_h(cap["capability_status"])}</code></td>'
+            f'<td>{_h(clean_str(cap["actions"], "0"))}</td>'
+            f'<td><code>{_h(cap["final_obs"] or "—")}</code></td>'
+            f'<td>{_h(cap["reason"])}</td></tr>'
+            for cap in m.capability_preconditions
+        )
+        add_section(
+            "capability_preconditions", "前置能力", "前置原子能力",
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>步骤</th><th>能力</th><th>结果</th><th>状态</th><th>动作数</th><th>观测</th><th>说明</th>'
+            f'</tr></thead><tbody>{cap_rows}</tbody></table></div>',
+            collapsible=True, open_by_default=False,
+        )
+
+    # 13. steps (collapsible, default open if <= 25 rows)
     step_rows = []
-    for s, phase, parent in list(_flatten_steps_for_html(run.get("steps") or [], "执行")) + list(
-            _flatten_steps_for_html(run.get("cleanup") or [], "清理")):
-        out_val = str(s.get("outcome") or "")
+    for s in m.steps:
+        out_val = s["outcome"]
         tone = "ok" if out_val.startswith("passed") else ("danger" if out_val in ("error", "fail_candidate") else "warn")
         step_rows.append(
-            f'<tr><td><code>{_h(s.get("step_id"))}</code></td>'
-            f'<td>{_h(phase)} / <code>{_h(parent or "—")}</code></td>'
-            f'<td><code>{_h(s.get("action"))}</code></td>'
-            f'<td>{_badge(out_val, tone)}</td>'
-            f'<td>{len(s.get("attempts") or [])}</td>'
-            f'<td><code>{_h(s.get("final_obs") or "—")}</code></td>'
-            f'<td>{_h(s.get("reason") or "")}</td></tr>'
+            f'<tr><td><code>{_h(s["step_id"])}</code></td>'
+            f'<td>{_h(s["phase"])} / <code>{_h(s["parent"] or "—")}</code></td>'
+            f'<td><code>{_h(s["action"])}</code></td>'
+            f'<td>{_badge(s["outcome_label"] or out_val, tone)}</td>'
+            f'<td>{_h(s["attempts_display"])}</td>'
+            f'<td>{_h(s["recoveries"] or "—")}</td>'
+            f'<td><code>{_h(s["locate_summary"] or "—")}</code></td>'
+            f'<td><code>{_h(s["final_obs"] or "—")}</code></td>'
+            f'<td>{_h(s["reason"])}</td></tr>'
         )
-    if step_rows:
-        sections.append(
-            '<section class="section"><h2>5. 执行与清理步骤</h2><div class="tbl-wrap"><table><thead><tr>'
-            '<th>步骤</th><th>阶段/父级</th><th>动作</th><th>结果</th><th>尝试</th><th>终态观测</th><th>说明</th>'
-            f'</tr></thead><tbody>{"".join(step_rows)}</tbody></table></div></section>'
+    steps_body = (
+        '<p class="muted-note">按原始记录展开执行与清理步骤；父步骤的尝试为子步骤汇总，不能与子步骤相加。结果与观测原样保留，不重新判定。</p>'
+        + (
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>步骤</th><th>阶段/父级</th><th>动作</th><th>结果</th><th>尝试</th><th>恢复</th><th>定位</th><th>终态观测</th><th>说明</th>'
+            f'</tr></thead><tbody>{"".join(step_rows)}</tbody></table></div>'
+            if step_rows else '<p class="muted-note">无步骤记录。</p>'
+        )
+    )
+    add_section(
+        "steps", "步骤", f"执行与清理步骤（{len(m.steps)}）", steps_body,
+        collapsible=True, open_by_default=(len(m.steps) <= 25),
+    )
+
+    # 14. assertions (open)
+    a_rows = []
+    for a in m.assertions:
+        shot_link = _link(a["screenshot"], a["screenshot"]) if a["screenshot"] else ""
+        ev_cell = f'<code>{_h(a["obs"] or "—")}</code>' + (f" {shot_link}" if shot_link else "")
+        a_rows.append(
+            f'<tr><td><code>{_h(a["id"])}</code>{_h("（建议）" if a["advisory"] else "")}</td>'
+            f'<td>{_badge(a["result_label"], a["result"])}</td>'
+            f'<td data-verified-state="{_h(a["verified_state"])}">{_h(a["verified_label"])}</td>'
+            f'<td><code>{_h(a["oracle_refs"] or "—")}</code></td>'
+            f'<td>{ev_cell}</td>'
+            f'<td>{_h(a["desc"])}{(" · " + _h(a["reason"])) if a["reason"] else ""}</td></tr>'
+        )
+    assertions_body = (
+        '<div class="tbl-wrap"><table><thead><tr>'
+        '<th>断言</th><th>结果</th><th>验证覆盖</th><th>判据</th><th>证据</th><th>描述与说明</th>'
+        f'</tr></thead><tbody>{"".join(a_rows)}</tbody></table></div>'
+        if a_rows else '<p class="muted-note">无断言记录。</p>'
+    )
+    add_section("assertions", "断言", "断言详情", assertions_body)
+
+    # 15. coverage (open)
+    if m.section_presence["coverage"]:
+        cov_body = (
+            f'<p>已验证：<code>{_h(", ".join(cov.get("verified") or []) or "无")}</code> · '
+            f'不涉及：<code>{_h(", ".join(cov.get("not_applicable") or []) or "无")}</code> · '
+            f'未验证覆盖：<code>{_h(", ".join(cov.get("unverified") or []) or "无")}</code></p>'
+            f'<p class="muted-note">{_h(cov.get("disclaimer") or "")}</p>'
+        )
+        add_section("coverage", "覆盖", "断言覆盖", cov_body)
+
+    # 16. selection_evidence (collapsible)
+    if m.section_presence["selection_evidence"]:
+        sel_rows = "".join(
+            f'<tr><td><code>{_h(r["owner"])}</code></td><td>{_h(r["use"])}</td>'
+            f'<td>{_h(r["status_label"])}</td><td><code>{_h(r["condition"])}</code></td>'
+            f'<td class="mono">{_h(r["source"])} / {_h(r["obs"])} / {_h(r["ts"])}</td>'
+            f'<td><code>{_h(compact_json(r["scope"]))}</code></td>'
+            f'<td>{_h(r["reason"])}；<code>{_h(compact_json(r["detail"]))}</code></td></tr>'
+            for r in m.selection_evidence
+        )
+        add_section(
+            "selection_evidence", "选支证据", f"选支证据（{len(m.selection_evidence)}）",
+            '<p class="muted-note">操作条件决定下一步动作；断言前置决定产品断言是否适用。结果仍按预先定义的断言评价。</p>'
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>对象</th><th>用途</th><th>条件状态</th><th>条件</th><th>来源 / 观测 / 时间</th><th>作用范围</th><th>原因与检查证据</th>'
+            f'</tr></thead><tbody>{sel_rows}</tbody></table></div>',
+            collapsible=True, open_by_default=False,
         )
 
-    # 5. Lightweight observability metrics
-    if metrics:
-        phase_ms = metrics.get("phase_ms") or {}
-        phase_txt = " · ".join(f"{k}={val}ms" for k, val in phase_ms.items()) or "—"
-        sections.append(
-            '<section class="section"><h2>6. 轻量维测摘要（供后续 Console 消费）</h2>'
-            f'<p class="mono">阶段耗时：{ _h(phase_txt) }</p>'
-            f'<p class="mono">截图统计：{ _h(json.dumps(metrics.get("screenshots") or {}, ensure_ascii=False)) } · '
-            f'树统计：{ _h(json.dumps(metrics.get("trees") or {}, ensure_ascii=False)) } · '
-            f'下发={metrics.get("dispatches", 0)} · 重试={metrics.get("retries", 0)} · 恢复={metrics.get("recoveries", 0)} · 页面告警={metrics.get("ui_alerts", 0)}</p>'
-            '</section>'
+    # 17. ui_alerts (open)
+    if m.section_presence["ui_alerts"]:
+        ua_rows = "".join(
+            f'<tr><td class="mono">{_h(u["ts"])}</td><td><code>{_h(u["obs"])}</code></td>'
+            f'<td>{_h("；".join(u["texts"]))}</td></tr>'
+            for u in m.ui_alerts
+        )
+        add_section(
+            "ui_alerts", "页面异常提示", "页面内的失败/异常提示（产品问题候选，需人工确认并反馈）",
+            '<div class="tbl-wrap"><table><thead><tr><th>时间</th><th>观测</th><th>文字</th></tr></thead>'
+            f'<tbody>{ua_rows}</tbody></table></div>',
+            badge_txt=str(len(m.ui_alerts)), badge_tone="warn",
+        )
+
+    # 18. knowledge (collapsible)
+    if m.section_presence["knowledge"] and m.knowledge is not None:
+        kf = m.knowledge["facts"]
+        extra_bits = "".join(f'，{_h(k)}=<code>{_h(v)}</code>' for k, v in kf["extra"].items())
+        k_rows = "".join(
+            f'<tr><td><code>{_h(kr["id"])}</code></td><td>{_h(kr["use"])}</td>'
+            f'<td>{_h(kr["declared"])}</td><td>{_h(kr["runtime"])}</td></tr>'
+            for kr in m.knowledge["rows"]
+        )
+        add_section(
+            "knowledge", "知识适用性", "用到的知识与适用性",
+            f'<p class="mono">本次事实：APP <code>{_h(kf["app"])}</code> 版本 <code>{_h(kf["app_version"])}</code>，'
+            f'形态 <code>{_h(kf["device_form"])}</code>{extra_bits}</p>'
+            '<div class="tbl-wrap"><table><thead><tr><th>知识</th><th>用途</th><th>用例声明的适用判断</th><th>执行器按事实判定</th></tr></thead>'
+            f'<tbody>{k_rows}</tbody></table></div>',
+            collapsible=True, open_by_default=False,
+        )
+
+    # 19. suggestions (collapsible)
+    if m.section_presence["suggestions"]:
+        sug_items = "".join(
+            f'<li><code>{_h(s["id"])}</code> {_h(s["desc"])}：{_h(s["reason"])}</li>'
+            for s in m.suggestions
+        )
+        add_section(
+            "suggestions", "UI/UX 建议", "UI/UX 建议（不构成缺陷结论）", f'<ul>{sug_items}</ul>',
+            collapsible=True, open_by_default=False,
+        )
+
+    # 20. experience_candidates (collapsible)
+    if m.section_presence["experience_candidates"]:
+        exp_items = "".join(
+            f'<li><code>{_h(x)}</code>（候选，需 <code>experience validate</code> 通过后才会生效）</li>'
+            for x in m.experience_candidates
+        )
+        add_section(
+            "experience_candidates", "经验候选", "本次产生的经验候选", f'<ul>{exp_items}</ul>',
+            collapsible=True, open_by_default=False,
+        )
+
+    # 21. system_dialogs (optional bonus, collapsible)
+    if m.section_presence["system_dialogs"]:
+        sd_rows = "".join(
+            f'<tr><td class="mono">{_h(sd["ts"])}</td><td><code>{_h(sd["status"])}</code></td>'
+            f'<td><code>{_h(sd["dialog"] or "—")}</code></td><td>{_h(sd["reason"])}</td>'
+            f'<td><code>{_h(sd["screen_tree"] or "—")}</code></td></tr>'
+            for sd in m.system_dialogs
+        )
+        add_section(
+            "system_dialogs", "系统弹窗", f"系统弹窗介入记录（{len(m.system_dialogs)}）",
+            '<div class="tbl-wrap"><table><thead><tr><th>时间</th><th>状态</th><th>弹窗</th><th>原因</th><th>诊断树</th></tr></thead>'
+            f'<tbody>{sd_rows}</tbody></table></div>',
+            collapsible=True, open_by_default=False,
+        )
+
+    # 22. metrics (collapsible)
+    if m.section_presence["metrics"]:
+        add_section(
+            "metrics", "维测摘要", "轻量维测摘要（供后续 Console 消费）",
+            _render_metrics_body(metrics),
+            collapsible=True, open_by_default=False,
         )
 
     return render_html_shell(
-        title=f"回归报告：{c.get('id') or 'unknown'} {c.get('title') or ''}".strip(),
-        subtitle=f"run_id={run.get('run_id')}",
-        verdict_text=f"{verdict_label}",
-        verdict_tone=verdict_kind,
+        title=f"回归报告：{h['case_id']} {h['case_title']}".strip(),
+        subtitle=f"run_id={h['run_id']}",
+        verdict_text=h["verdict_label"],
+        verdict_tone=h["verdict"],
         kpis=kpis,
         body_sections=sections,
-        alerts=alerts,
-        footer_note=f"vpdtest {run.get('skill_version') or ''} · 离线单文件回归报告 · 原始证据见同目录 run.json / events.jsonl / obs/",
+        banners=[b.to_dict() for b in m.banners],
+        nav_items=nav_items,
+        footer_note=f"vpdtest {h['skill_version']} · 离线单文件回归报告 · 原始证据见同目录 run.json / events.jsonl / obs/",
     )
 
 
 def render_diagnostic_html(record: dict, run_dir: Optional[Path] = None) -> str:
     """Render a fallback offline HTML report when a run aborts via uncaught exception / interrupt."""
-    state = record.get("state") or "tool_error"
-    last_ev = record.get("last_evidence")
-    ev_list = [
-        {
-            "role": f"diagnostic:{record.get('phase') or 'unknown'}",
-            "result": "error",
-            "verdict": "error",
-            **(last_ev if isinstance(last_ev, dict) else {
-                "obs_id": None, "screenshot": None, "screenshot_status": "unavailable",
-                "screenshot_reason": "异常中断前尚未产生观测截图",
-            }),
-            "reason": f"{record.get('error_type')} @ phase={record.get('phase')} step={record.get('step')}",
-        }
-    ]
+    m = build_diagnostic_model(record)
     kpis = [
-        ("诊断状态", state, f"异常类型：{record.get('error_type')}"),
-        ("中断阶段", str(record.get("phase") or "—"), f"步骤：{record.get('step') or '—'}"),
-        ("安全快照", str((record.get("safety") or {}).get("safety_hold")),
-         f"motion_armed={(record.get('safety') or {}).get('motion_armed')}"),
-        ("最后观测截图", str((last_ev or {}).get("obs_id") or "无"),
-         f"状态：{(last_ev or {}).get('screenshot_status') or 'unavailable'}"),
+        ("诊断状态", m["state"], f"异常类型：{m['error_type']}"),
+        ("中断阶段", m["phase"], f"步骤：{m['step']}"),
+        ("安全快照", clean_str(m["safety_hold"], "—"), f"motion_armed={clean_str(m['motion_armed'], '—')}"),
+        ("最后观测截图", m["last_obs_id"], f"状态：{m['last_screenshot_status']}"),
     ]
     sections = [
-        '<section class="section"><h2>1. 异常中断前最新截图依据</h2>'
-        f'{render_evidence_gallery(ev_list, run_dir)}</section>',
-        '<section class="section"><h2>2. 原始诊断记录</h2>'
-        f'<pre class="mono" style="white-space:pre-wrap">{_h(json.dumps(record, ensure_ascii=False, indent=2))}</pre></section>',
+        _wrap_section("diagnostic_evidence", "1. 异常中断前最新截图依据", render_evidence_gallery(m["evidence"], run_dir)),
+        _wrap_section(
+            "raw_record", "2. 原始诊断记录",
+            f'<pre class="mono" style="white-space:pre-wrap">{_h(json.dumps(m["raw_record"], ensure_ascii=False, indent=2))}</pre>',
+        ),
     ]
     return render_html_shell(
-        title=f"异常诊断报告：{record.get('run_id')}",
-        subtitle=f"phase={record.get('phase')} · {record.get('error_type')}",
+        title=f"异常诊断报告：{m['run_id']}",
+        subtitle=f"phase={m['phase']} · {m['error_type']}",
         verdict_text="执行异常（中断）",
         verdict_tone="error",
         kpis=kpis,
         body_sections=sections,
+        banners=m["banners"],
         footer_note="vpdtest 异常诊断兜底报告 · 详见 run_diagnostic.json",
     )
 
 
 def render_exploration_html(exp: dict, run_dir: Optional[Path] = None) -> str:
-    """Render a standalone offline HTML5 report for an exploration run."""
-    v = exp.get("verdict") if isinstance(exp.get("verdict"), dict) else {}
-    vkind = v.get("verdict") or "passed"
-    vlabel = v.get("label") or VERDICT_LABEL.get(vkind, vkind)
-    cov = exp.get("coverage") or {}
-    ev_list = exp.get("verdict_evidence") or []
-    metrics = exp.get("metrics") or {}
-    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+    """Render a standalone offline HTML5 report for an exploration run from report_model."""
+    m = build_exploration_model(exp)
+    cov = m["coverage"]
+    metrics = m["metrics"] or {}
+    shots_ok = sum(1 for e in m["evidence"] if e["screenshot_status"] == "ok")
     dur_ms = metrics.get("total_ms")
     dur_txt = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
 
     kpis = [
-        ("探索结论", f"{vlabel} ({vkind})", f"退出原因：{(exp.get('exit') or {}).get('reason') or '—'}"),
-        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
-         f"总观测 {metrics.get('obs_count', 0)} 次 · 异常 {len(exp.get('anomalies') or [])} 条"),
-        ("状态覆盖", f"{len(cov.get('visited_declared') or [])} / {len(cov.get('declared') or [])} 已知态",
-         f"迁移 {len(exp.get('transitions') or [])} 条 · 未声明页 {len(cov.get('unknown_states') or [])} 个"),
-        ("耗时与息屏保活", dur_txt, f"息屏保活：{_format_keep_awake(exp.get('keep_awake'))}"),
+        ("探索结论", f"{m['verdict_label']} ({m['verdict']})", f"退出原因：{m['exit_reason'] or '—'}"),
+        ("结论截图依据", f"{shots_ok} / {len(m['evidence'])} 张就绪",
+         f"总观测 {metrics.get('obs_count', 0)} 次 · 异常 {len(m['anomalies'])} 条"),
+        ("状态覆盖", f"{len(cov['visited_declared'])} / {len(cov['declared'])} 已知态",
+         f"迁移 {len(m['transitions'])} 条 · 未声明页 {len(cov['unknown_states'])} 个"),
+        ("耗时与息屏保活", dur_txt, f"息屏保活：{m['keep_awake_text']}"),
     ]
-    alerts = ([f"人工接管（{(exp.get('exit') or {}).get('source_step')}）：{exp['action_required']}"]
-              if exp.get("action_required") else [])
+
+    t_rows = []
+    for t in m["transitions"]:
+        after_cell = _link(t["obs_after_link"], t["obs_after"]) if t["obs_after_link"] else "—"
+        t_rows.append(
+            f'<tr><td><code>{_h(t["id"])}</code></td><td><code>{_h(t["from"])}</code></td>'
+            f'<td>点击「{_h(t["label"])}」</td>'
+            f'<td><code>{_h(t["to"])}</code>{_h("" if t["to_declared"] else "（未声明）")}</td>'
+            f'<td><code>{_h(t["obs_before"])}</code> → {after_cell}</td></tr>'
+        )
+    cov_html = (
+        f'<p>已到达：<code>{_h(str(cov["visited_declared"]))}</code></p>'
+        f'<p>未到达的已声明状态：<code>{_h(str(cov["unvisited_declared"]))}</code></p>'
+        f'<p>观察到的未声明页面签名：<code>{_h(str(cov["unknown_states"]))}</code></p>'
+        + (f'<p class="muted-note">{_h(cov["disclaimer"])}</p>' if cov["disclaimer"] else "")
+    )
+    sup_html = ""
+    if m["supervised_skipped"]:
+        s_items = "".join(
+            f'<li><code>{_h(s["state"])}</code>「{_h(s["label"])}」（{_h(s["deny_class"])}）</li>'
+            for s in m["supervised_skipped"]
+        )
+        sup_html = f'<h3>控车/运动入口（自动探索不点）</h3><ul>{s_items}</ul>'
+    pol_items = "".join(
+        f'<li><code>{_h(s["state"])}</code>「{_h(s["label"])}」：{_h(s["reason"])}</li>'
+        for s in m["policy_skipped"]
+    )
+    pol_html = f'<h3>被策略跳过的动作（{len(m["policy_skipped"])}）</h3>' + (f'<ul>{pol_items}</ul>' if pol_items else '<p class="muted-note">无</p>')
+    anom_html = "".join(f"<li>{_h(a)}</li>" for a in m["anomalies"]) if m["anomalies"] else "<li>无</li>"
 
     sections = [
-        '<section class="section"><h2>1. 探索结论依据截图（成功 / 异常 / 阻塞 / 未声明页）</h2>'
-        f'{render_evidence_gallery(ev_list, run_dir)}</section>',
+        _wrap_section("verdict_evidence", "1. 探索结论依据截图（成功 / 异常 / 阻塞 / 未声明页）",
+                      render_evidence_gallery(m["evidence"], run_dir)),
+        _wrap_section(
+            "transitions", "2. 状态迁移与覆盖",
+            f'<p>目标：<strong>{_h(m["goal"] or "（未填写）")}</strong> · 起点：<code>{_h(m["start"])}</code> · '
+            f'动作 {_h(clean_str(m["actions"], "0"))}/{_h(clean_str(m["budget"], "0"))}</p>'
+            + cov_html
+            + (
+                '<div class="tbl-wrap"><table><thead><tr><th>ID</th><th>从</th><th>动作</th><th>到</th><th>前后观测</th></tr></thead>'
+                f'<tbody>{"".join(t_rows)}</tbody></table></div>'
+                if t_rows else '<p class="mono">本次探索无已验证迁移。</p>'
+            ),
+        ),
+        _wrap_section(
+            "anomalies_skipped", "3. 异常候选与跳过明细",
+            f'<ul>{anom_html}</ul>{sup_html}{pol_html}'
+            f'<p class="mono">受控运动入口模型计数：{len(cov["supervised_entries"])} 项</p>',
+        ),
     ]
-    t_rows = []
-    for t in exp.get("transitions") or []:
-        t_rows.append(
-            f'<tr><td><code>{_h(t.get("id"))}</code></td><td><code>{_h(t.get("from"))}</code></td>'
-            f'<td>点击「{_h(t.get("label"))}」</td>'
-            f'<td><code>{_h(t.get("to"))}</code>{_h("" if t.get("to_declared") else "（未声明）")}</td>'
-            f'<td><code>{_h(t.get("obs_before"))}</code> → <code>{_h(t.get("obs_after"))}</code></td></tr>'
-        )
-    sections.append(
-        '<section class="section"><h2>2. 状态迁移与覆盖</h2>'
-        f'<p>目标：<strong>{_h(exp.get("goal") or "（未填写）")}</strong> · 起点：<code>{_h(exp.get("start"))}</code> · '
-        f'动作 {exp.get("actions", 0)}/{exp.get("budget", 0)}</p>'
-        + ('<div class="tbl-wrap"><table><thead><tr><th>ID</th><th>从</th><th>动作</th><th>到</th><th>前后观测</th></tr></thead>'
-           f'<tbody>{"".join(t_rows)}</tbody></table></div>' if t_rows else '<p class="mono">本次探索无已验证迁移。</p>')
-        + '</section>'
-    )
-    anoms = exp.get("anomalies") or []
-    anom_html = "".join(f"<li>{_h(a)}</li>" for a in anoms) if anoms else "<li>无</li>"
-    sections.append(f'<section class="section"><h2>3. 异常候选与跳过统计</h2><ul>{anom_html}</ul>'
-                    f'<p class="mono">被策略跳过 {len(exp.get("skipped") or [])} 项 · '
-                    f'受控运动入口 {len(cov.get("supervised_entries") or [])} 项</p></section>')
+    if m["metrics"]:
+        sections.append(_wrap_section("metrics", "4. 轻量维测摘要", _render_metrics_body(m["metrics"]), collapsible=True, open_by_default=False))
+
     return render_html_shell(
-        title=f"探索报告：{exp.get('run_id')}",
-        subtitle=f"app={exp.get('app')} · start={exp.get('start')}",
-        verdict_text=vlabel,
-        verdict_tone=vkind,
+        title=f"探索报告：{m['run_id']}",
+        subtitle=f"app={m['app']} · start={m['start']}",
+        verdict_text=m["verdict_label"],
+        verdict_tone=m["verdict"],
         kpis=kpis,
         body_sections=sections,
-        alerts=alerts,
+        banners=m["banners"],
         footer_note="vpdtest 探索离线单文件报告 · 原始证据见同目录 exploration.json / events.jsonl / obs/",
     )
 
 
 def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
-    """Render a standalone offline HTML5 report for a suite execution."""
-    counts = summary.get("counts") or {}
-    ev_list = summary.get("verdict_evidence") or []
-    metrics = summary.get("metrics") or {}
-    deferred = summary.get("deferred_handovers") or []
-    halted_devs = summary.get("halted_devices") or []
-    suite_ar = summary.get("suite_action_required") or {}
-    total_cases = len(summary.get("results") or []) + len(summary.get("not_run") or [])
-    if counts.get("error"):
-        overall, label = "error", "含执行错误"
-    elif counts.get("failed"):
-        overall, label = "failed", "含产品失败"
-    elif counts.get("blocked") or not summary.get("completed", True):
-        overall, label = "blocked", "部分设备熔断暂停" if (halted_devs and suite_ar.get("halt_scope") != "fatal_suite") else "含阻塞/暂停"
-    elif counts.get("pending") or deferred:
-        overall, label = "pending", "含延后人工核对项" if deferred else "含待确认"
-    elif total_cases == 0:
-        overall, label = "pending", "空套件（无用例）"
-    else:
-        overall, label = "passed", "全部通过"
-
+    """Render a standalone offline HTML5 report for a suite execution from report_model."""
+    m = build_suite_model(summary)
+    counts = m["counts"]
+    metrics = m["metrics"] or {}
     dur_ms = metrics.get("total_ms")
     dur_txt = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
-    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+    shots_ok = sum(1 for e in m["evidence"] if e["screenshot_status"] == "ok")
 
     kpis = [
-        ("套件总评", label,
-         f"通过 {counts.get('passed', 0)} · 失败 {counts.get('failed', 0)} · 错误 {counts.get('error', 0)} · 阻塞 {counts.get('blocked', 0)}"),
-        ("执行进度", f"{len(summary.get('results') or [])} / {total_cases} 已跑",
-         f"待确认 {counts.get('pending', 0)} · 不涉及 {counts.get('not_applicable', 0)} · 未执行 {counts.get('not_run', 0)}"),
-        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
+        ("套件总评", m["verdict_label"],
+         f"通过 {counts['passed']} · 失败 {counts['failed']} · 错误 {counts['error']} · 阻塞 {counts['blocked']}"),
+        ("执行进度", f"{len(m['results'])} / {m['total_cases']} 已跑",
+         f"待确认 {counts['pending']} · 不涉及 {counts['not_applicable']} · 未执行 {counts['not_run']}"),
+        ("结论截图依据", f"{shots_ok} / {len(m['evidence'])} 张就绪",
          "每条已执行用例保留至少 1 张结论依据截图（或扣留诊断）"),
-        ("总耗时与息屏保活", dur_txt,
-         f"息屏保活：{_format_keep_awake(summary.get('keep_awake'))}"),
+        ("总耗时与息屏保活", dur_txt, f"息屏保活：{m['keep_awake_text']}"),
     ]
-    alerts = []
-    if summary.get("action_required"):
-        alerts.append(f"套件提前暂停，需要人工接管：{summary['action_required']}")
-    elif deferred:
-        alerts.append(f"已延后 {len(deferred)} 条独立用例人工核对项（其余独立用例已继续执行）")
 
     case_rows = []
-    for idx, row in enumerate(summary.get("results") or [], 1):
-        rid = row.get("run_id") or ""
-        v = str(row.get("verdict") or "pending")
-        dms = (row.get("metrics") or {}).get("total_ms")
+    for idx, row in enumerate(m["results"], 1):
+        rid = row["run_id"]
+        dms = row["duration_ms"]
         dtxt = f"{dms / 1000:.2f}s" if isinstance(dms, (int, float)) else "—"
-        f_txt = "；".join(str(f.get("reason") or f.get("result")) for f in (row.get("findings") or [])[:2]) or "—"
-        sub_links = (f'<a href="../{_h(rid)}/report.html">HTML</a> / <a href="../{_h(rid)}/report.md">MD</a>'
-                     if rid else "—")
+        h_href = _safe_sibling_report_href(rid, "report.html") if rid else None
+        m_href = _safe_sibling_report_href(rid, "report.md") if rid else None
+        sub_links = (
+            f'<a href="{_h(h_href)}">HTML</a> / <a href="{_h(m_href)}">MD</a>'
+            if h_href and m_href else "—"
+        )
         case_rows.append(
-            f'<tr><td>{idx}</td><td><code>{_h(row.get("case"))}</code></td><td><code>{_h(row.get("device") or "—")}</code></td>'
-            f'<td>{_badge(v, v)}</td><td>{_h(row.get("attribution") or "—")}</td><td>{dtxt}</td>'
-            f'<td>{sub_links}</td><td>{_h(f_txt[:140])}</td></tr>'
+            f'<tr><td>{idx}</td><td><code>{_h(row["case"])}</code></td><td><code>{_h(row["device"] or "—")}</code></td>'
+            f'<td>{_badge(row["verdict_label"], row["verdict"])}</td><td>{_h(row["attribution"] or "—")}</td><td>{dtxt}</td>'
+            f'<td>{sub_links}</td><td>{_h(row["findings_summary"] or "—")}</td></tr>'
         )
 
     sections = [
-        '<section class="section"><h2>1. 用例执行总览</h2><div class="tbl-wrap"><table><thead><tr>'
-        '<th>#</th><th>用例</th><th>设备</th><th>结论</th><th>归属</th><th>耗时</th><th>子报告</th><th>摘要发现</th>'
-        f'</tr></thead><tbody>{"".join(case_rows)}</tbody></table></div></section>',
-        '<section class="section"><h2>2. 逐例结论依据截图汇总</h2>'
-        f'{render_evidence_gallery(ev_list, suite_dir)}</section>',
+        _wrap_section(
+            "suite_results", "1. 用例执行总览",
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>#</th><th>用例</th><th>设备</th><th>结论</th><th>归属</th><th>耗时</th><th>子报告</th><th>摘要发现</th>'
+            f'</tr></thead><tbody>{"".join(case_rows)}</tbody></table></div>',
+        ),
+        _wrap_section("verdict_evidence", "2. 逐例结论依据截图汇总", render_evidence_gallery(m["evidence"], suite_dir)),
     ]
     next_sec = 3
-    if deferred:
+    if m["deferred_handovers"]:
         drows = []
-        for item in deferred:
-            rid = item.get("run_id") or ""
-            dv = str(item.get("verdict") or "pending")
-            links = (f'<a href="../{_h(rid)}/report.html">HTML</a> / <a href="../{_h(rid)}/report.md">MD</a>'
-                     if rid else "—")
-            drows.append(
-                f'<tr><td><code>{_h(item.get("case"))}</code></td><td><code>{_h(item.get("device") or "—")}</code></td>'
-                f'<td><code>{_h(rid or "—")}</code></td><td>{_badge(dv, dv)}</td>'
-                f'<td><code>{_h(item.get("reason_code") or "—")}</code></td>'
-                f'<td>{_h(item.get("action_required") or "—")}</td><td>{links}</td></tr>'
+        for item in m["deferred_handovers"]:
+            rid = item["run_id"]
+            h_href = _safe_sibling_report_href(rid, "report.html") if rid else None
+            m_href = _safe_sibling_report_href(rid, "report.md") if rid else None
+            links = (
+                f'<a href="{_h(h_href)}">HTML</a> / <a href="{_h(m_href)}">MD</a>'
+                if h_href and m_href else "—"
             )
-        sections.append(
-            f'<section class="section"><h2>{next_sec}. 已延后人工核对项（未中止其余独立用例）</h2>'
+            drows.append(
+                f'<tr><td><code>{_h(item["case"])}</code></td><td><code>{_h(item["device"] or "—")}</code></td>'
+                f'<td><code>{_h(rid or "—")}</code></td><td>{_badge(item["verdict"], item["verdict"])}</td>'
+                f'<td><code>{_h(item["reason_code"] or "—")}</code></td>'
+                f'<td>{_h(item["action_required"] or "—")}</td><td>{links}</td></tr>'
+            )
+        sections.append(_wrap_section(
+            "deferred_handovers", f"{next_sec}. 已延后人工核对项（未中止其余独立用例）",
             '<div class="tbl-wrap"><table><thead><tr>'
             '<th>用例</th><th>设备</th><th>run_id</th><th>结论</th><th>原因码</th><th>人工核对提示</th><th>子报告</th>'
-            f'</tr></thead><tbody>{"".join(drows)}</tbody></table></div></section>'
-        )
+            f'</tr></thead><tbody>{"".join(drows)}</tbody></table></div>',
+        ))
         next_sec += 1
-    if halted_devs:
+    if m["halted_devices"]:
         hitems = "".join(
-            f'<li>设备 <code>{_h(hd.get("device") or "—")}</code>：原因码 <code>{_h(hd.get("reason_code") or "—")}</code>'
-            f'（触发 <code>{_h(hd.get("trigger_case") or "—")}</code> / <code>{_h(hd.get("trigger_run_id") or "—")}</code>）</li>'
-            for hd in halted_devs
+            f'<li>设备 <code>{_h(hd["device"] or "—")}</code>：原因码 <code>{_h(hd["reason_code"] or "—")}</code>'
+            f'（触发 <code>{_h(hd["trigger_case"] or "—")}</code> / <code>{_h(hd["trigger_run_id"] or "—")}</code>）</li>'
+            for hd in m["halted_devices"]
         )
-        sections.append(f'<section class="section"><h2>{next_sec}. 已熔断设备</h2><ul>{hitems}</ul></section>')
+        sections.append(_wrap_section("halted_devices", f"{next_sec}. 已熔断设备", f'<ul>{hitems}</ul>'))
         next_sec += 1
-    if summary.get("not_run"):
-        nr = "".join(f'<li><code>{_h(x.get("case"))}</code>（设备 <code>{_h(x.get("device") or "—")}</code>）</li>'
-                     for x in summary["not_run"])
-        sections.append(f'<section class="section"><h2>{next_sec}. 未执行用例（因人工接管/熔断暂停）</h2><ul>{nr}</ul></section>')
+    if m["not_run"]:
+        nr = "".join(
+            f'<li><code>{_h(x["case"])}</code>（设备 <code>{_h(x["device"] or "—")}</code>）</li>'
+            for x in m["not_run"]
+        )
+        sections.append(_wrap_section("not_run", f"{next_sec}. 未执行用例", f'<ul>{nr}</ul>'))
+        next_sec += 1
+    if m["metrics"]:
+        sections.append(_wrap_section("metrics", f"{next_sec}. 轻量维测摘要", _render_metrics_body(m["metrics"]), collapsible=True, open_by_default=False))
+
     return render_html_shell(
-        title=f"用例集回归报告：{summary.get('suite')}",
-        subtitle=f"suite_run={summary.get('suite_run')}",
-        verdict_text=label,
-        verdict_tone=overall,
+        title=f"用例集回归报告：{m['suite']}",
+        subtitle=f"suite_run={m['suite_run']} · {m['done_text']}",
+        verdict_text=m["verdict_label"],
+        verdict_tone=m["verdict"],
         kpis=kpis,
         body_sections=sections,
-        alerts=alerts,
+        banners=m["banners"],
         footer_note="vpdtest 用例集离线单文件报告 · 原始证据见 suite_summary.json 及各子 run 目录",
     )
 
 
 def render_session_html(summary: dict, session_dir: Optional[Path] = None) -> str:
     """Render a standalone offline HTML5 report for an interactive observe/act exploration session."""
-    ident = summary.get("identity") or {}
-    counts = summary.get("counts") or {}
-    ev_list = summary.get("verdict_evidence") or []
-    metrics = summary.get("metrics") or {}
-    vkind = summary.get("verdict") or "passed"
-    vlabel = summary.get("label") or VERDICT_LABEL.get(vkind, vkind)
-    shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
+    m = build_session_model(summary)
+    ident = m["identity"]
+    counts = m["counts"]
+    metrics = m["metrics"] or {}
+    shots_ok = sum(1 for e in m["evidence"] if e["screenshot_status"] == "ok")
 
     kpis = [
-        ("会话结论", f"{vlabel} ({vkind})",
-         f"APP：{ident.get('app') or '—'} · 设备：{ident.get('device') or '—'}"),
-        ("四态动作统计", f"通过 {counts.get('passed', 0)} · 失败 {counts.get('failed', 0)}",
-         f"阻塞 {counts.get('blocked', 0)} · 错误 {counts.get('error', 0)} · 观测 {counts.get('observe', 0)}"),
-        ("结论截图依据", f"{shots_ok} / {len(ev_list)} 张就绪",
-         f"总观测 {metrics.get('obs_count', 0)} 次 · 页面告警 {len(summary.get('ui_alerts') or [])} 条"),
+        ("会话结论", f"{m['verdict_label']} ({m['verdict']})",
+         f"APP：{ident['app'] or '—'} · 设备：{ident['device'] or '—'}"),
+        ("四态动作统计", f"通过 {counts['passed']} · 失败 {counts['failed']}",
+         f"阻塞 {counts['blocked']} · 错误 {counts['error']} · 观测 {counts['observe']}"),
+        ("结论截图依据", f"{shots_ok} / {len(m['evidence'])} 张就绪",
+         f"总观测 {metrics.get('obs_count', 0)} 次 · 页面告警 {len(m['ui_alerts'])} 条"),
         ("物理动作数", str(metrics.get("actions", 0)),
-         f"验证级别：{ident.get('validation_level') or '—'}"),
+         f"验证级别：{ident['validation_level'] or '—'}"),
     ]
 
     trail_rows = []
-    for idx, row in enumerate(summary.get("trail") or [], 1):
-        if row.get("kind") == "observe":
+    for idx, row in enumerate(m["trail"], 1):
+        if row["kind"] == "observe":
+            oid = row["obs"] or "—"
+            shot_cell = _link(row["screenshot"], oid) if row["screenshot"] else f'<code>{_h(oid)}</code>'
             trail_rows.append(
-                f'<tr><td>{idx}</td><td><code>observe</code></td><td>{_h(row.get("label") or "observe")}</td>'
-                f'<td>{_badge("observe", "muted")}</td><td><code>{_h(row.get("obs"))}</code> ({_h(row.get("state") or "—")})</td>'
-                f'<td>{_h(row.get("screenshot_status") or "—")}</td></tr>'
+                f'<tr><td>{idx}</td><td><code>observe</code></td><td>{_h(row["label"])}</td>'
+                f'<td>{_badge("observe", "muted")}</td><td>{shot_cell} ({_h(row["state"] or "—")})</td>'
+                f'<td>{_h(row["screenshot_status"] or "—")}</td></tr>'
             )
         else:
-            b = str(row.get("bucket") or "pending")
-            outcome_val = row.get("outcome")
-            kind_val = row.get("kind")
-            badge_txt = f"{b} ({outcome_val})" if outcome_val is not None else (
-                f"{b} ({kind_val})" if kind_val and kind_val != b else b
-            )
-            tgt = row.get("select") or row.get("target") or row.get("point") or ""
-            obs_pair = row.get("obs") or [None, None]
+            b = row["bucket"]
+            badge_txt = f"{b}{row['outcome_suffix']}"
+            shot_parts = []
+            if row["screenshot_before"]:
+                shot_parts.append(_link(row["screenshot_before"], f"前:{row['obs_before'] or 'before'}"))
+            else:
+                shot_parts.append(f'<code>{_h(row["obs_before"] or "—")}</code>')
+            if row["screenshot_after"]:
+                shot_parts.append(_link(row["screenshot_after"], f"后:{row['obs_after'] or 'after'}"))
+            else:
+                shot_parts.append(f'<code>{_h(row["obs_after"] or "—")}</code>')
             trail_rows.append(
-                f'<tr><td>{idx}</td><td><code>{_h(row.get("step") or kind_val)}</code></td>'
-                f'<td><code>{_h(row.get("action"))}</code> <code>{_h(tgt)}</code></td>'
+                f'<tr><td>{idx}</td><td><code>{_h(row["step"] or row["kind"])}</code></td>'
+                f'<td><code>{_h(row["action"])}</code> <code>{_h(row["target"])}</code></td>'
                 f'<td>{_badge(badge_txt, b)}</td>'
-                f'<td><code>{_h(obs_pair[0] or "—")}</code> → <code>{_h(obs_pair[1] or "—")}</code></td>'
-                f'<td>{_h(row.get("reason") or "—")}</td></tr>'
+                f'<td>{shot_parts[0]} → {shot_parts[1]}</td>'
+                f'<td>{_h(row["reason"] or "—")}</td></tr>'
             )
 
-    goal_html = f'<p><strong>探索目标：</strong>{_h(summary["goal"])}</p>' if summary.get("goal") else ""
+    goal_html = f'<p><strong>探索目标：</strong>{_h(m["goal"])}</p>' if m["goal"] else ""
     sections = [
-        '<section class="section"><h2>1. 探索会话结论依据截图</h2>'
-        f'{goal_html}{render_evidence_gallery(ev_list, session_dir)}</section>',
-        '<section class="section"><h2>2. 完整探索轨迹</h2><div class="tbl-wrap"><table><thead><tr>'
-        '<th>#</th><th>步骤</th><th>动作与目标</th><th>四态结果</th><th>前后观测</th><th>说明</th>'
-        f'</tr></thead><tbody>{"".join(trail_rows)}</tbody></table></div></section>',
+        _wrap_section("verdict_evidence", "1. 探索会话结论依据截图", goal_html + render_evidence_gallery(m["evidence"], session_dir)),
+        _wrap_section(
+            "trail", "2. 完整探索轨迹",
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>#</th><th>步骤</th><th>动作与目标</th><th>四态结果</th><th>前后观测与截图</th><th>说明</th>'
+            f'</tr></thead><tbody>{"".join(trail_rows)}</tbody></table></div>',
+        ),
     ]
+    if m["ui_alerts"]:
+        ua_rows = "".join(
+            f'<tr><td><code>{_h(u["obs"])}</code></td>'
+            f'<td>{_h("；".join(u["texts"]))}</td>'
+            f'<td>{_link(u["screenshot"], "screen.png") if u["screenshot"] else "无图"}</td></tr>'
+            for u in m["ui_alerts"]
+        )
+        sections.append(_wrap_section(
+            "ui_alerts", "3. 页面内异常提示（产品问题候选）",
+            '<div class="tbl-wrap"><table><thead><tr><th>观测</th><th>提示文字</th><th>截图</th></tr></thead>'
+            f'<tbody>{ua_rows}</tbody></table></div>',
+        ))
+    corrupt_n = metrics.get("corrupt_observations", 0)
+    if isinstance(corrupt_n, int) and corrupt_n > 0:
+        sections.append(_wrap_section(
+            "metrics", "轻量维测摘要",
+            f'<p class="mono">{_badge(f"跳过损坏观测：{corrupt_n}", "warn")}</p>',
+            collapsible=True, open_by_default=False,
+        ))
+
     return render_html_shell(
-        title=f"探索会话报告：{summary.get('session')}",
-        subtitle=f"app={ident.get('app')} · device={ident.get('device')}",
-        verdict_text=vlabel,
-        verdict_tone=vkind,
+        title=f"探索会话报告：{m['session']}",
+        subtitle=f"app={ident['app']} · device={ident['device']}",
+        verdict_text=m["verdict_label"],
+        verdict_tone=m["verdict"],
         kpis=kpis,
         body_sections=sections,
+        banners=m["banners"],
         footer_note="vpdtest 交互探索离线单文件报告 · 原始证据见同目录 events.jsonl / steps.jsonl / obs/",
     )
-
