@@ -17,6 +17,7 @@ from typing import Optional
 from .capability_runtime import (
     CapabilityRuntime,
     classify_app_screen,
+    handoff_extra,
     hit_node,
     needs_human,
     resolve_secret,
@@ -248,7 +249,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             break
         if not ok:
             return False, finish("blocked", reason=f"{focus_err}：{rec['status']}",
-                                 action_required=needs_human(rec), final_shot=True), obs, tree
+                                 action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec)), obs, tree
         rt.sleep(0.25)
         obs, tree = rt.observe_fast(f"login_after_focus_{prefix}")
         halted = rt.check_challenge(obs, tree)
@@ -258,7 +259,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             ok, rec = rt.send_tap(f"{prefix}_manual_btn", prof["manual_btn"], tree, obs)
             if not ok:
                 return False, finish("blocked", reason=f"{manual_err}：{rec['status']}",
-                                     action_required=needs_human(rec), final_shot=True), obs, tree
+                                     action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec)), obs, tree
             rt.sleep(0.25)
             obs, tree = rt.observe_fast(f"login_after_{prefix}_manual")
             halted = rt.check_challenge(obs, tree)
@@ -275,7 +276,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         ok, rec, obs, tree = send_secret_input(f"input_{prefix}", target_ref, secret_val, tree, obs)
         if not ok:
             return False, finish("blocked", reason=f"{input_err}：{rec['status']}",
-                                 action_required=needs_human(rec), final_shot=True), obs, tree
+                                 action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec)), obs, tree
         return True, None, obs, tree
 
     # 1-2. 自动解锁 + 初始观察；不在前台时拉起被测 APP
@@ -293,12 +294,12 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         return halted
     if kind == "anomaly_dialog" and detail:
         return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
-                      action_required=True, final_shot=True)
+                      action_required=True, final_shot=True, extra={"handoff_code": "system_dialog_anomaly"})
     if kind == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
         ok, rec = rt.send_tap("confirm_kick_initial", "motor_kick_confirm_btn", tree, obs)
         if not ok:
             return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec['status']}",
-                          action_required=needs_human(rec), final_shot=True)
+                          action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         rt.sleep(0.35)
         obs, tree = rt.observe_fast("login_after_initial_kick")
         halted = rt.check_challenge(obs, tree)
@@ -334,7 +335,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             return halted
         if kind == "anomaly_dialog" and detail:
             return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
-                          action_required=True, final_shot=True)
+                          action_required=True, final_shot=True, extra={"handoff_code": "system_dialog_anomaly"})
         if kind == "unobservable" and nav_cover_probes < max_nav_cover_probes:
             nav_cover_probes += 1
             dismissed, halted = rt.probe_unobservable_cover()
@@ -374,18 +375,18 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
                 return finish("blocked", reason=f"良性弹窗 {detail['name']} 关闭失败：{rec['status']}",
-                              action_required=needs_human(rec), final_shot=True)
+                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         elif kind == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
             ok, rec = rt.send_tap("confirm_kick_nav", "motor_kick_confirm_btn", tree, obs)
             if not ok:
                 return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec['status']}",
-                              action_required=needs_human(rec), final_shot=True)
+                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         elif kind == "landing_tab" and prof.get("tab_my") and not navigated_from_landing:
             navigated_from_landing = True
             ok, rec = rt.send_tap("tap_my_tab", prof["tab_my"], tree, obs)
             if not ok:
                 return finish("blocked", reason=f"从落地页切换至「我的」页失败：{rec['status']}",
-                              action_required=needs_human(rec), final_shot=True)
+                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         elif kind in ("logged_out_my", "account_select", "one_click", "method_select"):
             cred_err = ensure_credentials()
             if cred_err is not None:
@@ -393,7 +394,8 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             if kind == "logged_out_my":
                 ok, rec = rt.send_tap("tap_login_register", prof["login_register"], tree, obs)
                 if not ok:
-                    return finish("blocked", reason=f"点击登录/注册失败：{rec['status']}", action_required=needs_human(rec))
+                    return finish("blocked", reason=f"点击登录/注册失败：{rec['status']}",
+                                  action_required=needs_human(rec), extra=handoff_extra(rec))
             elif kind == "account_select":
                 target_ref = prof.get("account_select_other")
                 if not target_ref or target_ref not in app.targets:
@@ -403,15 +405,17 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
                                       allow_fallback_text="使用其他华为账号")
                 if not ok:
                     return finish("blocked", reason=f"点击「使用其他华为账号」失败：{rec['status']}",
-                                  action_required=needs_human(rec), final_shot=True)
+                                  action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
             elif kind == "one_click":
                 ok, rec = rt.send_tap("tap_other_method", prof["other_method"], tree, obs, allow_fallback_text="其他登录方式")
                 if not ok:
-                    return finish("blocked", reason=f"点击其他登录方式失败：{rec['status']}", action_required=needs_human(rec))
+                    return finish("blocked", reason=f"点击其他登录方式失败：{rec['status']}",
+                                  action_required=needs_human(rec), extra=handoff_extra(rec))
             elif kind == "method_select":
                 ok, rec = rt.send_tap("tap_pwd_login", prof["pwd_login"], tree, obs, allow_fallback_text="密码登录")
                 if not ok:
-                    return finish("blocked", reason=f"点击密码登录失败：{rec['status']}", action_required=needs_human(rec))
+                    return finish("blocked", reason=f"点击密码登录失败：{rec['status']}",
+                                  action_required=needs_human(rec), extra=handoff_extra(rec))
         else:
             clue = f"；系统弹窗线索：{rt.last_cover_clue}" if (kind == "unobservable" and rt.last_cover_clue) else ""
             return finish("blocked", reason=f"当前页面无法识别为登录入口或密码表单（{kind}{clue}）",
@@ -429,7 +433,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             return finish("logged_in", method="already", final_shot=True)
         if kind == "anomaly_dialog" and detail:
             return finish("blocked", reason=f"命中异常弹窗 {detail['name']}（{detail.get('desc', '')}），已停止等待人工核查",
-                          action_required=True, final_shot=True)
+                          action_required=True, final_shot=True, extra={"handoff_code": "system_dialog_anomaly"})
         return finish("blocked", reason=f"未能进入密码登录表单（当前：{kind}）", action_required=False, final_shot=True)
 
     cred_err = ensure_credentials()
@@ -474,7 +478,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
         ok, rec = rt.send_tap("check_protocol", prof["protocol_unchecked"], tree, obs)
         if not ok:
             return finish("blocked", reason=f"勾选用户协议失败：{rec['status']}",
-                          action_required=needs_human(rec), final_shot=True)
+                          action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         rt.sleep(0.15)
         obs, tree = rt.observe_fast("login_after_protocol")
         _, _, proto_after = _resolve_target(app, prof["protocol_unchecked"], tree, obs)
@@ -486,7 +490,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     ok, rec = rt.send_tap("submit_login", prof["login_btn"], tree, obs)
     if not ok:
         return finish("blocked", reason=f"点击登录按钮失败：{rec['status']}",
-                      action_required=needs_human(rec), final_shot=True)
+                      action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
 
     # 8. 快速轮询登录结果（不固定长 sleep，命中即返回）
     def _eval_login_poll(o, t, k, d, pn):
@@ -494,12 +498,12 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             return finish("logged_in", method="password", final_shot=True)
         if k == "anomaly_dialog" and d:
             return finish("blocked", reason=f"登录后命中异常弹窗 {d['name']}（{d.get('desc', '')}），已停止等待人工核查",
-                          action_required=True, final_shot=True)
+                          action_required=True, final_shot=True, extra={"handoff_code": "system_dialog_anomaly"})
         if k == "kick_confirm" and "motor_kick_confirm_btn" in app.targets:
             ok_k, rec_k = rt.send_tap("confirm_kick", "motor_kick_confirm_btn", t, o)
             if not ok_k:
                 return finish("blocked", reason=f"跨设备顶号弹窗确认失败：{rec_k['status']}",
-                              action_required=needs_human(rec_k), final_shot=True)
+                              action_required=needs_human(rec_k), final_shot=True, extra=handoff_extra(rec_k))
             return None
         return None
 

@@ -548,15 +548,18 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
     counts = summary.get("counts") or {}
     ev_list = summary.get("verdict_evidence") or []
     metrics = summary.get("metrics") or {}
+    deferred = summary.get("deferred_handovers") or []
+    halted_devs = summary.get("halted_devices") or []
+    suite_ar = summary.get("suite_action_required") or {}
     total_cases = len(summary.get("results") or []) + len(summary.get("not_run") or [])
     if counts.get("error"):
         overall, label = "error", "含执行错误"
     elif counts.get("failed"):
         overall, label = "failed", "含产品失败"
     elif counts.get("blocked") or not summary.get("completed", True):
-        overall, label = "blocked", "含阻塞/暂停"
-    elif counts.get("pending"):
-        overall, label = "pending", "含待确认"
+        overall, label = "blocked", "部分设备熔断暂停" if (halted_devs and suite_ar.get("halt_scope") != "fatal_suite") else "含阻塞/暂停"
+    elif counts.get("pending") or deferred:
+        overall, label = "pending", "含延后人工核对项" if deferred else "含待确认"
     elif total_cases == 0:
         overall, label = "pending", "空套件（无用例）"
     else:
@@ -576,7 +579,11 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
         ("总耗时与息屏保活", dur_txt,
          f"息屏保活：{_format_keep_awake(summary.get('keep_awake'))}"),
     ]
-    alerts = [f"套件提前暂停，需要人工接管：{summary['action_required']}"] if summary.get("action_required") else []
+    alerts = []
+    if summary.get("action_required"):
+        alerts.append(f"套件提前暂停，需要人工接管：{summary['action_required']}")
+    elif deferred:
+        alerts.append(f"已延后 {len(deferred)} 条独立用例人工核对项（其余独立用例已继续执行）")
 
     case_rows = []
     for idx, row in enumerate(summary.get("results") or [], 1):
@@ -600,10 +607,39 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
         '<section class="section"><h2>2. 逐例结论依据截图汇总</h2>'
         f'{render_evidence_gallery(ev_list, suite_dir)}</section>',
     ]
+    next_sec = 3
+    if deferred:
+        drows = []
+        for item in deferred:
+            rid = item.get("run_id") or ""
+            dv = str(item.get("verdict") or "pending")
+            links = (f'<a href="../{_h(rid)}/report.html">HTML</a> / <a href="../{_h(rid)}/report.md">MD</a>'
+                     if rid else "—")
+            drows.append(
+                f'<tr><td><code>{_h(item.get("case"))}</code></td><td><code>{_h(item.get("device") or "—")}</code></td>'
+                f'<td><code>{_h(rid or "—")}</code></td><td>{_badge(dv, dv)}</td>'
+                f'<td><code>{_h(item.get("reason_code") or "—")}</code></td>'
+                f'<td>{_h(item.get("action_required") or "—")}</td><td>{links}</td></tr>'
+            )
+        sections.append(
+            f'<section class="section"><h2>{next_sec}. 已延后人工核对项（未中止其余独立用例）</h2>'
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>用例</th><th>设备</th><th>run_id</th><th>结论</th><th>原因码</th><th>人工核对提示</th><th>子报告</th>'
+            f'</tr></thead><tbody>{"".join(drows)}</tbody></table></div></section>'
+        )
+        next_sec += 1
+    if halted_devs:
+        hitems = "".join(
+            f'<li>设备 <code>{_h(hd.get("device") or "—")}</code>：原因码 <code>{_h(hd.get("reason_code") or "—")}</code>'
+            f'（触发 <code>{_h(hd.get("trigger_case") or "—")}</code> / <code>{_h(hd.get("trigger_run_id") or "—")}</code>）</li>'
+            for hd in halted_devs
+        )
+        sections.append(f'<section class="section"><h2>{next_sec}. 已熔断设备</h2><ul>{hitems}</ul></section>')
+        next_sec += 1
     if summary.get("not_run"):
         nr = "".join(f'<li><code>{_h(x.get("case"))}</code>（设备 <code>{_h(x.get("device") or "—")}</code>）</li>'
                      for x in summary["not_run"])
-        sections.append(f'<section class="section"><h2>3. 未执行用例（因人工接管暂停）</h2><ul>{nr}</ul></section>')
+        sections.append(f'<section class="section"><h2>{next_sec}. 未执行用例（因人工接管/熔断暂停）</h2><ul>{nr}</ul></section>')
     return render_html_shell(
         title=f"用例集回归报告：{summary.get('suite')}",
         subtitle=f"suite_run={summary.get('suite_run')}",

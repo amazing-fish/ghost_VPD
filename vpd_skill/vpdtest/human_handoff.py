@@ -42,6 +42,10 @@ def register_handoffs(runs_dir, command, result, rows):
     notices = []
     for row in required:
         source = _source(row)
+        if source is None and command == "suite" and row is result:
+            trigger_run_id = (result.get("suite_action_required") or {}).get("trigger_run_id")
+            if isinstance(trigger_run_id, str) and trigger_run_id:
+                source = {"record": trigger_run_id}
         if source is None:
             notices.append({"registration": "unbound", "reason": "缺少源记录，请按原 action_required 人工处理"})
             continue

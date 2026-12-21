@@ -421,12 +421,23 @@ def render_exploration(exp: dict) -> str:
 def render_suite(summary: dict) -> str:
     """Render a Markdown summary report for a suite execution."""
     counts = summary.get("counts") or {}
+    deferred = summary.get("deferred_handovers") or []
+    halted_devs = summary.get("halted_devices") or []
+    suite_ar = summary.get("suite_action_required") or {}
+    if summary.get("completed"):
+        done_txt = "已完成（含延后人工核对项，其余独立用例已继续执行）" if deferred else "已完成"
+    elif halted_devs and suite_ar.get("halt_scope") != "fatal_suite":
+        done_txt = "部分设备熔断暂停"
+    else:
+        done_txt = "因人工接管提前暂停"
     out = [
         f"# 用例集回归报告：{summary.get('suite')}", "",
-        f"**运行 ID**：`{summary.get('suite_run')}` · **完成状态**：{'已完成' if summary.get('completed') else '因人工接管提前暂停'}", "",
+        f"**运行 ID**：`{summary.get('suite_run')}` · **完成状态**：{done_txt}", "",
     ]
     if summary.get("action_required"):
         out.append(f"> **需要人工接管**：{_esc(summary['action_required'])}\n")
+    elif deferred:
+        out.append(f"> **延后人工核对**：共 {len(deferred)} 条独立用例已记录核对项，其余独立用例已继续执行。\n")
     out += [
         "| 统计项 | 数量 |", "|---|---|",
         f"| 通过 (`passed`) | {counts.get('passed', 0)} |",
@@ -462,6 +473,27 @@ def render_suite(summary: dict) -> str:
         out.append(f"| {idx} | `{_esc(row.get('case'))}` | `{_esc(row.get('device') or '—')}` "
                    f"| **{RESULT.get(row.get('verdict'), _esc(row.get('verdict')))}** "
                    f"| {_esc(row.get('attribution') or '—')} | {dur_cell} | {shot_cell} | {rep_links} |")
+    if deferred:
+        out += [
+            "", "## 已延后人工核对项（未中止其余独立用例）", "",
+            "| 用例 | 设备 | run_id | 结论 | 原因码 | 人工核对提示 | 子报告 |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for item in deferred:
+            rid = item.get("run_id") or ""
+            links = f"[MD](../{rid}/report.md) / [HTML](../{rid}/report.html)" if rid else "—"
+            out.append(
+                f"| `{_esc(item.get('case'))}` | `{_esc(item.get('device') or '—')}` | `{_esc(rid or '—')}` "
+                f"| `{_esc(item.get('verdict') or '—')}` | `{_esc(item.get('reason_code') or '—')}` "
+                f"| {_esc(item.get('action_required') or '—')} | {links} |"
+            )
+    if halted_devs:
+        out += ["", "## 已熔断设备", ""]
+        for hd in halted_devs:
+            out.append(
+                f"- 设备 `{_esc(hd.get('device') or '—')}`：原因码 `{_esc(hd.get('reason_code') or '—')}`"
+                f"（触发用例 `{_esc(hd.get('trigger_case') or '—')}` / `{_esc(hd.get('trigger_run_id') or '—')}`）"
+            )
     if summary.get("not_run"):
         out += ["", "## 未执行用例", ""]
         out += [f"- `{_esc(x.get('case'))}`（设备 `{_esc(x.get('device') or '—')}`）" for x in summary["not_run"]]

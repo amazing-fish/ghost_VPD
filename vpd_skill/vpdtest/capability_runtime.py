@@ -147,6 +147,16 @@ def needs_human(rec: dict) -> bool:
     return bool(rec.get("action_required")) or rec.get("status") == "state_indeterminate"
 
 
+def handoff_extra(src: Optional[dict]) -> Optional[dict]:
+    """Forward structured halt/handoff keys from a dispatch record or nested capability result."""
+    if not isinstance(src, dict):
+        return None
+    out = {k: src[k] for k in ("handoff_code", "trigger_status", "error_class", "execution_error") if src.get(k)}
+    if not out.get("trigger_status") and src.get("status"):
+        out["trigger_status"] = src["status"]
+    return out or None
+
+
 def visible_texts(tree) -> set[str]:
     if tree is None or tree.status != "ok":
         return set()
@@ -704,6 +714,7 @@ class CapabilityRuntime:
                     reason=res.get("reason") or f"系统弹窗 {matched} 关闭失败（{res.get('status')}）",
                     action_required=True,
                     final_shot=True,
+                    extra={"handoff_code": "system_dialog_handoff"},
                 )
         elif matched and dialog_meta.get("class") == "anomaly":
             return False, self.finish(
@@ -711,6 +722,7 @@ class CapabilityRuntime:
                 reason=f"命中系统异常弹窗 {matched}（{self.last_cover_clue or '未自动关闭'}），已停止等待人工核查",
                 action_required=True,
                 final_shot=True,
+                extra={"handoff_code": "system_dialog_anomaly"},
             )
         return False, None
 
@@ -719,9 +731,12 @@ class CapabilityRuntime:
         locked = self.device.screen_locked()
         if locked is None:
             err = getattr(self.device, "screen_query_error", None)
-            extra = ({"execution_error": {**err, "stage": f"{self.prefix}_unlock_query",
-                                          "attribution": error_attribution(err.get("error_class"))}}
-                     if err else None)
+            extra = {"handoff_code": "unlock_handover"}
+            if err:
+                extra["execution_error"] = {**err, "stage": f"{self.prefix}_unlock_query",
+                                            "attribution": error_attribution(err.get("error_class"))}
+                if err.get("error_class"):
+                    extra["error_class"] = err["error_class"]
             return None, None, self.finish("indeterminate", reason=query_error_reason,
                                            action_required=True, extra=extra)
         if locked is True:
@@ -731,10 +746,12 @@ class CapabilityRuntime:
             self.unlock_actions += ul_actions
             self.steps.append({"step": "unlock", "status": ul["status"], "actions": ul_actions})
             if ul["status"] != "unlocked":
+                ul_extra = {**(handoff_extra(ul) or {}), "handoff_code": "unlock_handover"}
                 return None, None, self.finish(
                     "indeterminate" if ul["status"] != "pin_rejected" else "screen_locked",
                     reason=ul.get("reason", "自动解锁未完成"),
                     action_required=True,
+                    extra=ul_extra,
                 )
 
         obs, tree = self.observe_fast(f"{self.prefix}_initial")
@@ -745,7 +762,19 @@ class CapabilityRuntime:
                                         preconditions=self.dispatcher.app_conditions("launch"), att=att)
             self.steps.append({"step": "launch", "status": "ok" if lres.ok else (att.get("status") or lres.error_class)})
             if not lres.ok:
-                return None, None, self.finish("indeterminate", reason="拉起被测 APP 失败", action_required=True)
+                err_cls = att.get("status") or lres.error_class
+                raw_ec = lres.error_class or err_cls
+                extra = {
+                    "error_class": raw_ec,
+                    "trigger_status": err_cls,
+                    "execution_error": {
+                        "stage": f"{self.prefix}_launch",
+                        "error_class": raw_ec,
+                        "error": lres.error,
+                        "attribution": error_attribution(raw_ec),
+                    },
+                }
+                return None, None, self.finish("indeterminate", reason="拉起被测 APP 失败", action_required=True, extra=extra)
             deadline = time.monotonic() + min(8.0, timeout_s)
             poll_n = 0
             while True:
@@ -803,7 +832,7 @@ class CapabilityRuntime:
                     ok_d, rec_d = self.dismiss_benign_dialog(f"{dismiss_prefix}_{detail['name']}", detail, tree, obs)
                     if not ok_d and (needs_human(rec_d) or rec_d.get("status") in FATAL_DISPATCH_STATUSES):
                         return self.finish("blocked", reason=f"关闭弹窗 {detail['name']} 失败：{rec_d['status']}",
-                                           action_required=True, final_shot=True)
+                                           action_required=True, final_shot=True, extra=handoff_extra(rec_d))
             else:
                 res = evaluator(obs, tree, kind, detail, poll_n)
                 if res is not None:
@@ -832,7 +861,8 @@ class CapabilityRuntime:
             ok, rec = self.send_swipe(f"{step_prefix}_{swipe_i + 1}", tree, direction=direction)
             if not ok:
                 return False, obs, tree, self.finish("blocked", reason=f"{stage}失败：{rec['status']}",
-                                                     action_required=needs_human(rec), final_shot=True)
+                                                     action_required=needs_human(rec), final_shot=True,
+                                                     extra=handoff_extra(rec))
             self.sleep(interval_s)
             obs, tree = self.observe_fast(f"{obs_prefix}_{swipe_i + 1}")
             halted = self.check_challenge(obs, tree, stage=stage)
@@ -873,7 +903,8 @@ class CapabilityRuntime:
             ok, rec = self.send_swipe(f"{step_prefix}_{swipe_i + 1}", tree, direction=direction)
             if not ok:
                 return False, obs, tree, self.finish("blocked", reason=f"{stage}失败：{rec['status']}",
-                                                     action_required=needs_human(rec), final_shot=True)
+                                                     action_required=needs_human(rec), final_shot=True,
+                                                     extra=handoff_extra(rec))
             self.sleep(interval_s)
             obs, tree = self.observe_fast(f"{obs_prefix}_{swipe_i + 1}")
             halted = self.check_challenge(obs, tree, stage=stage)

@@ -20,7 +20,7 @@ from .keep_awake import ensure_keep_awake, restore_keep_awake, validate_keep_awa
 from .knowledge import KnowledgeStore, import_repo_selectors
 from .login import login_app
 from .observe import RunStore, observation_number
-from .outcomes import PASSED
+from .outcomes import DEFAULT_CONSECUTIVE_ERROR_LIMIT, PASSED, classify_suite_halt, is_non_product_failure
 from .params import Params
 from .report import render_session, render_suite
 from .report_html import render_session_html, render_suite_html
@@ -773,45 +773,185 @@ def cmd_suite(ws: Workspace, a) -> dict:
                  cases=[e["id"] if isinstance(e, dict) else e for e in suite["cases"]], devices=devices)
     rows = []
     plan = [(dev, entry) for dev in devices for entry in suite["cases"]]
-    applied_ka: dict[Optional[str], dict] = {}
+    applied_ka: dict[str, tuple[Optional[str], dict]] = {}
     suite_ka: Optional[dict] = None
     halted_action_required = None
+    halted_suite_info: Optional[dict] = None
+    halted_devices: dict[str, dict] = {}
+    deferred_handovers: list[dict] = []
+    device_streak: dict[str, int] = {}
+    global_tool_streak = 0
+    global_tool_devices: set[str] = set()
     not_run: list = []
+
+    def _dev_key(d: Optional[str]) -> str:
+        return d or ws.config.get("device") or "default"
+
+    def _cid_of(e) -> str:
+        return e["id"] if isinstance(e, dict) else e
+
     try:
         for index, (dev, entry) in enumerate(plan):
-            cid = entry["id"] if isinstance(entry, dict) else entry
+            cid = _cid_of(entry)
+            device_key = _dev_key(dev)
+            if device_key in halted_devices:
+                not_run.append({"case": cid, "device": dev})
+                continue
             env = entry.get("env", {}) if isinstance(entry, dict) else {}
             sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
             # 授权与 run 同一语义：run_case 只授予用例自己申请的部分，监护人缺失时该用例阻塞
-            row = _run_brief(run_case(ws, cid, device_spec=dev, env=env, authorize=a.authorize,
-                                      supervisor=a.supervisor, require_asset_review=True,
-                                      keep_awake_min=keep_awake_min, restore_screen_off=False))
+            raw_run = run_case(ws, cid, device_spec=dev, env=env, authorize=a.authorize,
+                               supervisor=a.supervisor, require_asset_review=True,
+                               keep_awake_min=keep_awake_min, restore_screen_off=False)
+            raw_verdict = raw_run.get("verdict") if isinstance(raw_run.get("verdict"), dict) else {}
+            halt = classify_suite_halt(
+                raw_verdict,
+                safety_hold=bool(raw_run.get("safety_hold")),
+                safety_active=bool(raw_run.get("safety_hold") or raw_run.get("safety_stops")),
+            )
+            row = _run_brief(raw_run)
             row["device"] = dev or ws.config.get("device")
             ka = row.get("keep_awake")
             if isinstance(ka, dict):
-                if suite_ka is None or ka.get("applied"):
+                if suite_ka is None or (len(applied_ka) == 0 and ka.get("applied")):
                     suite_ka = dict(ka)
-                if ka.get("applied") and dev not in applied_ka:
-                    applied_ka[dev] = ka
+                if ka.get("applied") and device_key not in applied_ka:
+                    applied_ka[device_key] = (dev, ka)
             sstore.event("case_done", case=cid, device=dev, run_id=row["run_id"], verdict=row["verdict"])
             rows.append(row)
-            if row.get("action_required"):
-                halted_action_required = row["action_required"]
-                not_run = [{"case": e["id"] if isinstance(e, dict) else e, "device": d}
-                           for d, e in plan[index + 1:]]
+
+            scope = halt["halt_scope"]
+            if scope == "fatal_suite":
+                halted_action_required = row.get("action_required") or halt.get("action_required") or (
+                    f"套件因 {halt['reason_code']} 提前暂停，需人工接管"
+                )
+                halted_suite_info = {
+                    "status": "halted_suite",
+                    "halt_scope": "fatal_suite",
+                    "reason_code": halt["reason_code"],
+                    "trigger_run_id": row["run_id"],
+                    "trigger_case": cid,
+                    "trigger_device": row["device"],
+                    "summary": halted_action_required,
+                }
+                not_run.extend({"case": _cid_of(e), "device": d}
+                               for d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
                 break
+
+            if scope == "fatal_device":
+                dev_msg = row.get("action_required") or halt.get("action_required") or (
+                    f"设备 {device_key} 发生 {halt['reason_code']}，已熔断该设备后续用例"
+                )
+                halted_devices[device_key] = {
+                    "device": row["device"] or device_key,
+                    "reason_code": halt["reason_code"],
+                    "trigger_run_id": row["run_id"],
+                    "trigger_case": cid,
+                    "action_required": dev_msg,
+                }
+                if halted_action_required is None:
+                    halted_action_required = dev_msg
+                if raw_verdict.get("attribution") != "tool":
+                    global_tool_streak = 0
+                    global_tool_devices.clear()
+                continue
+
+            if scope == "case_isolated":
+                deferred_handovers.append({
+                    "case": cid,
+                    "device": row["device"],
+                    "run_id": row["run_id"],
+                    "verdict": row["verdict"],
+                    "halt_scope": "case_isolated",
+                    "reason_code": halt["reason_code"],
+                    "alert_kind": halt.get("alert_kind"),
+                    "error_class": halt.get("error_class"),
+                    "source_step": halt.get("source_step"),
+                    "action_required": row.get("action_required") or halt.get("action_required"),
+                })
+
+            if is_non_product_failure(raw_verdict, halt):
+                device_streak[device_key] = device_streak.get(device_key, 0) + 1
+                if raw_verdict.get("attribution") == "tool":
+                    global_tool_streak += 1
+                    global_tool_devices.add(device_key)
+                else:
+                    global_tool_streak = 0
+                    global_tool_devices.clear()
+
+                if global_tool_streak >= DEFAULT_CONSECUTIVE_ERROR_LIMIT and len(global_tool_devices) >= 2:
+                    halted_action_required = row.get("action_required") or (
+                        f"跨设备连续 {global_tool_streak} 条用例发生工具故障，已熔断后续套件用例"
+                    )
+                    halted_suite_info = {
+                        "status": "halted_suite",
+                        "halt_scope": "fatal_suite",
+                        "reason_code": "consecutive_tool_failures",
+                        "trigger_run_id": row["run_id"],
+                        "trigger_case": cid,
+                        "trigger_device": row["device"],
+                        "summary": halted_action_required,
+                    }
+                    not_run.extend({"case": _cid_of(e), "device": d}
+                                   for d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
+                    break
+
+                if device_streak[device_key] >= DEFAULT_CONSECUTIVE_ERROR_LIMIT:
+                    dev_msg = row.get("action_required") or (
+                        f"设备 {device_key} 连续 {device_streak[device_key]} 条用例发生非产品故障，已熔断该设备后续用例"
+                    )
+                    halted_devices[device_key] = {
+                        "device": row["device"] or device_key,
+                        "reason_code": "consecutive_non_product_failures",
+                        "trigger_run_id": row["run_id"],
+                        "trigger_case": cid,
+                        "action_required": dev_msg,
+                    }
+                    if halted_action_required is None:
+                        halted_action_required = dev_msg
+            else:
+                device_streak[device_key] = 0
+                global_tool_streak = 0
+                global_tool_devices.clear()
     finally:
+        if isinstance(suite_ka, dict) and len(applied_ka) > 1:
+            suite_ka["applied_by_device"] = {k: rec for k, (_, rec) in applied_ka.items()}
         if restore_ka and applied_ka:
             restores = {}
-            for dev, rec in applied_ka.items():
+            for device_key, (raw_dev, rec) in applied_ka.items():
                 try:
-                    restores[str(dev or "default")] = restore_keep_awake(ws.device(dev), sstore, rec, source="suite")
+                    restores[device_key] = restore_keep_awake(ws.device(raw_dev), sstore, rec, source="suite")
                 except Exception as exc:
-                    restores[str(dev or "default")] = {"status": "error", "restored": False, "error": str(exc)}
+                    restores[device_key] = {"status": "error", "restored": False, "error": str(exc)}
             if isinstance(suite_ka, dict):
                 suite_ka["restore"] = restores
 
-    completed = halted_action_required is None
+    halted_devices_list = list(halted_devices.values())
+    suite_action_required: Optional[dict] = None
+    if halted_suite_info is not None:
+        suite_action_required = halted_suite_info
+    elif halted_devices_list:
+        lead_dev = halted_devices_list[0]
+        suite_action_required = {
+            "status": "halted_device",
+            "halt_scope": "fatal_device",
+            "reason_code": lead_dev["reason_code"],
+            "trigger_run_id": lead_dev["trigger_run_id"],
+            "trigger_case": lead_dev["trigger_case"],
+            "trigger_device": lead_dev["device"],
+            "halted_count": len(halted_devices_list),
+            "summary": halted_action_required,
+        }
+    elif deferred_handovers:
+        suite_action_required = {
+            "status": "deferred",
+            "halt_scope": "case_isolated",
+            "reason_code": "deferred_handovers",
+            "count": len(deferred_handovers),
+            "summary": f"共 {len(deferred_handovers)} 条独立用例记录人工核对项，其余独立用例已继续执行",
+        }
+
+    completed = halted_suite_info is None and not halted_devices_list
     counts = _suite_counts(rows, not_run)
     suite_ev = _suite_evidence(rows)
     total_ms = int(round((time.monotonic() - t_suite_start) * 1000.0))
@@ -824,6 +964,13 @@ def cmd_suite(ws: Workspace, a) -> dict:
         "verdict_evidence_count": len(suite_ev),
         "verdict_screenshots_ok": sum(1 for e in suite_ev if e.get("screenshot_status") == "ok"),
     }
+    extra_fields = {
+        **({"keep_awake": suite_ka} if suite_ka is not None else {}),
+        **({"action_required": halted_action_required} if halted_action_required else {}),
+        **({"deferred_handovers": deferred_handovers} if deferred_handovers else {}),
+        **({"halted_devices": halted_devices_list} if halted_devices_list else {}),
+        **({"suite_action_required": suite_action_required} if suite_action_required is not None else {}),
+    }
     summary = {
         "suite": a.suite,
         "suite_run": sstore.run_id,
@@ -835,13 +982,21 @@ def cmd_suite(ws: Workspace, a) -> dict:
         "not_run": not_run,
         "verdict_evidence": suite_ev,
         "metrics": metrics,
-        **({"keep_awake": suite_ka} if suite_ka is not None else {}),
-        **({"action_required": halted_action_required} if halted_action_required else {}),
+        **extra_fields,
     }
     paths = _write_suite_reports(sstore, summary)
-    sstore.event("suite_end", verdicts=[r["verdict"] for r in rows], completed=completed,
-                 **({"action_required": halted_action_required} if halted_action_required else {}),
-                 not_run=not_run)
+    sstore.event(
+        "suite_end",
+        verdicts=[r["verdict"] for r in rows],
+        completed=completed,
+        not_run=not_run,
+        **({"action_required": halted_action_required} if halted_action_required else {}),
+        **({"halt_scope": suite_action_required["halt_scope"], "reason_code": suite_action_required["reason_code"]}
+           if suite_action_required is not None else {}),
+        **({"deferred_handovers": [{k: d[k] for k in ("case", "device", "run_id", "reason_code")} for d in deferred_handovers]}
+           if deferred_handovers else {}),
+        **({"halted_devices": halted_devices_list} if halted_devices_list else {}),
+    )
     out = {
         "suite": a.suite,
         "suite_run": sstore.run_id,
@@ -851,8 +1006,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
         "counts": counts,
         "metrics": metrics,
         **paths,
-        **({"keep_awake": suite_ka} if suite_ka is not None else {}),
-        **({"action_required": halted_action_required} if halted_action_required else {}),
+        **extra_fields,
     }
     return out
 
