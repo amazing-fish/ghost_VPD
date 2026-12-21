@@ -8,7 +8,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import stat
 from typing import Optional
 
 from .observe import observation_number
@@ -23,25 +24,68 @@ def _norm_rel(path: Optional[str]) -> Optional[str]:
     return path.replace("\\", "/")
 
 
+def _is_reparse_point(path: Path) -> bool:
+    try:
+        return bool(
+            getattr(path.lstat(), "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        )
+    except OSError:
+        return False
+
+
+def safe_rel_evidence_path(root: Path, relative: str) -> Path:
+    """Validate relative evidence path under root.resolve(), rejecting escapes and links inside root."""
+    if not isinstance(relative, str) or not relative or "\x00" in relative:
+        raise ValueError("invalid relative evidence path")
+    norm = relative.replace("\\", "/")
+    pp, wp = PurePosixPath(norm), PureWindowsPath(relative)
+    if pp.drive or pp.root or pp.anchor or wp.drive or wp.root or wp.anchor:
+        raise ValueError("absolute or drive-relative evidence path is not allowed")
+    if ".." in pp.parts or ".." in wp.parts:
+        raise ValueError("parent traversal in evidence path is not allowed")
+    anchor = Path(root).resolve()
+    current = anchor
+    for part in pp.parts:
+        if not part or part == ".":
+            continue
+        current = current / part
+        if current.is_symlink() or _is_reparse_point(current):
+            raise ValueError("evidence links are not allowed")
+    if not current.resolve().is_relative_to(anchor):
+        raise ValueError("evidence path escapes root")
+    return current
+
+
 def read_obs_meta(run_dir: Path, obs_id: Optional[str]) -> Optional[dict]:
     """Read a single observation's screenshot & cover metadata from disk (read-only)."""
     if not obs_id or not isinstance(obs_id, str):
         return None
     if observation_number(obs_id) is None:
         return None
-    obs_path = Path(run_dir) / "obs" / obs_id / "observation.json"
+    run_dir = Path(run_dir)
+    try:
+        obs_path = safe_rel_evidence_path(run_dir, f"obs/{obs_id}/observation.json")
+    except (OSError, ValueError):
+        return None
     if not obs_path.is_file():
         return None
     try:
         obs = read_json(obs_path, {})
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(obs, dict) or not obs:
         return None
     shot = obs.get("screenshot") if isinstance(obs.get("screenshot"), dict) else {}
     shot_status = shot.get("status") or ("ok" if shot.get("path") else "missing")
     shot_path = _norm_rel(shot.get("path"))
-    shot_exists = bool(shot_path and (Path(run_dir) / shot_path).is_file())
+    shot_exists = False
+    if shot_path:
+        try:
+            full_shot = safe_rel_evidence_path(run_dir, shot_path)
+            shot_exists = full_shot.is_file()
+        except (OSError, ValueError):
+            shot_status = "invalid_path"
     if shot_status == "ok" and not shot_exists:
         shot_status = "missing_file"
     cover = obs.get("screen_cover") if isinstance(obs.get("screen_cover"), dict) else {}
@@ -72,12 +116,12 @@ def read_obs_meta(run_dir: Path, obs_id: Optional[str]) -> Optional[dict]:
 def list_obs_ids(run_dir: Path) -> list[str]:
     """Return canonical observation IDs in numeric order from run_dir/obs."""
     obs_root = Path(run_dir) / "obs"
-    if not obs_root.is_dir():
+    if not obs_root.is_dir() or obs_root.is_symlink() or _is_reparse_point(obs_root):
         return []
     pairs = []
     for child in obs_root.iterdir():
         num = observation_number(child.name)
-        if num is not None and child.is_dir() and not child.is_symlink():
+        if num is not None and child.is_dir() and not child.is_symlink() and not _is_reparse_point(child):
             pairs.append((num, child.name))
     return [name for _, name in sorted(pairs)]
 
@@ -87,17 +131,28 @@ def latest_obs_evidence(run_dir: Path, *, prefer_ok: bool = False) -> Optional[d
 
     When prefer_ok=True, prefer the newest observation with screenshot_status=='ok'
     (avoiding post-cleanup launcher frames when an in-app screenshot exists).
+    If newer observation.json files are unreadable/corrupt and skipped, mark
+    fallback_from_corrupt=True and corrupt_observations_skipped explicitly.
     """
+    run_dir = Path(run_dir)
     ids = list_obs_ids(run_dir)
     fallback = None
+    corrupt_skipped: list[str] = []
     for oid in reversed(ids):
         meta = read_obs_meta(run_dir, oid)
         if meta is None:
+            obs_file = run_dir / "obs" / oid / "observation.json"
+            if obs_file.exists() or obs_file.is_symlink() or _is_reparse_point(obs_file):
+                corrupt_skipped.append(oid)
             continue
         if fallback is None:
             fallback = meta
         if not prefer_ok or meta.get("screenshot_status") == "ok":
+            if corrupt_skipped:
+                meta = {**meta, "fallback_from_corrupt": True, "corrupt_observations_skipped": corrupt_skipped}
             return meta
+    if fallback is not None and corrupt_skipped:
+        fallback = {**fallback, "fallback_from_corrupt": True, "corrupt_observations_skipped": corrupt_skipped}
     return fallback
 
 
@@ -242,9 +297,20 @@ def collect_run_metrics(
     obs_ids = list_obs_ids(run_dir)
     shot_counts: Counter[str] = Counter()
     tree_counts: Counter[str] = Counter()
+    corrupt_obs = 0
     for oid in obs_ids:
-        obs = read_json(run_dir / "obs" / oid / "observation.json", {})
-        if not isinstance(obs, dict):
+        try:
+            obs_path = safe_rel_evidence_path(run_dir, f"obs/{oid}/observation.json")
+            if not obs_path.is_file():
+                if obs_path.exists():
+                    corrupt_obs += 1
+                continue
+            obs = read_json(obs_path, {})
+        except (OSError, ValueError, RecursionError):
+            corrupt_obs += 1
+            continue
+        if not isinstance(obs, dict) or not obs:
+            corrupt_obs += 1
             continue
         shot_st = ((obs.get("screenshot") or {}).get("status") if isinstance(obs.get("screenshot"), dict) else None) or "missing"
         tree_st = ((obs.get("tree") or {}).get("status") if isinstance(obs.get("tree"), dict) else None) or "missing"
@@ -287,6 +353,8 @@ def collect_run_metrics(
         "verdict_evidence_count": len(ev_list),
         "verdict_screenshots_ok": verdict_shots_ok,
     }
+    if corrupt_obs:
+        out["corrupt_observations"] = corrupt_obs
     if phase_ms:
         out["phase_ms"] = {k: int(round(v)) for k, v in phase_ms.items() if v is not None}
         if "total" in out["phase_ms"]:
@@ -415,7 +483,7 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
                 add_ev(f"ui_alert:{it.get('obs')}", "failed", it.get("obs"), "；".join(meta["ui_alerts"])[:120])
         elif kind in ("act", "rejected", "error", "incomplete"):
             req = it.get("request") or {}
-            outcome = it.get("outcome") or kind
+            outcome = it.get("outcome")
             if kind == "error" or outcome == "error":
                 bucket = "error"
             elif kind in ("rejected", "incomplete") or outcome in ("blocked", "not_run"):
@@ -452,7 +520,8 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
             }
             enriched_trail.append(row)
             if bucket in ("failed", "error", "blocked"):
-                add_ev(f"step:{it.get('step_id') or it.get('seq')}", bucket, primary_obs, row["reason"] or f"{req.get('action')} -> {outcome}")
+                fallback_status = outcome if outcome is not None else kind
+                add_ev(f"step:{it.get('step_id') or it.get('seq')}", bucket, primary_obs, row["reason"] or f"{req.get('action')} -> {fallback_status}")
 
     if counts["error"]:
         overall = ("error", "执行错误")

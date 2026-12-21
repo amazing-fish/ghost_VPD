@@ -25,7 +25,7 @@ from .cases import (
     review_status,
 )
 from .conditions import definitions
-from .evidence import collect_run_metrics, collect_run_verdict_evidence
+from .evidence import collect_run_metrics, collect_run_verdict_evidence, list_obs_ids, safe_rel_evidence_path
 from .execute import Executor, capability_handoff, halts_sequence, unresolved_takeover
 from .experience import ExperienceStore
 from .keep_awake import DEFAULT_KEEP_AWAKE_MIN, ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
@@ -216,6 +216,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
             t_ka = time.monotonic()
             keep_awake = ensure_keep_awake(device, store, min_minutes=keep_awake_min, source="run")
             phase_ms["keep_awake"] = (time.monotonic() - t_ka) * 1000.0
+            ex = None
             try:
                 ex = Executor(ctx)
                 cap_halted = None
@@ -347,6 +348,22 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                             cleanup.append(res)
                             store.event("cleanup_done", step=res["step_id"], outcome=res["outcome"], required=res["required"])
                     phase_ms["cleanup"] = (time.monotonic() - t_clean) * 1000.0
+            except (Exception, KeyboardInterrupt):
+                prev_phase = diagnostic.phase
+                if ex is not None and prev_phase != "safety_stop":
+                    try:
+                        if ctx.motion.armed or ctx.motion.locked():
+                            diagnostic.phase = "safety_stop"
+                            safety_stops.append(safety_mod.safe_stop(
+                                ex,
+                                "motion_timeout" if ctx.motion.locked() else "uncaught_exception",
+                                {"step": diagnostic.step},
+                            ))
+                    except (Exception, KeyboardInterrupt):
+                        pass  # Never mask the original failure or block keep-awake restore.
+                    finally:
+                        diagnostic.phase = prev_phase
+                raise
             finally:
                 if restore_screen_off and keep_awake:
                     keep_awake["restore"] = restore_keep_awake(device, store, keep_awake, source="run")
@@ -435,10 +452,17 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                 for s in steps if s.get("measurement")]}
         # 运行中所有观测里出现过的页面内失败提示（ui_alert 事件），按时间列出
         alerts = []
-        for d in sorted((store.dir / "obs").iterdir()):
-            o = read_json(d / "observation.json", {})
-            if o.get("ui_alerts"):
-                alerts.append({"obs": o["obs_id"], "ts": o["ts"], "texts": o["ui_alerts"]["texts"]})
+        for oid in list_obs_ids(store.dir):
+            try:
+                obs_path = safe_rel_evidence_path(store.dir, f"obs/{oid}/observation.json")
+                if not obs_path.is_file():
+                    continue
+                o = read_json(obs_path, {})
+            except (OSError, ValueError, RecursionError):
+                continue
+            ua = o.get("ui_alerts") if isinstance(o, dict) else None
+            if isinstance(ua, dict) and ua:
+                alerts.append({"obs": o.get("obs_id") or oid, "ts": o.get("ts"), "texts": ua.get("texts") or []})
         run["ui_alerts"] = alerts
         # 系统弹窗能力的每次介入（preflight 快查关闭/恢复关闭）都列进报告，含诊断证据位置
         run["system_dialogs"] = [{"ts": e["ts"], "status": e.get("status"), "reason": e.get("reason"),

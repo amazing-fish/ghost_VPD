@@ -128,8 +128,9 @@ def diagnose_cover(device, store, d: Path, dialogs: dict, *, app_id: Optional[st
             raw = r.data.get("tree")
             write_json(d / "screen_tree.json", raw)
             tree = UiTree(raw)
-    texts = tree.visible_texts()[:60] if dump_ok else []
-    did, spec = match_dialog(dialogs, texts) if dump_ok else (None, None)
+    all_texts = tree.visible_texts() if dump_ok else []
+    texts = all_texts[:60]
+    did, spec = match_dialog(dialogs, all_texts) if dump_ok else (None, None)
     out = {"windows": windows, "dump_ok": dump_ok, "dump_error": None if dump_ok else error_class,
            "texts": texts, "matched": did,
            "screen_tree": store.rel(d / "screen_tree.json") if dump_ok else None}

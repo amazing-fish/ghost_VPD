@@ -10,10 +10,15 @@ from __future__ import annotations
 import base64
 import html
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 from typing import Optional
 
+from .evidence import safe_rel_evidence_path
 from .verdict import LABEL as VERDICT_LABEL
+
+_IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+_SUITE_SHOT_RE = re.compile(r"^run-[^/]+/obs/obs-[0-9]{4,}/[^/]+\.(?:png|jpe?g|webp)$", re.IGNORECASE)
 
 MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MiB safeguard per conclusive screenshot
 
@@ -135,22 +140,35 @@ def _badge(text: str, tone: str = "muted") -> str:
 
 
 def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optional[str], bool]:
-    """Return (img_src, is_inlined). Inline local PNG as base64 when under MAX_INLINE_IMAGE_BYTES."""
-    if not rel_path:
+    """Return (img_src, is_inlined). Inline local PNG/JPG/WEBP when under MAX_INLINE_IMAGE_BYTES."""
+    if not rel_path or not isinstance(rel_path, str):
         return None, False
+    norm = rel_path.replace("\\", "/")
     if base_dir is not None:
-        full = Path(base_dir) / rel_path
-        if full.is_file():
-            try:
+        base = Path(base_dir)
+        allowed_root = base
+        inner = norm
+        if base.name.lower().startswith("suite-") and norm.lower().startswith("../run-"):
+            allowed_root = base.parent
+            inner = norm[3:]
+            if not _SUITE_SHOT_RE.fullmatch(inner):
+                return None, False
+        mime = _IMAGE_MIME.get(PurePosixPath(inner).suffix.lower())
+        if not mime:
+            return None, False
+        try:
+            full = safe_rel_evidence_path(allowed_root, inner)
+        except (OSError, ValueError):
+            return None, False
+        try:
+            if full.is_file():
                 size = full.stat().st_size
                 if 0 < size <= MAX_INLINE_IMAGE_BYTES:
                     raw = full.read_bytes()
-                    ext = full.suffix.lower().lstrip(".") or "png"
-                    mime = "jpeg" if ext in ("jpg", "jpeg") else "png"
-                    return f"data:image/{mime};base64,{base64.b64encode(raw).decode('ascii')}", True
-            except OSError:
-                pass
-    return rel_path.replace("\\", "/"), False
+                    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}", True
+        except OSError:
+            return None, False
+    return norm, False
 
 
 def render_evidence_gallery(entries: list[dict], base_dir: Optional[Path] = None) -> str:
@@ -188,12 +206,21 @@ def render_evidence_gallery(entries: list[dict], base_dir: Optional[Path] = None
         if rel:
             mode_note = "已内联" if inlined else "相对路径"
             meta_bits.append(f"文件：<code>{_h(rel)}</code>（{mode_note}）")
+        warn_html = ""
+        raw_skipped = e.get("corrupt_observations_skipped")
+        skipped_list = [str(x) for x in raw_skipped] if isinstance(raw_skipped, (list, tuple)) else []
+        if e.get("fallback_from_corrupt") or skipped_list:
+            skipped = ", ".join(skipped_list)
+            warn_html = (
+                f'<div>{_badge("已从损坏观测回退", "warn")} '
+                f'<span class="mono">跳过不可读观测：{ _h(skipped or "未知") }</span></div>'
+            )
         reason_html = f'<div><strong>依据说明：</strong>{_h(e.get("reason"))}</div>' if e.get("reason") else ""
         cards.append(
             '<div class="ev-card">'
             f'<div class="ev-head"><code class="mono">{_h(role)}</code>{_badge(str(res), str(res))}</div>'
             f'{media}'
-            f'<div class="ev-body">{reason_html}<div>{" · ".join(meta_bits)}</div></div>'
+            f'<div class="ev-body">{warn_html}{reason_html}<div>{" · ".join(meta_bits)}</div></div>'
             '</div>'
         )
     return f'<div class="gallery">{"".join(cards)}</div>'
@@ -521,6 +548,7 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
     counts = summary.get("counts") or {}
     ev_list = summary.get("verdict_evidence") or []
     metrics = summary.get("metrics") or {}
+    total_cases = len(summary.get("results") or []) + len(summary.get("not_run") or [])
     if counts.get("error"):
         overall, label = "error", "含执行错误"
     elif counts.get("failed"):
@@ -529,10 +557,11 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
         overall, label = "blocked", "含阻塞/暂停"
     elif counts.get("pending"):
         overall, label = "pending", "含待确认"
+    elif total_cases == 0:
+        overall, label = "pending", "空套件（无用例）"
     else:
         overall, label = "passed", "全部通过"
 
-    total_cases = len(summary.get("results") or []) + len(summary.get("not_run") or [])
     dur_ms = metrics.get("total_ms")
     dur_txt = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
     shots_ok = sum(1 for e in ev_list if e.get("screenshot_status") == "ok")
@@ -619,12 +648,16 @@ def render_session_html(summary: dict, session_dir: Optional[Path] = None) -> st
         else:
             b = str(row.get("bucket") or "pending")
             outcome_val = row.get("outcome")
+            kind_val = row.get("kind")
+            badge_txt = f"{b} ({outcome_val})" if outcome_val is not None else (
+                f"{b} ({kind_val})" if kind_val and kind_val != b else b
+            )
             tgt = row.get("select") or row.get("target") or row.get("point") or ""
             obs_pair = row.get("obs") or [None, None]
             trail_rows.append(
-                f'<tr><td>{idx}</td><td><code>{_h(row.get("step") or row.get("kind"))}</code></td>'
+                f'<tr><td>{idx}</td><td><code>{_h(row.get("step") or kind_val)}</code></td>'
                 f'<td><code>{_h(row.get("action"))}</code> <code>{_h(tgt)}</code></td>'
-                f'<td>{_badge(f"{b} ({outcome_val})", b)}</td>'
+                f'<td>{_badge(badge_txt, b)}</td>'
                 f'<td><code>{_h(obs_pair[0] or "—")}</code> → <code>{_h(obs_pair[1] or "—")}</code></td>'
                 f'<td>{_h(row.get("reason") or "—")}</td></tr>'
             )

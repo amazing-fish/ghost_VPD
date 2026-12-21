@@ -210,7 +210,9 @@ def test_qiankun_lint_and_explore_boundary(ws):
     assert len(issues) == 1 and "qk_map" in issues[0]["problem"] and "hypothesis" in issues[0]["problem"]
     # 不带显式 grant 也可按任务策略进入 ADS；加载态没有 recipe，覆盖如实停止。
     exp = explore(ws, "qiankun_hm", "qk_car_tab", world("qiankun_hm_base.json"), budget=40)
-    assert exp["exit"] == {"reason": "reset_failed", "state": "qk_vpd_loading"}
+    assert exp["exit"]["reason"] == "reset_failed"
+    assert exp["exit"]["state"] == "qk_vpd_loading"
+    assert str(exp["exit"].get("final_obs") or "").startswith("obs-")
     assert any(t["label"] == "ADS" and t["to"] == "qk_vpd_loading" for t in exp["transitions"])
     assert "qk_vpd_loading" in exp["coverage"]["unvisited_declared"]
     assert any("没有到达状态 qk_vpd_loading 的 recipe" in a for a in exp["anomalies"])

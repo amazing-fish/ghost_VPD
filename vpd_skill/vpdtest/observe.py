@@ -244,11 +244,26 @@ class Observer:
                 obs["foreground_error_detail"] = getattr(self.device, "last_query_error_detail", None)
             else:
                 obs.pop("foreground_error", None)
-            if not self._shot_ok(fg_after) and (d / "screen.png").exists():
-                (d / "screen.png").unlink()
-                capture_error = obs["screenshot"] if obs["screenshot"].get("status") == "error" else None
-                obs["screenshot"] = {"status": "withheld", "reason": f"观测末查前台 {fg_after} 不在 APP 白名单中，已删除截图",
-                                     **({"capture_error": capture_error} if capture_error else {})}
+            if not self._shot_ok(fg_after):
+                if (d / "screen.png").exists():
+                    (d / "screen.png").unlink()
+                    capture_error = obs["screenshot"] if obs["screenshot"].get("status") == "error" else None
+                    obs["screenshot"] = {"status": "withheld", "reason": f"观测末查前台 {fg_after} 不在 APP 白名单中，已删除截图",
+                                         **({"capture_error": capture_error} if capture_error else {})}
+                cover_tree = d / "cover" / "screen_tree.json"
+                unlinked_cover = cover_tree.exists()
+                if unlinked_cover:
+                    cover_tree.unlink()
+                sc_orig = obs.get("screen_cover")
+                if isinstance(sc_orig, dict) and (unlinked_cover or sc_orig.get("texts") or sc_orig.get("matched") or sc_orig.get("dialog")):
+                    sc = {k: v for k, v in sc_orig.items() if k != "dialog"}
+                    sc.update(
+                        screen_tree=None,
+                        screen_tree_withheld=True,
+                        texts=[],
+                        matched=None,
+                    )
+                    obs["screen_cover"] = sc
             self.store.event("observation_stale", obs_id=oid, foreground_before=obs["foreground_before"],
                              foreground_before_shot=foreground_before_shot, foreground_after=fg_after,
                              reason=reason)

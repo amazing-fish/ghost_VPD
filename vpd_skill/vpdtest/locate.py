@@ -141,6 +141,10 @@ def resolve(target_id: str, target: dict, tree: Optional[UiTree], screenshot: Op
                 rec["status"] = "skipped_not_allowed"
             else:
                 rec.update(status="error", error=f"未知策略 {s['kind']}")
+        except ImportError as e:  # 缺失必需运行依赖 lxml 必须显式失败；可选 cv2/numpy 缺失保留策略降级
+            if s.get("kind") in ("xpath", "text", "id") or (getattr(e, "name", None) or "").split(".")[0] == "lxml":
+                raise
+            rec.update(status="error", error=f"{type(e).__name__}: {e}")
         except Exception as e:  # xpath 语法错误、未知 when/within 等：记录为 error，而不是当作"元素不存在"
             rec.update(status="error", error=f"{type(e).__name__}: {e}")
         attempts.append(rec)
