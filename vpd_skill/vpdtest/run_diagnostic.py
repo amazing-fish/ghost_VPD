@@ -7,31 +7,50 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 from pathlib import Path
 
 _OBS_RE = re.compile(r"^obs-([0-9]{4,})$")
+
+
+def _is_reparse_point(path: Path) -> bool:
+    try:
+        return bool(
+            getattr(path.lstat(), "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        )
+    except OSError:
+        return False
 
 
 def _latest_obs_evidence(run_dir: Path):
     """Pure filesystem scan for the newest observation screenshot (never touches device/safety)."""
     try:
         obs_root = run_dir / "obs"
-        if not obs_root.is_dir():
+        if not obs_root.is_dir() or obs_root.is_symlink() or _is_reparse_point(obs_root):
             return None
         candidates = []
         for entry in obs_root.iterdir():
             m = _OBS_RE.match(entry.name)
-            if m and entry.is_dir() and not entry.is_symlink():
+            if m and entry.is_dir() and not entry.is_symlink() and not _is_reparse_point(entry):
                 candidates.append((int(m.group(1)), entry.name, entry))
+        corrupt_skipped = []
         for _, oid, folder in sorted(candidates, reverse=True):
             obs_file = folder / "observation.json"
+            if obs_file.is_symlink() or _is_reparse_point(obs_file):
+                corrupt_skipped.append(oid)
+                continue
             if not obs_file.is_file():
+                if obs_file.exists():
+                    corrupt_skipped.append(oid)
                 continue
             try:
                 obs = json.loads(obs_file.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
+                corrupt_skipped.append(oid)
                 continue
-            if not isinstance(obs, dict):
+            if not isinstance(obs, dict) or not obs:
+                corrupt_skipped.append(oid)
                 continue
             shot = obs.get("screenshot") if isinstance(obs.get("screenshot"), dict) else {}
             status = shot.get("status") or ("ok" if shot.get("path") else "missing")
@@ -45,6 +64,7 @@ def _latest_obs_evidence(run_dir: Path):
                 "screenshot_status": status,
                 "sha256": shot.get("sha256"),
                 **({"screenshot_reason": shot.get("reason") or shot.get("error")} if status != "ok" else {}),
+                **({"fallback_from_corrupt": True, "corrupt_observations_skipped": corrupt_skipped} if corrupt_skipped else {}),
             }
     except (Exception, KeyboardInterrupt):
         return None

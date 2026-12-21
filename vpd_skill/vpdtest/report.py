@@ -503,8 +503,12 @@ def render_session(summary: dict) -> str:
             obs_pair = row.get("obs") or [None, None]
             oid = obs_pair[1] or obs_pair[0] or "—"
             shot_cell = f"[{_esc(oid)}]({sa})" if sa else f"`{_esc(oid)}`（{_esc(row.get('screenshot_status'))}）"
+            outcome_val = row.get("outcome")
+            outcome_suffix = f" ({_esc(outcome_val)})" if outcome_val is not None else (
+                f" ({_esc(row.get('kind'))})" if row.get("kind") and row.get("kind") != row.get("bucket") else ""
+            )
             out.append(f"| {idx} | `{_esc(row.get('step') or row.get('kind'))}` | `{_esc(row.get('action'))}` `{_esc(tgt)}` "
-                       f"| `{_esc(row.get('bucket'))}` ({_esc(row.get('outcome'))}) | {shot_cell} | {_esc(row.get('reason') or '')} |")
+                       f"| `{_esc(row.get('bucket'))}`{outcome_suffix} | {shot_cell} | {_esc(row.get('reason') or '')} |")
     if summary.get("ui_alerts"):
         out += ["", "## 页面内异常提示（产品问题候选）", "", "| 观测 | 提示文字 | 截图 |", "|---|---|---|"]
         for u in summary["ui_alerts"]:
