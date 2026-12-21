@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Callable, Optional
 
-from .outcomes import PASSED, collection_error, error_attribution, execution_error  # noqa: F401 - re-exported
+from .outcomes import DIALOG_ANOMALY_STATUSES, PASSED, collection_error, error_attribution, execution_error  # noqa: F401 - re-exported
 from .outcomes import stale as _stale
 from .tree import MODAL_TYPES, UiTree, intersect
 
@@ -584,14 +584,44 @@ def case_verdict(preflight: dict, env_check: dict, steps: list, assertions: list
                  step_ids: Optional[set] = None, capability_preconditions: Optional[list] = None) -> dict:
     """step_ids：用例声明的全部步骤 ID，用来区分"断言引用了不存在的步骤"（用例缺陷）和"步骤未执行"。"""
     findings, suggestions, alerts = [], [], []
-    def recovery_alerts(results):
+    def _alert_error_class(result: dict) -> Optional[str]:
+        err = result.get("execution_error") or {}
+        if isinstance(err, dict) and err.get("error_class"):
+            return err["error_class"]
+        cap_res = result.get("capability_result") or {}
+        if isinstance(cap_res, dict) and cap_res.get("error_class"):
+            return cap_res["error_class"]
+        att = (result.get("attempts") or [{}])[-1]
+        return att.get("error_class") or (att.get("dispatch") or {}).get("error_class")
+
+    def recovery_alerts(results, phase="step"):
         for result in results:
             subs = result.get("sub_steps") or []
             if subs:
-                yield from recovery_alerts(subs)
+                yield from recovery_alerts(subs, phase)
             elif result.get("action_required"):
-                yield {"kind": "step_recovery", "trigger": result["step_id"],
-                       "action_required": result["action_required"]}
+                cap_res = result.get("capability_result") or {}
+                last_att = (result.get("attempts") or [{}])[-1]
+                final_status = result.get("final_status") or last_att.get("status")
+                ec = _alert_error_class(result)
+                alert = {
+                    "kind": "step_recovery",
+                    "trigger": result["step_id"],
+                    "phase": phase,
+                    "action_required": result["action_required"],
+                }
+                for key in ("action", "capability", "capability_status", "effect_unknown"):
+                    if result.get(key) is not None:
+                        alert[key] = result[key]
+                if final_status is not None:
+                    alert["final_status"] = final_status
+                if isinstance(cap_res, dict):
+                    for key in ("handoff_code", "trigger_status"):
+                        if cap_res.get(key):
+                            alert[key] = cap_res[key]
+                if ec:
+                    alert["error_class"] = ec
+                yield alert
     for s in safety_stops or []:
         if not s.get("confirmed_stopped"):
             # 安全停止没能被观测确认：现场安全问题。它单独成为 alert 并决定结论为阻塞，产品失败仍保留在 findings 里
@@ -599,7 +629,8 @@ def case_verdict(preflight: dict, env_check: dict, steps: list, assertions: list
                            or "未能通过观测确认车辆已停止：请现场监护人立即人工接管"})
             findings.append({"kind": "safety_stop", "result": "blocked", "attribution": "environment",
                              "reason": f"安全停止（触发：{s['trigger']}）未能通过观测确认车辆已停止，需现场人工接管"})
-    alerts.extend(recovery_alerts(steps + (cleanup or [])))
+    alerts.extend(recovery_alerts(steps, "step"))
+    alerts.extend(recovery_alerts(cleanup or [], "cleanup"))
     if not preflight.get("ok"):
         unlock = preflight.get("unlock") or {}
         if unlock and unlock.get("status") != "unlocked":
@@ -614,6 +645,13 @@ def case_verdict(preflight: dict, env_check: dict, steps: list, assertions: list
             alerts.append({"kind": "system_dialog", "status": dialog.get("status"),
                            "action_required": "系统弹窗处置可能已执行但未确认关闭，请核对现场后继续",
                            "reason": dialog.get("reason")})
+        else:
+            anom = next((c for c in preflight.get("checks", [])
+                         if not c.get("ok") and c.get("error_class") in DIALOG_ANOMALY_STATUSES), None)
+            if anom:
+                alerts.append({"kind": "system_dialog", "status": "system_dialog_anomaly",
+                               "action_required": "前置检查命中系统异常弹窗，已停止等待人工核查",
+                               "reason": anom.get("value") or dialog.get("reason")})
         bad = [c for c in preflight.get("checks", []) if not c["ok"]]
         errors = [c for c in bad if c.get("execution_error") or c.get("error_class") in {
             "device_offline", "transport_unavailable", "tool_missing", "timeout", "command_failed", "tool_execution_error"}]
@@ -658,14 +696,26 @@ def case_verdict(preflight: dict, env_check: dict, steps: list, assertions: list
                 item.update({k: err.get(k) for k in ("stage", "error_class", "error") if err.get(k) is not None})
             cap_findings.append(item)
             if cap.get("action_required"):
-                alerts.append({
+                cap_res = cap.get("capability_result") or {}
+                cap_err = cap.get("execution_error") or {}
+                ec = (cap_err.get("error_class") if isinstance(cap_err, dict) else None) or (
+                    cap_res.get("error_class") if isinstance(cap_res, dict) else None
+                )
+                alert = {
                     "kind": "capability_precondition",
                     "trigger": cap["step_id"],
                     "capability": cap.get("capability"),
                     "status": cap.get("capability_status"),
                     "action_required": cap["action_required"],
                     "reason": cap.get("reason"),
-                })
+                }
+                if isinstance(cap_res, dict):
+                    for key in ("handoff_code", "trigger_status"):
+                        if cap_res.get(key):
+                            alert[key] = cap_res[key]
+                if ec:
+                    alert["error_class"] = ec
+                alerts.append(alert)
         has_err = any(f["result"] == "error" for f in cap_findings)
         lead = next(f for f in cap_findings if f["result"] == "error") if has_err else cap_findings[0]
         return _final("error" if has_err else "blocked", lead["attribution"], cap_findings, [], steps,

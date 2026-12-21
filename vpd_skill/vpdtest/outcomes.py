@@ -27,9 +27,218 @@ class DeviceResult:
 PASSED = ("passed", "passed_after_adaptation", "passed_after_recovery")
 ENVIRONMENT_ERRORS = frozenset({"device_offline", "transport_unavailable", "screen_off", "screen_locked"})
 
+SUITE_HANDOFF_SCHEMA = 1
+HALT_SCOPES = ("none", "case_isolated", "fatal_device", "fatal_suite")
+_HALT_RANK = {scope: idx for idx, scope in enumerate(HALT_SCOPES)}
+DEFAULT_CONSECUTIVE_ERROR_LIMIT = 2
+
+DEVICE_FATAL_ERROR_CLASSES = frozenset({"device_offline", "transport_unavailable"})
+HOST_FATAL_ERROR_CLASSES = frozenset({"tool_missing"})
+SAFETY_HALT_STATUSES = frozenset({"safety_hold", "motion_timeout"})
+LOCK_HALT_STATUSES = frozenset({"screen_locked", "screen_off", "state_indeterminate", "missing_secret", "pin_rejected"})
+ACCOUNT_CHALLENGE_STATUSES = frozenset({
+    "sms_required",
+    "safe_code_required",
+    "login_authorize_required",
+    "verification_code_required",
+    "login_required",
+    "invalid_secret",
+})
+DIALOG_ANOMALY_STATUSES = frozenset({"system_dialog_anomaly"})
+DIALOG_HANDOFF_CODES = frozenset({"system_dialog_anomaly", "system_dialog_handoff"})
+_ISOLATED_STEP_STATUSES = frozenset({
+    "device_error",
+    "clear_not_confirmed",
+    "clear_value_unobservable",
+    "target_stale",
+    "unobservable",
+    "observation_failed",
+    "stop_not_confirmed",
+    "preparation_error",
+    "condition_error",
+    "condition_unknown",
+    "condition_false",
+    "interrupted",
+    "postcondition_not_met",
+    "budget_exhausted",
+    "transient_capture_error",
+})
+
 
 def error_attribution(error_class) -> str:
     return "environment" if error_class in ENVIRONMENT_ERRORS else "tool"
+
+
+def _classify_alert(alert: dict, *, safety_active: bool = False) -> dict:
+    kind = alert.get("kind")
+    statuses = {
+        alert.get("final_status"),
+        alert.get("status"),
+        alert.get("capability_status"),
+        alert.get("trigger_status"),
+        alert.get("handoff_code"),
+    } - {None, ""}
+    ec = alert.get("error_class")
+    source_status = (
+        alert.get("handoff_code")
+        or alert.get("capability_status")
+        or alert.get("final_status")
+        or alert.get("status")
+        or alert.get("trigger_status")
+    )
+
+    def _result(scope: str, reason_code: str) -> dict:
+        return {
+            "schema": SUITE_HANDOFF_SCHEMA,
+            "halt_scope": scope,
+            "reason_code": reason_code,
+            "alert_kind": kind,
+            "action_required": alert.get("action_required"),
+            "source_step": alert.get("trigger"),
+            "error_class": ec,
+            "source_status": source_status,
+        }
+
+    if kind == "safety_stop":
+        return _result("fatal_suite", "safety_stop")
+    if safety_active or (statuses & SAFETY_HALT_STATUSES):
+        if "motion_timeout" in statuses:
+            return _result("fatal_suite", "motion_timeout")
+        if "safety_hold" in statuses:
+            return _result("fatal_suite", "safety_hold")
+        return _result("fatal_suite", "safety_active")
+    if ec in HOST_FATAL_ERROR_CLASSES or (statuses & HOST_FATAL_ERROR_CLASSES):
+        return _result("fatal_suite", "tool_missing")
+    if ec in DEVICE_FATAL_ERROR_CLASSES or (statuses & DEVICE_FATAL_ERROR_CLASSES):
+        code = ec if ec in DEVICE_FATAL_ERROR_CLASSES else next(iter(sorted(statuses & DEVICE_FATAL_ERROR_CLASSES)))
+        return _result("fatal_device", code)
+    if statuses & DIALOG_ANOMALY_STATUSES:
+        return _result("fatal_suite", "system_dialog_anomaly")
+    if kind == "system_dialog" or "system_dialog_handoff" in statuses:
+        return _result("fatal_suite", "system_dialog_handoff")
+    if kind == "unlock" or "unlock_handover" in statuses:
+        return _result("fatal_suite", "unlock_handover")
+    if statuses & ACCOUNT_CHALLENGE_STATUSES:
+        return _result("fatal_suite", "account_challenge")
+    if (statuses & LOCK_HALT_STATUSES) or ec in LOCK_HALT_STATUSES:
+        return _result("fatal_suite", "lock_or_state_handover")
+    if "account_login_uncertain" in statuses:
+        return _result("fatal_suite", "account_login_uncertain")
+
+    cap_status = alert.get("capability_status") or alert.get("status")
+    if kind == "step_recovery" and (alert.get("action") == "capability" or alert.get("capability")):
+        if alert.get("capability") == "logged_in" and cap_status in ("timeout", "blocked"):
+            return _result("fatal_suite", "account_login_uncertain")
+        return _result("case_isolated", "capability_handoff_isolated")
+    if kind == "capability_precondition" and cap_status:
+        if alert.get("capability") == "logged_in" and cap_status in ("timeout", "blocked"):
+            return _result("fatal_suite", "account_login_uncertain")
+        return _result("case_isolated", "capability_handoff_isolated")
+    if kind == "step_recovery":
+        final_status = alert.get("final_status")
+        if final_status == "input_required":
+            return _result("fatal_suite", "input_required")
+        if final_status in _ISOLATED_STEP_STATUSES:
+            return _result("case_isolated", "step_error_isolated")
+    return _result("fatal_suite", "unknown_action_required")
+
+
+def classify_suite_halt(
+    verdict: dict,
+    *,
+    safety_hold: bool = False,
+    safety_active: bool = False,
+) -> dict:
+    """Pure, deterministic classifier for suite circuit-breaking (no I/O, no string parsing).
+
+    Evaluates safety_hold first (even if alerts is empty), then EVERY alert, plus
+    preflight/execution error classes, returning the highest-precedence halt_scope:
+    fatal_suite > fatal_device > case_isolated > none.
+    Unrecognized / legacy action_required payloads fail closed to fatal_suite.
+    """
+    verdict = verdict if isinstance(verdict, dict) else {}
+    if safety_hold:
+        return {
+            "schema": SUITE_HANDOFF_SCHEMA,
+            "halt_scope": "fatal_suite",
+            "reason_code": "safety_hold",
+            "alert_kind": "safety_hold",
+            "action_required": verdict.get("action_required") or "安全停止未确认，执行暂停，需人工接管",
+            "source_step": None,
+            "error_class": None,
+            "source_status": "safety_hold",
+        }
+
+    candidates: list[dict] = []
+    alerts = [a for a in (verdict.get("alerts") or []) if isinstance(a, dict)]
+    for alert in alerts:
+        candidates.append(_classify_alert(alert, safety_active=safety_active))
+
+    if not alerts and verdict.get("action_required"):
+        candidates.append({
+            "schema": SUITE_HANDOFF_SCHEMA,
+            "halt_scope": "fatal_suite",
+            "reason_code": "unknown_action_required",
+            "alert_kind": None,
+            "action_required": verdict["action_required"],
+            "source_step": None,
+            "error_class": None,
+            "source_status": None,
+        })
+
+    def _add_error_candidate(ec: Optional[str], alert_kind: str, source_step: Optional[str] = None) -> None:
+        if not ec:
+            return
+        if ec in HOST_FATAL_ERROR_CLASSES:
+            scope, reason_code = "fatal_suite", "tool_missing"
+        elif ec in DIALOG_ANOMALY_STATUSES:
+            scope, reason_code = "fatal_suite", "system_dialog_anomaly"
+        elif ec in DEVICE_FATAL_ERROR_CLASSES:
+            scope, reason_code = "fatal_device", ec
+        else:
+            return
+        candidates.append({
+            "schema": SUITE_HANDOFF_SCHEMA,
+            "halt_scope": scope,
+            "reason_code": reason_code,
+            "alert_kind": alert_kind,
+            "action_required": verdict.get("action_required"),
+            "source_step": source_step,
+            "error_class": ec,
+            "source_status": ec,
+        })
+
+    for err in ((verdict.get("execution") or {}).get("errors") or []):
+        if isinstance(err, dict):
+            ev = err.get("evidence") if isinstance(err.get("evidence"), dict) else {}
+            _add_error_candidate(err.get("error_class"), "execution", ev.get("step"))
+    for finding in (verdict.get("findings") or []):
+        if isinstance(finding, dict) and finding.get("kind") == "preflight":
+            _add_error_candidate(finding.get("error_class"), "preflight")
+            detail = finding.get("detail")
+            checks = detail if isinstance(detail, list) else ((finding.get("evidence") or {}).get("checks") or [])
+            for chk in checks:
+                if isinstance(chk, dict) and not chk.get("ok"):
+                    chk_ec = (chk.get("execution_error") or {}).get("error_class") if isinstance(chk.get("execution_error"), dict) else None
+                    _add_error_candidate(chk_ec or chk.get("error_class"), "preflight", chk.get("check"))
+
+    if not candidates:
+        return {
+            "schema": SUITE_HANDOFF_SCHEMA,
+            "halt_scope": "none",
+            "reason_code": "none",
+            "alert_kind": None,
+            "action_required": None,
+            "source_step": None,
+            "error_class": None,
+            "source_status": None,
+        }
+    return max(candidates, key=lambda item: _HALT_RANK[item["halt_scope"]])
+
+
+def is_non_product_failure(verdict: dict, halt: dict) -> bool:
+    """Return True when a case should increment the suite consecutive non-product failure streak."""
+    return bool(halt.get("halt_scope") == "case_isolated" or has_execution_error(verdict))
 
 
 def stale(obs) -> bool:

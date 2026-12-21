@@ -16,6 +16,7 @@ from typing import Optional
 from .capability_runtime import (
     LOGGED_OUT_KINDS,
     CapabilityRuntime,
+    handoff_extra,
     hit_node,
     needs_human,
     read_target_text,
@@ -68,7 +69,7 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
                 return obs, tree, rt.finish("blocked", reason=f"良性弹窗 {detail['name']} 关闭失败：{rec['status']}",
-                                            action_required=needs_human(rec), final_shot=True)
+                                            action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         else:
             page = obs.get("page") or {}
             if app.states.is_state(page, car_tab_state):
@@ -81,12 +82,12 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
                 ok, rec = rt.send_tap(f"tap_car_tab_{hop + 1}", tab_car_target, tree, obs)
                 if not ok:
                     return obs, tree, rt.finish("blocked", reason=f"切换爱车页失败：{rec['status']}",
-                                                action_required=needs_human(rec), final_shot=True)
+                                                action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
             else:
                 ok, rec = rt.send_back(f"back_to_car_{hop + 1}")
                 if not ok:
                     return obs, tree, rt.finish("blocked", reason=f"返回上一页失败：{rec['status']}",
-                                                action_required=needs_human(rec), final_shot=True)
+                                                action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         rt.sleep(0.35)
         obs, tree = rt.observe_fast(f"{rt.prefix}_car_nav_{hop + 1}")
         halted = rt.check_challenge(obs, tree, check_logged_out=True, logged_out_reason="当前处于未登录状态,需要登录后再继续")
@@ -290,7 +291,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
             ok, rec = rt.send_tap("open_vehicle_list", nav["car_select_target"], tree, obs)
             if not ok:
                 return finish("blocked", reason=f"打开车辆列表失败: {rec['status']}",
-                              action_required=needs_human(rec), final_shot=True)
+                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
             opened = [None, None, None]
 
             def _wait_list(o, t, k, d, pn):
@@ -415,7 +416,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
             ok, rec = rt.send_swipe(f"scroll_back_{back_i + 1}", tree, direction="down")
             if not ok:
                 return finish("blocked", reason=f"回滚定位车辆失败: {rec['status']}",
-                              action_required=needs_human(rec), final_shot=True)
+                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
             rt.sleep(0.35)
             obs, tree = rt.observe_fast(f"sv_scroll_back_{back_i + 1}")
             halted = rt.check_challenge(obs, tree, stage="回滚定位车辆")
@@ -466,7 +467,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     ok, rec = rt.send_tap("select_vin", vin_target, tree, obs)
     if not ok:
         return finish("blocked", reason=f"点选车辆 {vin} 失败: {rec['status']}",
-                      action_required=needs_human(rec), final_shot=True)
+                      action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
 
     def _confirm_car(o, t, k, d, pn):
         if app.states.is_state(o.get("page"), nav["car_tab_state"]):
@@ -537,7 +538,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
             return finish(
                 "blocked",
                 reason=f"同名车型 VIN 回读确认后返回爱车页失败: {rec_b['status']}",
-                action_required=needs_human(rec_b), final_shot=True,
+                action_required=needs_human(rec_b), final_shot=True, extra=handoff_extra(rec_b),
             )
 
         def _wait_back(o, t, k, d, pn):
@@ -583,7 +584,7 @@ def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple
             if not ok:
                 return obs, tree, False, rt.finish(
                     "blocked", reason=f"关闭弹窗 {detail['name']} 失败：{rec['status']}",
-                    action_required=needs_human(rec), final_shot=True,
+                    action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec),
                 )
         else:
             blk = _vpd_blocker(app, obs, tree, allow_charging_only=True)
@@ -604,7 +605,7 @@ def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple
             if not ok:
                 return obs, tree, False, rt.finish(
                     "blocked", reason=f"退回 VPD 首页失败：{rec['status']}",
-                    action_required=needs_human(rec), final_shot=True,
+                    action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec),
                 )
         rt.sleep(0.35)
         obs, tree = rt.observe_fast(f"{rt.prefix}_return_home_{hop + 1}")
@@ -688,7 +689,7 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             ok_d, rec_d = rt.dismiss_benign_dialog(f"pre_dismiss_{detail['name']}", detail, tree, obs)
             if not ok_d:
                 return finish("blocked", reason=f"关闭弹窗 {detail['name']} 失败：{rec_d['status']}",
-                              action_required=needs_human(rec_d), final_shot=True)
+                              action_required=needs_human(rec_d), final_shot=True, extra=handoff_extra(rec_d))
             rt.sleep(0.35)
             obs, tree = rt.observe_fast("ev_after_pre_dismiss")
             continue
@@ -704,12 +705,16 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             rt.steps.append({"step": "login", "status": login_res["status"], "method": login_res.get("method"),
                              "actions": login_res.get("actions", 0)})
             if login_res["status"] != "logged_in":
+                login_extra = handoff_extra(login_res) or {}
+                if (login_res.get("action_required") and login_res.get("status") in ("timeout", "blocked")
+                        and not login_extra.get("handoff_code")):
+                    login_extra["handoff_code"] = "account_login_uncertain"
                 return finish(
                     login_res["status"],
                     reason=login_res.get("reason", "自动登录未完成"),
                     action_required=bool(login_res.get("action_required")),
                     final_shot=False,
-                    extra={"login": login_res},
+                    extra={"login": login_res, **login_extra},
                 )
             obs, tree = rt.observe_fast("ev_after_login")
             continue
@@ -748,7 +753,7 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
         if sw["status"] != "switched":
             return finish(sw["status"], reason=sw.get("reason", "切换目标车辆未完成"),
                           action_required=bool(sw.get("action_required")), final_shot=False,
-                          extra={"switch_vehicle": sw})
+                          extra={"switch_vehicle": sw, **(handoff_extra(sw) or {})})
         obs, tree = rt.observe_fast("ev_after_switch")
 
     # 导航至爱车页并定位 ADS 入口（找不到时受控上滑最多 3 次）
@@ -766,7 +771,7 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
         ok, rec = rt.send_swipe(f"scroll_ads_{scroll_i + 1}", tree, direction="up")
         if not ok:
             return finish("blocked", reason=f"上滑查找 ADS 入口失败：{rec['status']}",
-                          action_required=needs_human(rec), final_shot=True)
+                          action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         rt.sleep(0.35)
         obs, tree = rt.observe_fast(f"ev_scroll_ads_{scroll_i + 1}")
         halted = rt.check_challenge(obs, tree, stage="上滑查找 ADS 入口")
@@ -779,7 +784,7 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
     ok, rec = rt.send_tap("tap_ads", "qk_ads", tree, obs)
     if not ok:
         return finish("blocked", reason=f"点击 ADS 失败：{rec['status']}",
-                      action_required=needs_human(rec), final_shot=True)
+                      action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
 
     # 快速轮询进入 VPD 首页或明确阻塞状态（安全码 / 停车场信息加载失败 / 良性弹窗 / 定位权限未开启 / 仅充电服务）
     home_no_park_hits = [0]
@@ -939,14 +944,15 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
     rt.steps.append({"step": "ensure_vpd", "status": ev["status"], "method": ev.get("method")})
     if ev["status"] != "ready":
         return finish(ev["status"], reason=ev.get("reason", "未能进入 VPD 页面"),
-                      action_required=bool(ev.get("action_required")), final_shot=False)
+                      action_required=bool(ev.get("action_required")), final_shot=False,
+                      extra=handoff_extra(ev))
 
     obs, tree = rt.observe_fast("ss_before_entry")
     if not app.states.is_state(obs.get("page"), "qk_spot_search"):
         ok, rec = rt.send_tap("open_search", "qk_search_entry", tree, obs)
         if not ok:
             return finish("blocked", reason=f"点击搜索入口失败：{rec['status']}",
-                          action_required=needs_human(rec), final_shot=True)
+                          action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
         rt.sleep(0.35)
         obs, tree = rt.observe_fast("ss_after_open")
 
@@ -974,7 +980,8 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
                     obs, tree = rt.observe_fast("ss_retry_after_clear_back")
                     continue
                 return finish("blocked", reason=f"清空搜索输入框失败：{c_st}",
-                              action_required=bool(c_att.get("action_required")), final_shot=True)
+                              action_required=bool(c_att.get("action_required")), final_shot=True,
+                              extra={"trigger_status": c_st, **({"error_class": c_res.error_class} if c_res.error_class else {})})
             rt.sleep(0.2)
             obs, tree = rt.observe_fast("ss_after_clear")
             tid, target, loc = resolve_target(app, "qk_search_input", tree, obs)
@@ -999,7 +1006,8 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
             obs, tree = rt.observe_fast("ss_after_ime_back")
             continue
         return finish("blocked", reason=f"输入搜索关键词失败：{st}",
-                      action_required=bool(i_att.get("action_required")), final_shot=True)
+                      action_required=bool(i_att.get("action_required")), final_shot=True,
+                      extra={"trigger_status": st, **({"error_class": i_res.error_class} if i_res.error_class else {})})
 
     if not input_ok:
         return finish("blocked", reason="输入搜索关键词未完成", final_shot=True)
@@ -1008,7 +1016,7 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
     ok_sub, rec_sub = rt.send_key("submit_search", "enter")
     if not ok_sub:
         return finish("blocked", reason=f"提交搜索（ENTER）失败：{rec_sub['status']}",
-                      action_required=needs_human(rec_sub), final_shot=True)
+                      action_required=needs_human(rec_sub), final_shot=True, extra=handoff_extra(rec_sub))
 
     # #322 缺陷 2 根治：基于可见文本签名连续 >=4 帧稳态（遇加载提示自动清零计数）判定空结果，严禁 poll_n>=3 早判
     quiescence = {"prev_sig": None, "stable_frames": 0}
@@ -1105,7 +1113,8 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
         rt.steps.append({"step": "ensure_vpd", "status": ev["status"], "method": ev.get("method")})
         if ev["status"] != "ready":
             return finish(ev["status"], reason=ev.get("reason", "未能进入 VPD 首页"),
-                          action_required=bool(ev.get("action_required")), final_shot=False)
+                          action_required=bool(ev.get("action_required")), final_shot=False,
+                          extra=handoff_extra(ev))
         obs, tree = rt.observe_fast("sp_home")
         if not app.states.is_state(obs.get("page"), home_state):
             rt.send_back("sp_back_to_home")
@@ -1114,7 +1123,7 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
         ok, rec = rt.send_tap("plan_default", "qk_default_spot", tree, obs)
         if not ok:
             return finish("blocked", reason=f"点击默认车位失败：{rec['status']}",
-                          action_required=needs_human(rec), final_shot=True)
+                          action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
     else:
         ss = search_spot_app(ws, app, device, query=str(query), mode="name", vin_tail=vin,
                              authorize=granted, timeout_s=min(20.0, timeout),
@@ -1122,7 +1131,8 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
         rt.steps.append({"step": "search_spot", "status": ss["status"]})
         if ss["status"] != "found":
             return finish(ss["status"], reason=ss.get("reason", "未找到目标车位，无法发起算路"),
-                          action_required=bool(ss.get("action_required")), final_shot=False)
+                          action_required=bool(ss.get("action_required")), final_shot=False,
+                          extra=handoff_extra(ss))
         obs, tree = rt.observe_fast("sp_search_hit")
         route_target = "qk_spot_route_btn" if "qk_spot_route_btn" in app.targets else {
             "label": "sp:route_btn", "side_effect": "route_planning",
@@ -1131,7 +1141,7 @@ def start_plan_app(ws, app, device, *, mode: str = "default_spot", query: Option
         ok, rec = rt.send_tap("tap_route", route_target, tree, obs)
         if not ok:
             return finish("blocked", reason=f"点击路线按钮失败：{rec['status']}",
-                          action_required=needs_human(rec), final_shot=True)
+                          action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
 
     def _eval_plan(o, t, k, d, pn):
         texts = visible_texts(t)
