@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import stat
 from typing import Optional
@@ -26,12 +27,25 @@ def _norm_rel(path: Optional[str]) -> Optional[str]:
 
 def _is_reparse_point(path: Path) -> bool:
     try:
+        st = os.lstat(path)
         return bool(
-            getattr(path.lstat(), "st_file_attributes", 0)
+            getattr(st, "st_file_attributes", 0)
             & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
         )
     except OSError:
         return False
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    try:
+        st = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return bool(
+        stat.S_ISLNK(st.st_mode)
+        or (getattr(st, "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+    )
 
 
 def safe_rel_evidence_path(root: Path, relative: str) -> Path:
@@ -44,15 +58,15 @@ def safe_rel_evidence_path(root: Path, relative: str) -> Path:
         raise ValueError("absolute or drive-relative evidence path is not allowed")
     if ".." in pp.parts or ".." in wp.parts:
         raise ValueError("parent traversal in evidence path is not allowed")
-    anchor = Path(root).resolve()
+    anchor = Path(os.path.realpath(root))
     current = anchor
     for part in pp.parts:
         if not part or part == ".":
             continue
         current = current / part
-        if current.is_symlink() or _is_reparse_point(current):
+        if _is_link_or_reparse(current):
             raise ValueError("evidence links are not allowed")
-    if not current.resolve().is_relative_to(anchor):
+    if not Path(os.path.realpath(current)).is_relative_to(anchor):
         raise ValueError("evidence path escapes root")
     return current
 
@@ -126,6 +140,18 @@ def list_obs_ids(run_dir: Path) -> list[str]:
     return [name for _, name in sorted(pairs)]
 
 
+def is_corrupt_obs_entry(run_dir: Path, oid: str) -> bool:
+    """Return True when obs/<oid>/observation.json exists (or is a link/unstatable) yet failed read_obs_meta()."""
+    obs_file = Path(run_dir) / "obs" / oid / "observation.json"
+    try:
+        os.lstat(obs_file)
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+
+
 def latest_obs_evidence(run_dir: Path, *, prefer_ok: bool = False) -> Optional[dict]:
     """Return metadata for the newest canonical observation on disk (read-only).
 
@@ -141,8 +167,7 @@ def latest_obs_evidence(run_dir: Path, *, prefer_ok: bool = False) -> Optional[d
     for oid in reversed(ids):
         meta = read_obs_meta(run_dir, oid)
         if meta is None:
-            obs_file = run_dir / "obs" / oid / "observation.json"
-            if obs_file.exists() or obs_file.is_symlink() or _is_reparse_point(obs_file):
+            if is_corrupt_obs_entry(run_dir, oid):
                 corrupt_skipped.append(oid)
             continue
         if fallback is None:
@@ -195,8 +220,9 @@ def collect_run_verdict_evidence(run: dict, run_dir: Path) -> list[dict]:
     entries: list[dict] = []
     seen: set[tuple[str, str]] = set()
 
-    def add(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None) -> None:
-        meta = read_obs_meta(run_dir, obs_id) if obs_id else None
+    def add(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None,
+            *, preloaded_meta: Optional[dict] = None) -> None:
+        meta = preloaded_meta if preloaded_meta is not None else (read_obs_meta(run_dir, obs_id) if obs_id else None)
         key = (role, obs_id or "")
         if key in seen:
             return
@@ -267,19 +293,28 @@ def collect_run_verdict_evidence(run: dict, run_dir: Path) -> list[dict]:
 
     # 5. Guarantee conclusive visual evidence (preferring last in-app step screenshot over post-cleanup launcher)
     if not any(e.get("screenshot_status") == "ok" for e in entries):
+        latest = latest_obs_evidence(run_dir, prefer_ok=True)
         picked = False
         for st in reversed(_flatten_steps(run.get("steps") or [])):
             oid = _step_obs_id(st)
             if oid:
                 meta = read_obs_meta(run_dir, oid)
                 if meta and meta.get("screenshot_status") == "ok":
-                    add(f"last_step:{st.get('step_id')}", verdict_kind, oid, "业务步骤终态截图")
+                    if latest and latest.get("obs_id") == oid and latest.get("fallback_from_corrupt"):
+                        meta = latest
+                    add(f"last_step:{st.get('step_id')}", verdict_kind, oid, "业务步骤终态截图", preloaded_meta=meta)
                     picked = True
                     break
         if not picked:
-            latest = latest_obs_evidence(run_dir, prefer_ok=True)
-            if latest is not None and not any(e.get("obs_id") == latest["obs_id"] for e in entries):
-                add("terminal_observation", verdict_kind, latest["obs_id"], "运行终态最新可用观测截图")
+            if latest is not None:
+                existing = next((e for e in entries if e.get("obs_id") == latest["obs_id"]), None)
+                if existing is not None:
+                    if latest.get("fallback_from_corrupt"):
+                        existing["fallback_from_corrupt"] = True
+                        existing["corrupt_observations_skipped"] = list(latest.get("corrupt_observations_skipped") or [])
+                else:
+                    add("terminal_observation", verdict_kind, latest["obs_id"], "运行终态最新可用观测截图",
+                        preloaded_meta=latest)
             elif not entries:
                 add("terminal_observation", verdict_kind, None, "本次运行未产生观测截图")
 
@@ -385,12 +420,13 @@ def collect_explore_verdict_evidence(exp: dict, run_dir: Path) -> list[dict]:
     entries: list[dict] = []
     seen: set[tuple[str, str]] = set()
 
-    def add(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None) -> None:
+    def add(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None,
+            *, preloaded_meta: Optional[dict] = None) -> None:
         key = (role, obs_id or "")
         if key in seen:
             return
         seen.add(key)
-        meta = read_obs_meta(run_dir, obs_id) if obs_id else None
+        meta = preloaded_meta if preloaded_meta is not None else (read_obs_meta(run_dir, obs_id) if obs_id else None)
         if meta is not None:
             item = {"role": role, "result": result, "verdict": vkind, **meta}
         else:
@@ -428,7 +464,18 @@ def collect_explore_verdict_evidence(exp: dict, run_dir: Path) -> list[dict]:
 
     if not entries:
         latest = latest_obs_evidence(run_dir, prefer_ok=True)
-        add("terminal_observation", vkind, latest["obs_id"] if latest else None, f"探索终态：{ex.get('reason')}")
+        add("terminal_observation", vkind, latest["obs_id"] if latest else None,
+            f"探索终态：{ex.get('reason')}", preloaded_meta=latest)
+    elif not any(e.get("screenshot_status") == "ok" for e in entries):
+        latest = latest_obs_evidence(run_dir, prefer_ok=True)
+        if latest is not None and latest.get("fallback_from_corrupt"):
+            existing = next((e for e in entries if e.get("obs_id") == latest["obs_id"]), None)
+            if existing is not None:
+                existing["fallback_from_corrupt"] = True
+                existing["corrupt_observations_skipped"] = list(latest.get("corrupt_observations_skipped") or [])
+            else:
+                add("terminal_observation", vkind, latest["obs_id"],
+                    f"探索终态：{ex.get('reason')}", preloaded_meta=latest)
     return entries
 
 
@@ -441,12 +488,13 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
     seen_ev: set[tuple[str, str]] = set()
     ui_alerts: list[dict] = []
 
-    def add_ev(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None) -> None:
+    def add_ev(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None,
+               *, preloaded_meta: Optional[dict] = None) -> None:
         key = (role, obs_id or "")
         if key in seen_ev:
             return
         seen_ev.add(key)
-        meta = read_obs_meta(session_dir, obs_id) if obs_id else None
+        meta = preloaded_meta if preloaded_meta is not None else (read_obs_meta(session_dir, obs_id) if obs_id else None)
         if meta is not None:
             item = {"role": role, "result": result, **meta}
         else:
@@ -535,17 +583,42 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
         overall = ("pending", "待确认（空会话）")
 
     latest = latest_obs_evidence(session_dir, prefer_ok=True)
-    if latest and not any(e.get("obs_id") == latest["obs_id"] for e in verdict_evidence):
-        add_ev("latest_observation", overall[0], latest["obs_id"], "会话最新观测现场截图")
+    if latest:
+        existing = next((e for e in verdict_evidence if e.get("obs_id") == latest["obs_id"]), None)
+        if existing is not None:
+            if latest.get("fallback_from_corrupt"):
+                existing["fallback_from_corrupt"] = True
+                existing["corrupt_observations_skipped"] = list(latest.get("corrupt_observations_skipped") or [])
+        else:
+            add_ev("latest_observation", overall[0], latest["obs_id"], "会话最新观测现场截图", preloaded_meta=latest)
     elif not verdict_evidence:
         add_ev("latest_observation", overall[0], None, "会话暂无观测截图")
 
     obs_ids = list_obs_ids(session_dir)
     shot_counts: Counter[str] = Counter()
+    corrupt_obs = 0
     for oid in obs_ids:
         meta = read_obs_meta(session_dir, oid)
         if meta:
             shot_counts[meta["screenshot_status"]] += 1
+        elif is_corrupt_obs_entry(session_dir, oid):
+            corrupt_obs += 1
+
+    metrics = {
+        "schema_version": 1,
+        "obs_count": len(obs_ids),
+        "actions": int(tr.get("actions") or 0),
+        "screenshots": {
+            "ok": shot_counts.get("ok", 0),
+            "withheld": shot_counts.get("withheld", 0),
+            "error": shot_counts.get("error", 0),
+            "skipped": shot_counts.get("skipped", 0),
+        },
+        "verdict_evidence_count": len(verdict_evidence),
+        "verdict_screenshots_ok": sum(1 for e in verdict_evidence if e.get("screenshot_status") == "ok"),
+    }
+    if corrupt_obs:
+        metrics["corrupt_observations"] = corrupt_obs
 
     return {
         "verdict": overall[0],
@@ -554,17 +627,5 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
         "trail": enriched_trail,
         "ui_alerts": ui_alerts,
         "verdict_evidence": verdict_evidence,
-        "metrics": {
-            "schema_version": 1,
-            "obs_count": len(obs_ids),
-            "actions": int(tr.get("actions") or 0),
-            "screenshots": {
-                "ok": shot_counts.get("ok", 0),
-                "withheld": shot_counts.get("withheld", 0),
-                "error": shot_counts.get("error", 0),
-                "skipped": shot_counts.get("skipped", 0),
-            },
-            "verdict_evidence_count": len(verdict_evidence),
-            "verdict_screenshots_ok": sum(1 for e in verdict_evidence if e.get("screenshot_status") == "ok"),
-        },
+        "metrics": metrics,
     }

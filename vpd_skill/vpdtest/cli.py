@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     sv = sub.add_parser("switch-vehicle", help="单命令原子按 VIN 尾号切车（需 --authorize vehicle_selection）")
     sv.add_argument("--app", default="qiankun_hm")
     sv.add_argument("--device")
-    sv.add_argument("--vin-tail", required=True, help="车架号尾号（1-17 位字母数字，如 000228）")
+    sv.add_argument("--vin-tail", required=True, help="车架号尾号（1-6 位字母数字，如 000228）")
     sv.add_argument("--authorize", nargs="*", default=[], help="须包含 vehicle_selection 才会下发切车动作")
     sv.add_argument("--timeout", type=float, default=15.0, help="切车轮询上限秒数（默认 15s）")
 
@@ -307,7 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
         x.add_argument("--app", default=argparse.SUPPRESS, help="同 experience --app")
 
     cn = sub.add_parser("console", help="本机控制台：NEXT 投屏、手动操作与运行进度（只监听 127.0.0.1）")
-    cn.add_argument("--device", help="hdc:<serial>；省略且未配置设备时只显示运行进度")
+    cn.add_argument("--device", help="设备标识（如 <backend>:<serial>）；省略且未配置设备时只显示运行进度")
     cn.add_argument("--no-device", action="store_true", help="不连接设备，只显示运行进度")
     cn.add_argument("--host", default="127.0.0.1", help="只允许 127.0.0.1 / localhost")
     cn.add_argument("--port", type=int, default=8765, help="0 表示随机端口")

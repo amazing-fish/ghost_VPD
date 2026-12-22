@@ -426,12 +426,17 @@ def _collect(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
              *, include_detail: bool = False, tail: int = 60, verify: str = "delta") -> dict:
     """每个来源只取一次观察供摘要和详情共用；不承诺跨文件原子性。"""
     run_id = run_dir.name
-    ev_path = run_dir / "events.jsonl"
     unreadable = False
+    ev_path: Path | None = None
     try:
-        sc = _scan(ev_path, detached=True, verify=verify)
-    except OSError:
+        ev_path = safe_rel_evidence_path(run_dir, "events.jsonl")
+    except (OSError, ValueError):
         unreadable, sc = True, _Scan()
+    else:
+        try:
+            sc = _scan(ev_path, detached=True, verify=verify)
+        except OSError:
+            unreadable, sc = True, _Scan()
     head = sc.head or {}
     kind = _kind(run_id)
     if not unreadable and not sc.missing:
@@ -439,7 +444,9 @@ def _collect(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
     else:
         # 缺失/失败沿用路径或目录时间兜底；它不把失败观察变成有效进度。
         try:
-            mtime = ev_path.stat().st_mtime if _exists(ev_path) else run_dir.stat().st_mtime
+            mtime = (ev_path.stat().st_mtime
+                     if ev_path is not None and _exists(ev_path)
+                     else run_dir.stat().st_mtime)
         except OSError:
             mtime = None
     out = {"run_id": run_id, "kind": kind, "kind_label": KINDS.get(kind, kind), "updated": mtime,
@@ -513,10 +520,10 @@ def _collect(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
         _read_problem(out, "run.json", run_error)
     if include_detail:
         out["tail"] = sc.tail[-tail:]
-        rp = run_dir / "report.md"
         try:
+            rp = safe_rel_evidence_path(run_dir, "report.md")
             out["report"] = str(rp) if _exists(rp) else None
-        except OSError:
+        except (OSError, ValueError):
             out["report"] = None
             _read_problem(out, "report.md", "unreadable")
     return out
@@ -530,14 +537,20 @@ def list_runs(runs_dir: Path, limit: int | None = 40, *, verify: str = "delta") 
     dirs = []
     for d in runs_dir.iterdir():
         if valid_id(d.name) and _kind(d.name) in KINDS:
+            safe_d = _safe_run_dir(runs_dir, d.name, allow_stat_error=True)
+            if safe_d is None:
+                continue
             try:
-                if not stat.S_ISDIR(d.stat().st_mode):
-                    continue
-                ev = d / "events.jsonl"
-                stamp = ev.stat().st_mtime if _exists(ev) else d.stat().st_mtime
+                ev = safe_rel_evidence_path(safe_d, "events.jsonl")
+                stamp = ev.stat().st_mtime if _exists(ev) else safe_d.stat().st_mtime
+            except ValueError:
+                try:
+                    stamp = safe_d.stat().st_mtime
+                except OSError:
+                    stamp = 0.0
             except OSError:
                 stamp = 0.0
-            dirs.append((stamp, d))
+            dirs.append((stamp, safe_d))
     dirs.sort(key=lambda x: (x[0], x[1].name), reverse=True)
     # 先读旧记录，让全历史读取后仍能缓存最新运行供实时监控复用。
     rows = [summarize(d, verify=verify) for _, d in reversed(dirs[:limit])]
@@ -545,16 +558,9 @@ def list_runs(runs_dir: Path, limit: int | None = 40, *, verify: str = "delta") 
 
 
 def detail(runs_dir: Path, run_id: str, tail: int = 60, *, verify: str = "delta") -> dict | None:
-    if not valid_id(run_id):
+    d = _safe_run_dir(runs_dir, run_id, allow_stat_error=True)
+    if d is None:
         return None
-    d = Path(runs_dir) / run_id
-    try:
-        if not stat.S_ISDIR(d.stat().st_mode):
-            return None
-    except FileNotFoundError:
-        return None
-    except OSError:
-        pass  # 保留已选择的条目，下面返回可诊断的读取失败而非让请求崩溃。
     return _collect(d, include_detail=True, tail=tail, verify=verify)
 
 
@@ -580,15 +586,20 @@ def _step_detail(step: dict) -> dict:
     return row
 
 
-def _safe_run_dir(runs_dir: Path, run_id: str) -> Path | None:
+def _safe_run_dir(runs_dir: Path, run_id: str, *, allow_stat_error: bool = False) -> Path | None:
     if not valid_id(run_id):
         return None
     try:
         run_dir = safe_rel_evidence_path(Path(runs_dir), run_id)
-        if not stat.S_ISDIR(run_dir.stat().st_mode):
-            return None
     except (OSError, ValueError):
         return None
+    try:
+        if not stat.S_ISDIR(run_dir.stat().st_mode):
+            return None
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return run_dir if allow_stat_error else None
     return run_dir
 
 
@@ -844,6 +855,46 @@ def read_report_html(runs_dir: Path, run_id: str, kind: str = "report") -> tuple
     return _read_regular_bytes(target, MAX_REPORT_HTML_BYTES)
 
 
+def _extract_handoff_title(doc: dict) -> str | None:
+    case = doc.get("case")
+    if isinstance(case, dict):
+        cid = case.get("id").strip() if isinstance(case.get("id"), str) and case.get("id").strip() else None
+        ctitle = case.get("title").strip() if isinstance(case.get("title"), str) and case.get("title").strip() else None
+        if cid and ctitle and ctitle != cid:
+            return f"{cid} {ctitle}"
+        return cid or ctitle
+    for candidate in (case, doc.get("suite"), doc.get("goal")):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return None
+
+
+def _extract_action_required(doc: dict, verdict) -> str | None:
+    suite_ar = doc.get("suite_action_required") if isinstance(doc.get("suite_action_required"), dict) else None
+    candidates = [doc.get("action_required")]
+    if isinstance(verdict, dict):
+        candidates.append(verdict.get("action_required"))
+    if suite_ar is not None:
+        candidates.append(suite_ar.get("summary"))
+    saw_bool_true = False
+    for raw in candidates:
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+        if raw is True:
+            saw_bool_true = True
+    if saw_bool_true:
+        for reason in (
+            doc.get("reason"),
+            verdict.get("reason") if isinstance(verdict, dict) else None,
+            suite_ar.get("summary") if suite_ar is not None else None,
+            suite_ar.get("reason_code") if suite_ar is not None else None,
+        ):
+            if isinstance(reason, str) and reason.strip():
+                return reason.strip()
+        return "需要人工介入（源记录仅标记 action_required=true）"
+    return None
+
+
 def _lookup_handoff_source(runs_dir: Path, source: dict) -> dict:
     rec_id = source.get("record")
     fallback = {"action_required": None, "source_missing": True,
@@ -857,18 +908,16 @@ def _lookup_handoff_source(runs_dir: Path, source: dict) -> dict:
         doc, err = _read_json_safe(rec_dir, name)
         if err or doc is None:
             continue
-        ar = doc.get("action_required")
         verdict = doc.get("verdict")
         verdict_val = verdict.get("verdict") if isinstance(verdict, dict) else (verdict if isinstance(verdict, str) else None)
-        title = doc.get("case") or doc.get("suite") or doc.get("goal")
-        if isinstance(ar, str) and ar:
+        title = _extract_handoff_title(doc)
+        ar = _extract_action_required(doc, verdict)
+        if ar is not None:
             return {"action_required": ar, "source_missing": False, "display_message": ar,
-                    "source_file": name, "title": title if isinstance(title, str) else None,
-                    "verdict": verdict_val}
+                    "source_file": name, "title": title, "verdict": verdict_val}
         return {"action_required": None, "source_missing": False,
                 "display_message": "源记录未包含 action_required 文本",
-                "source_file": name, "title": title if isinstance(title, str) else None,
-                "verdict": verdict_val}
+                "source_file": name, "title": title, "verdict": verdict_val}
     return fallback
 
 

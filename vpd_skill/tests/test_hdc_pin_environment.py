@@ -20,8 +20,11 @@ def test_every_hdc_process_excludes_pin_secrets_without_mutating_host(monkeypatc
         "VPD_SECRET_LOCK_PIN_TEST": "synthetic-pin-device",
         "vpd_secret_lock_pin_lower": "synthetic-case-insensitive",
         "VPD_SECRET_LOCK_PIN_": "synthetic-empty-suffix",
-        "VPD_SECRET_LOCK_PINNER": "unrelated-prefix",
-        "VPD_SECRET_ACCOUNT": "unrelated-host-secret",
+        "VPD_SECRET_LOCK_PINNER": "synthetic-other-pin-secret",
+        "VPD_SECRET_ACCOUNT": "synthetic-account-secret",
+        "VPD_SECRET_QIANKUN_PASSWORD": "synthetic-password-secret",
+        "vpd_secret_motor_phone": "synthetic-phone-secret",
+        "VPD_SECRETARY": "unrelated-non-secret",
         "HDC_SERVER_PORT": "8711",
         "PATH": "/synthetic/tools",
     }
@@ -32,11 +35,10 @@ def test_every_hdc_process_excludes_pin_secrets_without_mutating_host(monkeypatc
     def run(command, **kwargs):
         calls.append((command, kwargs))
         env = kwargs.get("env", os.environ)
-        assert env == {k: v for k, v in before.items()
-                       if not (k.upper() == "VPD_SECRET_LOCK_PIN" or
-                               k.upper().startswith("VPD_SECRET_LOCK_PIN_"))}
+        assert env == {k: v for k, v in before.items() if not k.upper().startswith("VPD_SECRET_")}
+        assert env["VPD_SECRETARY"] == "unrelated-non-secret"
         assert env is not os.environ
-        assert all(value not in command for key, value in values.items() if "PIN" in key.upper())
+        assert all(value not in command for key, value in values.items() if key.upper().startswith("VPD_SECRET_"))
         if outcome == "timeout":
             raise subprocess.TimeoutExpired(command, 1)
         if outcome == "oserror":
@@ -95,12 +97,14 @@ def test_environment_filter_preserves_missing_tool_receipt(monkeypatch):
 def test_real_local_child_receives_no_pin_environment(monkeypatch):
     # Exercise OS inheritance with Python, not HDC. No real credential is read.
     env = {"PATH": os.defpath, "VPD_SECRET_LOCK_PIN": "synthetic-primary",
-           "VPD_SECRET_LOCK_PIN_TEST": "synthetic-secondary"}
+           "VPD_SECRET_LOCK_PIN_TEST": "synthetic-secondary",
+           "VPD_SECRET_QIANKUN_PASSWORD": "synthetic-password"}
     if "SystemRoot" in os.environ:
         env["SystemRoot"] = os.environ["SystemRoot"]
     monkeypatch.setattr(os, "environ", env)
     dev = HdcDevice("synthetic-device", hdc=sys.executable)
-    result = dev._run(["-c", "import os; print(any(k.upper().startswith('VPD_SECRET_LOCK_PIN') for k in os.environ))"],
+    result = dev._run(["-c", "import os; print(any(k.upper().startswith('VPD_SECRET_') for k in os.environ))"],
                       "synthetic_child", with_target=False)
     assert result.ok and result.raw.strip() == "False"
     assert env["VPD_SECRET_LOCK_PIN"] == "synthetic-primary"
+    assert env["VPD_SECRET_QIANKUN_PASSWORD"] == "synthetic-password"

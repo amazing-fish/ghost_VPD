@@ -107,7 +107,7 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
 _VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点")
 
 
-def _has_loading_marker(tree) -> bool:
+def _has_loading_marker(tree, markers: tuple[str, ...] = ("正在加载", "加载中")) -> bool:
     """#352/#344：同时检查可见节点的 text 与 description，避免纯 description 加载态触发退化误判。"""
     if tree is None or tree.status != "ok":
         return False
@@ -116,7 +116,7 @@ def _has_loading_marker(tree) -> bool:
             continue
         for raw in (n.text, n.description):
             s = (raw or "").strip()
-            if s and ("正在加载" in s or "加载中" in s):
+            if s and any(m in s for m in markers):
                 return True
     return False
 
@@ -481,6 +481,10 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                 if not duplicate_model:
                     return finish("switched", current_vehicle=cur, final_shot=True)
                 return {"_needs_vin_verify": True, "cur": cur, "obs": o, "tree": t}
+            if not (cur and cur.strip()) and not _has_loading_marker(t):
+                _, _, sel_loc = resolve_target(app, nav["car_select_target"], t, o)
+                if sel_loc.get("status") == "found":
+                    return {"_needs_vin_verify": True, "cur": None, "obs": o, "tree": t}
         return None
 
     def _confirm_timeout(o, t, k, d):
@@ -503,11 +507,15 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         return res
 
     obs, tree, cur = res["obs"], res["tree"], res["cur"]
+    verify_label = f"同名车型 [{cur}] 存在多辆不同车架号，" if cur else f"纯图片车标车型（尾号 {vin}）无文本可回读，"
+    verify_short = f"同名车型 [{cur}]" if cur else f"纯图片车标车型（尾号 {vin}）"
+    verify_stage = "同名车型 VIN 回读核验" if cur else "纯图片车标 VIN 回读核验"
+    verify_back_stage = "同名车型 VIN 回读后返回爱车页" if cur else "纯图片车标 VIN 回读后返回爱车页"
     ok_re, rec_re = rt.send_tap("reopen_vehicle_list", nav["car_select_target"], tree, obs)
     if not ok_re:
         return finish(
             "unconfirmed", current_vehicle=cur,
-            reason=f"同名车型 [{cur}] 存在多辆不同车架号，重开车辆列表核验失败: {rec_re['status']}",
+            reason=f"{verify_label}重开车辆列表核验失败: {rec_re['status']}",
             action_required=True, final_shot=True, extra={"vin_reverified": False},
         )
 
@@ -521,10 +529,10 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     rv = rt.poll_until(
         "sv_reverify_list", min(8.0, timeout), 0.35, _wait_reverify,
         replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="reverify_dismiss",
-        challenge_stage="同名车型 VIN 回读核验",
+        challenge_stage=verify_stage,
         on_timeout=lambda o, t, k, d: finish(
             "unconfirmed", current_vehicle=cur,
-            reason=f"同名车型 [{cur}] 重开车辆列表超时，未能回读确认尾号 {vin}",
+            reason=f"{verify_short} 重开车辆列表超时，未能回读确认尾号 {vin}",
             action_required=True, final_shot=True, extra={"vin_reverified": False},
         ),
     )
@@ -533,18 +541,20 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     top_card = rv["_reverify_cards"][0][1]
     top_vins = _card_vin_labels(top_card)
     if len(top_vins) == 1 and vin in top_vins[0]:
+        top_names = [t.strip() for t in top_card if "车架号" not in t and vin not in t and t.strip()]
+        verified_vehicle = cur or (top_names[0] if top_names else None) or (selected_names[0] if selected_names else None)
         ok_b, rec_b = rt.send_back("reverify_back")
         if not ok_b:
             return finish(
                 "blocked",
-                reason=f"同名车型 VIN 回读确认后返回爱车页失败: {rec_b['status']}",
+                reason=f"{verify_short} VIN 回读确认后返回爱车页失败: {rec_b['status']}",
                 action_required=needs_human(rec_b), final_shot=True, extra=handoff_extra(rec_b),
             )
 
         def _wait_back(o, t, k, d, pn):
             if app.states.is_state(o.get("page"), nav["car_tab_state"]):
                 return finish(
-                    "switched", current_vehicle=cur, final_shot=True,
+                    "switched", current_vehicle=verified_vehicle, final_shot=True,
                     extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
                 )
             return None
@@ -552,17 +562,17 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         return rt.poll_until(
             "sv_reverify_back", min(6.0, timeout), 0.35, _wait_back,
             replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="reverify_back_dismiss",
-            challenge_stage="同名车型 VIN 回读后返回爱车页",
+            challenge_stage=verify_back_stage,
             on_timeout=lambda o, t, k, d: finish(
-                "blocked", current_vehicle=cur,
-                reason=f"同名车型 [{cur}] VIN 尾号 {vin} 已确认，但返回爱车页超时",
+                "blocked", current_vehicle=verified_vehicle,
+                reason=f"{verify_short} VIN 尾号 {vin} 已确认，但返回爱车页超时",
                 action_required=True, final_shot=True,
                 extra={"vin_reverified": True, "reverified_top_vin": top_vins[0]},
             ),
         )
     return finish(
         "unconfirmed", current_vehicle=cur,
-        reason=(f"同名车型 [{cur}] 重开车辆列表核验失败：顶部当前车辆为 "
+        reason=(f"{verify_short} 重开车辆列表核验失败：顶部当前车辆为 "
                 f"{list(top_vins) or list(top_card)[:3]}，而非目标尾号 {vin}"),
         action_required=True, final_shot=True,
         extra={"vin_reverified": False, "reverified_top_vin": top_vins[0] if top_vins else None},
@@ -991,7 +1001,8 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
         i_att = {"action": "input", "step_id": "ss_input_query",
                  "dispatch_coordinates": {"system": "px", "point": loc["point"]}}
         i_tap = {"tree": tree, "loc": loc, "target": target, "target_ref": "qk_search_input",
-                 "page": obs.get("page"), "layout": obs.get("layout")}
+                 "page": obs.get("page"), "layout": obs.get("layout"),
+                 "observed_action_epoch": rt.last_obs_epoch}
         i_res = rt.dispatcher.send("input_text", *loc["point"], q,
                                    preconditions=rt.dispatcher.app_conditions("input"), att=i_att, tap=i_tap)
         if i_res.ok:
@@ -1024,7 +1035,7 @@ def search_spot_app(ws, app, device, *, query: str, mode: str = "name",
 
     def _eval_search(o, t, k, d, pn):
         texts = visible_texts(t)
-        if any(m in txt for txt in texts for m in _LOADING_MARKERS):
+        if _has_loading_marker(t, _LOADING_MARKERS):
             quiescence["prev_sig"] = None
             quiescence["stable_frames"] = 0
             return None

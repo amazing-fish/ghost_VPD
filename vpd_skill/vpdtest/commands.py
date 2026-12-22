@@ -1219,12 +1219,12 @@ def cmd_console(ws: Workspace, a) -> dict:
     spec = None if a.no_device else (a.device or ws.config.get("device"))
     if spec and spec.startswith("replay:"):
         raise ValueError("控制台不支持回放设备 replay:<world>；回放 world 请用 run/observe")
+    store = RunStore(ws.runs_dir, kind="console")
     device = ws.device(spec) if spec else None
     if device is not None and not callable(getattr(device, "snapshot", None)):
         raise ValueError(f"设备后端 {getattr(device, 'kind', spec)} 未提供 snapshot 能力，无法接入控制台")
     if device is not None and not getattr(device, "serial", None):
         raise ValueError(f"设备后端 {getattr(device, 'kind', spec)} 未检测到在线设备")
-    store = RunStore(ws.runs_dir, kind="console")
     console = Console(device, store, ws.runs_dir, source=a.source, allow_input=not a.view_only,
                       max_fps=a.max_fps, keep_awake_min=a.keep_awake)
 

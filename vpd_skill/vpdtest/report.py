@@ -49,6 +49,11 @@ def _render_banners_md(banners: list[dict[str, Any]], *, skip_codes: tuple[str, 
             out.append(f"> **{title}**：{msg}\n")
         elif code in ("handoff_alert", "safety_stop_unconfirmed", "experience_error"):
             out.append(f"> **{title}：{msg}**\n")
+        elif code == "asset_review":
+            state = _esc((b.get("details") or {}).get("state"))
+            if state and f"资产审核：{state}" in msg:
+                msg = msg.replace(f"资产审核：{state}", f"资产审核：`{state}`", 1)
+            out.append(f"> {title}：{msg}\n")
         else:
             out.append(f"> {title}：{msg}\n")
     return out
