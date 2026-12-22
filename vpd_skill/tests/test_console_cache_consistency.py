@@ -83,11 +83,11 @@ def observe_reads(monkeypatch, file, after_read=None):
     return reads, opened
 
 
-def assert_summary_matches_fresh(file):
+def assert_summary_matches_fresh(file, *, verify="delta"):
     before = file.read_bytes()
-    cached = progress.summarize(file.parent)
+    cached = progress.summarize(file.parent, verify=verify)
     scan = progress._SCANS.pop(key(file))
-    fresh = progress.summarize(file.parent)
+    fresh = progress.summarize(file.parent, verify=verify)
     assert cached == fresh
     assert file.read_bytes() == before
     return cached, scan
@@ -140,7 +140,7 @@ def test_middle_rewrite_detected_even_with_preserved_metadata(tmp_path, monkeypa
     original = head + middle + tail
     file = make_file(tmp_path, original)
     old_stat = file.stat()
-    old = progress._scan(file)
+    old = progress._scan(file, verify="full")
     replacement = head + middle.replace(b"passed", b"failed") + tail
     if grow:
         replacement += records({"event": "observe", "state": "next"})
@@ -160,7 +160,7 @@ def test_middle_rewrite_detected_even_with_preserved_metadata(tmp_path, monkeypa
             return stat_with(info, st_ctime_ns=old_stat.st_ctime_ns) if self == file else info
 
         monkeypatch.setattr(Path, "stat", unchanged_stat)
-    result, scan = assert_summary_matches_fresh(file)
+    result, scan = assert_summary_matches_fresh(file, verify="full")
     assert scan is not old and result["last_outcome"] == "failed"
     assert "read_errors" not in result
 
@@ -191,7 +191,7 @@ def test_every_poll_reads_full_prefix_but_only_parses_new_completed_records(tmp_
     monkeypatch.setattr(progress, "_load_record", load)
     monkeypatch.setattr(progress, "_READ_CHUNK", 7)
     reads, opened = observe_reads(monkeypatch, file)
-    scan = progress._scan(file)
+    scan = progress._scan(file, verify="full")
     assert len(parsed) == 1 and sum(count for _, count in reads) == len(data)
     assert scan.digest == hashlib.sha256(data).digest()
     for extra, parse_count in [(b"", 0), (b'\x90\x88"}\r', 1), (b'\n', 0), (records({"event": "run_end"}), 1)]:
@@ -199,7 +199,7 @@ def test_every_poll_reads_full_prefix_but_only_parses_new_completed_records(tmp_
         data += extra
         reads.clear()
         parsed.clear()
-        assert progress._scan(file) is scan
+        assert progress._scan(file, verify="full") is scan
         assert sum(count for _, count in reads) == len(data)
         assert len(parsed) == parse_count
         assert scan.offset == len(data) and scan.digest == hashlib.sha256(data).digest()

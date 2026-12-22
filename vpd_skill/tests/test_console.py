@@ -182,6 +182,8 @@ class FakeDevice:
     def type_focused(self, text): return self._rec("type_focused", text)
     def screen_off_override(self): return self.override
 
+    def screen_locked(self): return getattr(self, "locked", False)
+
     def set_screen_off(self, ms):
         self.override = ms
         return self._rec("set_screen_off", ms)
@@ -390,7 +392,7 @@ def test_console_frames_stream_view_only_and_keep_awake(served):
     assert req(box, "POST", "/api/input", headers=h, body='{"op":"key","key":"back"}')[0].status == 403
     assert box["dev"].calls == [("set_screen_off", 1800000)]
     box["con"].close()
-    assert box["dev"].calls[-1] == ("set_screen_off", 10000)  # 恢复启动前的值，而不是简单撤销
+    assert box["dev"].calls[-1] == ("set_screen_off", None)  # keep_awake 过滤锁屏临时值 10000ms
 
 
 def test_console_input_follows_rotation_or_refuses(tmp_path):
@@ -725,7 +727,7 @@ def test_console_cleans_up_when_bind_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(srv, "_Server", occupied)
     with pytest.raises(OSError):
         serve(con, "127.0.0.1", 8765)
-    assert dev.calls == [("set_screen_off", 1800000), ("set_screen_off", 10000)]   # 覆盖过，也恢复了
+    assert dev.calls == [("set_screen_off", 1800000), ("set_screen_off", None)]   # 覆盖过，也安全恢复（过滤 10000ms）
     assert con._closed and not con.src._th.is_alive()
     monkeypatch.undo()
     assert srv._Server.allow_reuse_address is False   # 端口被占用时报错，而不是和另一个进程共用端口
@@ -738,7 +740,7 @@ def test_console_cleans_up_when_ready_callback_fails(tmp_path):
         raise BrokenPipeError("stdout closed")
     with pytest.raises(BrokenPipeError):
         serve(con, "127.0.0.1", 0, on_ready=broken_stdout)
-    assert dev.calls[-1] == ("set_screen_off", 10000) and con._closed and not con.src._th.is_alive()
+    assert dev.calls[-1] == ("set_screen_off", None) and con._closed and not con.src._th.is_alive()
     events = (con.store.dir / "events.jsonl").read_text(encoding="utf-8")
     assert "console_end" in events
 

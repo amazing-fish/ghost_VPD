@@ -331,3 +331,37 @@ class UitestStreamSource:
                 pass
         if self._th:
             self._th.join(timeout=10)
+
+
+def _hdc_stream_factory(device, hub: FrameHub, tmp_dir: Path,
+                        on_give_up: Optional[Callable[[str], None]]):
+    """Harmony hdc frame-stream factory; falls back when optional hmdriver2 is absent."""
+    try:
+        import hmdriver2  # noqa: F401  可选依赖
+    except ImportError:
+        return None, "未安装 hmdriver2==1.4.3，使用 snapshot_display 轮询"
+    return UitestStreamSource(device.serial, hub, on_give_up=on_give_up), None
+
+
+# Platform-neutral frame-source registry keyed by device.kind (e.g. "hdc"; extensible for "ios"/"android").
+FRAME_SOURCE_FACTORIES: dict[str, Callable] = {
+    "hdc": _hdc_stream_factory,
+}
+
+
+def build_frame_source(device, hub: FrameHub, tmp_dir: Path, source: str = "auto",
+                       on_give_up: Optional[Callable[[str], None]] = None):
+    """Return (frame_source, fast_control_or_none, fallback_reason) for any device backend."""
+    fallback_reason = None
+    if source in ("auto", "stream"):
+        kind = getattr(device, "kind", None)
+        factory = FRAME_SOURCE_FACTORIES.get(kind) if isinstance(kind, str) else None
+        if factory is not None:
+            src, fallback_reason = factory(device, hub, tmp_dir, on_give_up)
+            if src is not None:
+                fast = src if callable(getattr(src, "invoke", None)) else None
+                return src, fast, None
+        elif source == "stream":
+            fallback_reason = f"设备后端 {kind or 'unknown'} 未注册帧流源，改用 snapshot 轮询"
+    return SnapshotSource(device, hub, tmp_dir), None, fallback_reason
+
