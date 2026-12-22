@@ -62,7 +62,8 @@
       "forbid_text_pattern": [
         "路线规划中",
         "停车场信息加载失败",
-        "加载中"
+        "加载中",
+        "本停车场暂不支持泊车代驾"
       ],
       "source": "1.0.26.100 首页：「搜索车位号设为目的地」（session-g1 obs-0016 / session-qk-maint obs-0030）及金桥首页「搜索车位号设为起点」（#107 run-20261027-115537-5f61）；2.0.4.106 白名单首页：「泊车代驾」+ 可点「搜索」Row（#287 run-20261121-151628-7abc）；2.0.4.106 非白名单首页（伟业金锦苑，DEC-VPD-HOME-204 / run-20261124-020421-0193 obs-0012）：无「泊车代驾」横幅，由三锚点组合「搜索」+「收藏及常去」+「停泊位置」联合识别。",
       "review": "pending",
@@ -252,6 +253,22 @@
       "source": "#324 工作机 2026-12-01 实测（窗口 SCBSysDialogDefault3 ZOrd 1902；Dialog > Text「暂无可用打开方式」+ Button「知道了」id=advanced_dialog_button_0）",
       "review": "reviewed",
       "review_note": "2026-12-01 维护者裁定分应用处理：qiankun_hm 归属 benign，点「知道了」关闭以解除对乾崑业务树的遮挡"
+    },
+    "qk_vpd_park_unsupported": {
+      "desc": "本停车场暂不支持泊车代驾辅助（当前车辆所在停车场未开通 VPD，属现场环境前置不满足）",
+      "class": "environment_block",
+      "require_text_pattern": [
+        "本停车场暂不支持泊车代驾"
+      ],
+      "forbid_text": [
+        "正在加载..."
+      ],
+      "forbid_text_pattern": [
+        "加载中"
+      ],
+      "source": "工作机真机 #390 c6（TC-QK-241 R1 obs-0021）：车辆停放于未开通 VPD 停车场时页面提示「本停车场暂不支持泊车代驾辅助」且无「泊车代驾 共 N 个」条目",
+      "review": "reviewed",
+      "review_note": "车辆所在停车场未开通泊车代驾属于现场环境前置不满足，不得归因为 tool/target_unresolved 或触发误报缺陷；出现且非加载态时按 environment block 立即中止"
     },
     "qk_safe_code": {
       "desc": "安全码输入",

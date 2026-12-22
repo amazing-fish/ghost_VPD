@@ -200,6 +200,10 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
         return "sms_required", "命中短信验证码页，已原地保留现场等待人工接管", True
     if "停车场信息加载失败" in texts:
         return "load_failed", "VPD 页面显示「停车场信息加载失败」", False
+    if not _has_loading_marker(tree):
+        env_blocks = app.states.environment_blocks(tree, obs.get("page"))
+        if env_blocks:
+            return "vpd_unavailable", env_blocks[0]["desc"], False
     home_view_id = _vpd_nav_cfg(app).get("home_view_id")
     if home_view_id and tree is not None and tree.status == "ok" and not _has_loading_marker(tree):
         vpd_views = [n for n in tree.nodes if n.id == home_view_id and tree.visible_rect(n) and tree.visible_lineage(n)]

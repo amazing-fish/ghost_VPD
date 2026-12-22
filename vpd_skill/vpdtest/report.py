@@ -498,6 +498,36 @@ def render_suite(summary: dict) -> str:
             f"| **{_esc(row['verdict_label'])}** "
             f"| {_esc(row['attribution'] or '—')} | {dur_cell} | {shot_cell} | {rep_links} | {_esc(row['findings_summary'] or '—')} |"
         )
+    if m["suite_action_required"] or m["human_handoffs"]:
+        out += ["", "## 熔断与人工交接摘要", ""]
+        sar = m["suite_action_required"]
+        if sar:
+            out.append(
+                f"- 状态（status）：`{_esc(sar['status'] or '—')}` · 熔断范围（halt_scope）：`{_esc(sar['halt_scope'] or '—')}`"
+                f" · 原因码（reason_code）：`{_esc(sar['reason_code'] or '—')}`"
+            )
+            if sar["trigger_case"] or sar["trigger_run_id"] or sar["trigger_device"]:
+                out.append(
+                    f"- 触发来源：用例 `{_esc(sar['trigger_case'] or '—')}` / 运行 `{_esc(sar['trigger_run_id'] or '—')}`"
+                    f" / 设备 `{_esc(sar['trigger_device'] or '—')}`"
+                )
+            if sar.get("halted_count") is not None:
+                out.append(f"- 熔断设备数：{sar['halted_count']}")
+            if sar.get("count") is not None:
+                out.append(f"- 延后核对项数：{sar['count']}")
+            if sar["summary"]:
+                out.append(f"- 摘要：{_esc(sar['summary'])}")
+        if m["human_handoffs"]:
+            out += [
+                "",
+                "| 交接事件 ID (event_id) | 来源运行 (source) | 登记状态 |",
+                "|---|---|---|",
+            ]
+            for hh in m["human_handoffs"]:
+                reg_txt = f"{hh['registration']}（{hh['reason']}）" if hh["reason"] else (hh["registration"] or "—")
+                out.append(
+                    f"| `{_esc(hh['event_id'] or '—')}` | `{_esc(hh['source_record'] or '—')}` | {_esc(reg_txt)} |"
+                )
     if m["deferred_handovers"]:
         out += [
             "", "## 已延后人工核对项（未中止其余独立用例）", "",
@@ -515,9 +545,10 @@ def render_suite(summary: dict) -> str:
     if m["halted_devices"]:
         out += ["", "## 已熔断设备", ""]
         for hd in m["halted_devices"]:
+            eid_note = f" · 交接事件 `{_esc(hd['event_id'])}`" if hd.get("event_id") else ""
             out.append(
                 f"- 设备 `{_esc(hd['device'] or '—')}`：原因码 `{_esc(hd['reason_code'] or '—')}`"
-                f"（触发用例 `{_esc(hd['trigger_case'] or '—')}` / `{_esc(hd['trigger_run_id'] or '—')}`）"
+                f"（触发用例 `{_esc(hd['trigger_case'] or '—')}` / `{_esc(hd['trigger_run_id'] or '—')}`）{eid_note}"
             )
     if m["not_run"]:
         out += ["", "## 未执行用例", ""]

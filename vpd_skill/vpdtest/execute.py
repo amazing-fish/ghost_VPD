@@ -58,6 +58,7 @@ STATUS_MAP = {
     "safety_hold": ("blocked", "environment", "安全停止未确认，执行暂停，需人工接管"),
     "invalid_step": ("blocked", "tool", "步骤定义无效"),
     "interrupted": ("blocked", "requirement_unclear", "出现未评审或非良性的中断，未自动处理，需确认其性质"),
+    "environment_blocked": ("blocked", "environment", "当前环境前置不满足（命中已评审环境阻塞提示），未继续执行"),
     "anomaly": ("fail_candidate", "product", "出现异常中断或疑似崩溃"),
     "postcondition_not_met": ("fail_candidate", "product", "动作后预期状态未出现"),
     "stop_not_confirmed": ("error", "tool", "stop_app 后进程仍存活（或存活状态查询失败）：停止未生效，清理不能算完成"),
@@ -85,6 +86,8 @@ SCREEN_GUARDED_OBSERVE = ("read", "wait")
 def classify(att: dict) -> tuple:
     st = att["status"]
     error = att.get("execution_error") or (att.get("post") or {}).get("execution_error") or (att.get("locate") or {}).get("execution_error") or {}
+    if st == "environment_blocked":
+        return "blocked", "environment", att.get("reason") or STATUS_MAP[st][2]
     if st == "preparation_error":
         return "error", error.get("attribution", "tool"), att.get("reason", "操作前弹窗处置失败")
     if st in ("condition_false", "condition_unknown", "condition_error", "read_source_unknown"):
@@ -765,7 +768,11 @@ class Executor:
             alive = obs.get("process_alive")
             died = prev_alive is True and alive is False
             anomalies = [i["id"] for i in page.get("interrupts", []) if i["class"] == "anomaly"]
-            blocking = [i["id"] for i in page.get("interrupts", []) if i["class"] == "blocking"]
+            env_blocks = ctx.app.states.environment_blocks(_tree, page)
+            blocking = [
+                i["id"] for i in page.get("interrupts", [])
+                if i["class"] == "blocking" or (i["class"] == "environment_block" and i.get("review") != "reviewed")
+            ]
             if until_gone and any(until_gone.search(x) for x in texts):
                 gone_seen = True
             error = collection_error(obs)
@@ -794,6 +801,9 @@ class Executor:
                 status, stopped_by = "anomaly", "process_died"
             elif anomalies:
                 status, stopped_by = "anomaly", f"interrupt:{anomalies[0]}"
+            elif env_blocks:
+                status, stopped_by = "environment_blocked", f"interrupt:{env_blocks[0]['id']}"
+                att["reason"] = env_blocks[0]["desc"]
             elif blocking:
                 status, stopped_by = "interrupted", f"interrupt:{blocking[0]}"
             elif set(fired) & abort_on:
@@ -1484,7 +1494,7 @@ class Executor:
         timeout = ctx.overlay.wait_for(f"{case_id}:{step['id']}", default, ctx.policy.max_wait_s) \
             if ctx.overlay else min(default, ctx.policy.max_wait_s)
         interval = ctx.device.poll_interval
-        t0, polls, post_dismissed, stop_check = time.monotonic(), 0, [], None
+        t0, polls, post_dismissed, stop_check, env_block_reason = time.monotonic(), 0, [], None, None
         while True:
             polls += 1
             obs, tree = ctx.observe(f"{step['id']}#{n}:after", deadline=t0 + timeout)
@@ -1495,6 +1505,7 @@ class Executor:
             crash = (was_in_app and page["state"] == "out_of_app" and page.get("process_alive") is False
                      and step["action"] not in ("stop_app", "home"))
             anomalies = [i for i in page.get("interrupts", []) if i["class"] == "anomaly"]
+            env_blocks = ctx.app.states.environment_blocks(tree, page)
             met = expect is None or (ctx.app.states.is_state(page, expect) and not page.get("interrupts"))
             if met and step.get("expect_text"):
                 # 状态签名之外的补充后置条件：可见文字里要有匹配项（例如点地图后出现带「收藏」的车位卡片）
@@ -1562,8 +1573,13 @@ class Executor:
             if met:
                 status = "ok"
                 break
-            if any(i["class"] == "blocking" for i in page.get("interrupts", [])):
-                status = "interrupted"  # 需要人工处理的中断（例如安全码）：不等超时，也不自动处理
+            if env_blocks:
+                status = "environment_blocked"
+                env_block_reason = env_blocks[0]["desc"]
+                break
+            if any(i["class"] == "blocking" or (i["class"] == "environment_block" and i.get("review") != "reviewed")
+                   for i in page.get("interrupts", [])):
+                status = "interrupted"  # 需要人工处理的中断（例如安全码或未评审环境阻塞）：不等超时，也不自动处理
                 break
             if interval <= 0 or elapsed >= timeout:
                 if page.get("interrupts"):
@@ -1584,7 +1600,8 @@ class Executor:
                 "status": status, "interrupts": page.get("interrupts", []), "suspected_crash": crash,
                 "dialogs": page.get("dialogs", []),
                 "anomalies": anomalies, "elapsed_s": elapsed, "timeout_s": timeout, "polls": polls,
-                "dismissed": post_dismissed, "stop_check": stop_check}
+                "dismissed": post_dismissed, "stop_check": stop_check,
+                **({"reason": env_block_reason} if env_block_reason else {})}
         if status != "ok":
             diagnostic = self._state_diagnostics(expect, obs, tree)
             if diagnostic is not None:
@@ -1798,8 +1815,10 @@ class Executor:
         rec["after_attempt"] = att["n"]
         post = self._post(step, att["n"], case_id,
                           was_in_app=att.get("state_before") != "out_of_app", mark=att.get("motion_mark", 0))
-        rec.update(post=post, status=post["status"], retry_original=self._repeat_allowed(step, att))
-        if post["status"] != "ok" and rec["retry_original"] is False:
+        env_clean_block = post["status"] == "environment_blocked" and not dispatch_effect_unknown(att)
+        rec.update(post=post, status=post["status"],
+                   retry_original=False if env_clean_block else self._repeat_allowed(step, att))
+        if post["status"] != "ok" and not env_clean_block and rec["retry_original"] is False:
             att.update(effect_unknown=self._effect_unknown(att, status=post["status"], post=post), action_required=True)
             rec.update(effect_unknown=att["effect_unknown"], action_required=True)
             rec["reason"] += "；原步骤已下发或部分执行，不重放，需人工核对现场"
@@ -1821,8 +1840,9 @@ class Executor:
         ok = last["status"] == "ok" or rec_ok
         final_post = (last_rec.get("post") or {}) if last_rec else {}
         final_status = final_post.get("status") or last["status"]
+        env_clean_block = final_status == "environment_blocked" and not dispatch_effect_unknown(last)
         # 单次 act、cleanup 和耗尽预算的最后尝试同样需要交接，不能依赖进入恢复分支。
-        if not ok and (not self._repeat_allowed(step, last) or dispatch_effect_unknown(last)):
+        if not ok and not env_clean_block and (not self._repeat_allowed(step, last) or dispatch_effect_unknown(last)):
             last["action_required"] = True
             last["effect_unknown"] = self._effect_unknown(last, status=final_status,
                                                           post=final_post or last.get("post") or {})
@@ -1858,17 +1878,22 @@ class Executor:
             effective = {**last, "status": final_status,
                          "execution_error": final_post.get("execution_error") or (last.get("post") or {}).get("execution_error")
                          or last.get("execution_error") or (last.get("locate") or {}).get("execution_error")}
+            if not effective.get("reason"):
+                post_reason = (final_post or last.get("post") or {}).get("reason")
+                if post_reason:
+                    effective["reason"] = post_reason
             out["outcome"], out["attribution"], out["reason"] = classify(effective)
             diagnostic = (final_post or last.get("post") or {}).get("state_diagnostics")
             if diagnostic is not None:
                 # Recovery owns its final observation; first_failure keeps the original evidence.
                 out["state_diagnostics"] = diagnostic
-                anchors = diagnostic["require_text"]
-                detail = ("require_text无法核对" if not anchors["available"] else
-                          f"require_text已见{anchors['present']}，未见{anchors['missing']}" if anchors["required"] else
-                          "未声明require_text锚点")
-                out["reason"] += (f"；状态诊断（仅文本证据，非环境证明）：当前{diagnostic['observed']['state']}，"
-                                  f"{detail}；观测{diagnostic['obs']}")
+                if final_status != "environment_blocked":
+                    anchors = diagnostic["require_text"]
+                    detail = ("require_text无法核对" if not anchors["available"] else
+                              f"require_text已见{anchors['present']}，未见{anchors['missing']}" if anchors["required"] else
+                              "未声明require_text锚点")
+                    out["reason"] += (f"；状态诊断（仅文本证据，非环境证明）：当前{diagnostic['observed']['state']}，"
+                                      f"{detail}；观测{diagnostic['obs']}")
             if out["outcome"] == "skipped" and any(item["sent"] is not False for item in auxiliary_dispatches(effective)):
                 out.update(outcome="pending", attribution="tool",
                            reason="后续操作条件不满足；辅助动作已经或可能执行，保留部分执行并交接")

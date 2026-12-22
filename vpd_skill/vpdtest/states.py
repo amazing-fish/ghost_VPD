@@ -174,6 +174,30 @@ class StateModel:
             return ident["state"] not in ("out_of_app", "undetermined")
         return ident["state"] == expect or expect in (ident.get("active") or [])
 
+    def environment_blocks(self, tree: Optional[UiTree], page: Optional[dict] = None) -> list[dict]:
+        """已评审且明确归类为 environment_block 的页面阻塞提示（如当前停车场暂不支持泊车代驾）。"""
+        if isinstance(page, dict) and page.get("state") in ("out_of_app", "undetermined"):
+            return []
+        hits: list[dict] = []
+        seen: set[str] = set()
+        if isinstance(page, dict) and isinstance(page.get("interrupts"), list):
+            for item in page["interrupts"]:
+                if not isinstance(item, dict):
+                    continue
+                iid = item.get("id")
+                if item.get("class") == "environment_block" and item.get("review") == "reviewed" and iid and iid not in seen:
+                    spec = self.interrupts.get(iid) or {}
+                    hits.append({"id": iid, "desc": spec.get("desc") or iid})
+                    seen.add(iid)
+            return hits
+        if tree is None or tree.status != "ok":
+            return hits
+        for iid, spec in self.interrupts.items():
+            if spec.get("class") == "environment_block" and spec.get("review") == "reviewed" and iid not in seen and _texts_match(spec, tree):
+                hits.append({"id": iid, "desc": spec.get("desc") or iid})
+                seen.add(iid)
+        return hits
+
     def deny_for(self, state_id: Optional[str]) -> list:
         """页面级规则：deny_text 为纯禁止；effect_text {正则: 副作用类} 把本页上的通用文字（如确认弹窗的「确定」）
         归到某个副作用类，按该类的授权规则处理（例如点「开始」后的「确定」才真正让车动）。"""

@@ -177,6 +177,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("suite", help="执行用例集并产出双态汇总报告（MD+HTML）")
     s.add_argument("suite")
     s.add_argument("--device", action="append")
+    s.add_argument("--data", action="append", type=_kv,
+                   help="本轮套件声明的非敏感运行参数 key=value；仅转发给显式声明该字段的用例，拒绝拼错/未声明字段")
     s.add_argument("--authorize", nargs="*", default=[],
                    help="同 run：授予的副作用对集合内每条用例生效，但每条用例只拿到自己申请的那部分")
     s.add_argument("--supervisor", help="同 run：授予 vehicle_motion/vehicle_control 时必填")
@@ -374,9 +376,10 @@ def main(argv=None) -> int:
     if args.cmd in ("run", "suite", "explore", "act", "observe", "unlock", "login",
                     "switch-vehicle", "enter-vpd", "search-spot", "start-plan", "sysdiag") or (
             args.cmd == "experience" and args.x_cmd == "validate"):
-        handoffs = register_handoffs(ws.runs_dir, args.cmd, out, rows)
-        if handoffs:
-            out["human_handoffs"] = handoffs
+        if not (args.cmd == "suite" and isinstance(out.get("human_handoffs"), list) and out["human_handoffs"]):
+            handoffs = register_handoffs(ws.runs_dir, args.cmd, out, rows)
+            if handoffs:
+                out["human_handoffs"] = handoffs
     print(dumps(out))
     if (args.cmd == "case" and args.case_cmd == "inspect-scope"
             and out.get("inspection_errors")):

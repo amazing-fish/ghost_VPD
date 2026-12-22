@@ -8,7 +8,15 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from . import __version__, cases as case_mod, scope_inspection as scope_inspection_mod, search as search_mod, unlock as unlock_mod
+from . import (
+    __version__,
+    cases as case_mod,
+    human_handoff as human_handoff_mod,
+    runtime_data,
+    scope_inspection as scope_inspection_mod,
+    search as search_mod,
+    unlock as unlock_mod,
+)
 from .capability_runtime import validate_vin_tail
 from .case_readiness import readiness
 from .case_templates import build_case
@@ -37,6 +45,20 @@ from .util import (SecretFormatError, append_jsonl, extract_secret_strings, now_
 from .verdict import project_assertions
 from .vpd_nav import enter_vpd_app, search_spot_app, start_plan_app, switch_vehicle_app
 from .workspace import RunContext, Workspace
+
+
+def _parse_data_args(raw) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for item in raw or []:
+        if not isinstance(item, str) or "=" not in item:
+            raise ValueError(f"--data 需要 key=value，收到 {item!r}")
+        key, value = item.split("=", 1)
+        if not key or key != key.strip():
+            raise ValueError(f"--data 字段名不能为空或含首尾空白：{key!r}")
+        if key in parsed:
+            raise ValueError(f"--data 不允许重复字段：{key}")
+        parsed[key] = value
+    return parsed
 
 
 def _session(ws: Workspace, name: str) -> RunStore:
@@ -611,12 +633,10 @@ def diagnose(res: dict) -> Optional[dict]:
 def cmd_run(ws: Workspace, a) -> dict:
     overlay = ExperienceStore(ws.root, ws.load_case(a.case)["app"], runs_dir=ws.runs_dir).overlay(trial=a.trial) if a.trial else None
     env = dict(kv.split("=", 1) for kv in a.env or [])
-    pairs = [kv.split("=", 1) for kv in getattr(a, "data", None) or []]
-    if len({key for key, _ in pairs}) != len(pairs):
-        raise ValueError("--data 不允许重复字段")
+    runtime_values = _parse_data_args(getattr(a, "data", None))
     run = run_case(ws, a.case, device_spec=a.device, overlay=overlay, env=env,
                    propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
-                   supervisor=a.supervisor, runtime_values=dict(pairs),
+                   supervisor=a.supervisor, runtime_values=runtime_values,
                    keep_awake_min=getattr(a, "keep_awake", None),
                    restore_screen_off=bool(getattr(a, "restore_keep_awake", False)))
     if a.record_replay:
@@ -791,10 +811,13 @@ def _write_suite_reports(sstore: RunStore, summary: dict) -> dict:
 def cmd_suite(ws: Workspace, a) -> dict:
     keep_awake_min = validate_keep_awake_min(getattr(a, "keep_awake", None))
     restore_ka = bool(getattr(a, "restore_keep_awake", False))
+    suite_data = _parse_data_args(getattr(a, "data", None))
     suite = ws.load_suite(a.suite)
     devices = a.device or [None]
     case_ids = [e["id"] if isinstance(e, dict) else e for e in suite["cases"]]
     case_mod.preflight_batch(ws, case_ids)  # 全成员先过闸，不能前几条已执行后才拒绝
+    loaded_cases = [ws.load_case(cid) for cid in dict.fromkeys(case_ids)]
+    per_case_data = runtime_data.prepare_suite(loaded_cases, suite_data, suite_id=a.suite)
     # 用例集进度写在自己的 events.jsonl（runs/suite-*），每条用例仍是独立的 run-* 目录
     t_suite_start = time.monotonic()
     started = now_iso()
@@ -833,6 +856,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
             raw_run = run_case(ws, cid, device_spec=dev, env=env,
                                propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                                supervisor=a.supervisor, require_asset_review=True,
+                               runtime_values=per_case_data.get(cid, {}),
                                keep_awake_min=keep_awake_min, restore_screen_off=False)
             raw_verdict = raw_run.get("verdict") if isinstance(raw_run.get("verdict"), dict) else {}
             halt = classify_suite_halt(
@@ -1015,6 +1039,9 @@ def cmd_suite(ws: Workspace, a) -> dict:
         "metrics": metrics,
         **extra_fields,
     }
+    handoffs = human_handoff_mod.register_handoffs(ws.runs_dir, "suite", summary, [summary, *rows])
+    if handoffs:
+        summary["human_handoffs"] = handoffs
     paths = _write_suite_reports(sstore, summary)
     sstore.event(
         "suite_end",
@@ -1038,6 +1065,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
         "metrics": metrics,
         **paths,
         **extra_fields,
+        **({"human_handoffs": handoffs} if handoffs else {}),
     }
     return out
 
