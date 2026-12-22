@@ -1,6 +1,6 @@
 # ghost_VPD · 收敛治理规则与结构熵棘轮（Convergence Governance）
 
-> 审计锚点：`main@debff5c529dcfbad9fe36914a108eb2643707269`（对比基线 `281e42064e89419f1b73fb3291f36e7ea3d65fe8`）
+> 最新主干对账：`main@b67ddb1919b90f027843ee3eba69b2701588f26e`（PR `#389` + `#391–#396` 已合入，详见第 10 节；初始审计锚点 `main@debff5c529dcfbad9fe36914a108eb2643707269`，对比基线 `281e42064e89419f1b73fb3291f36e7ea3d65fe8`）
 > 自动化度量脚本：`python3 scripts/audit_entropy.py --json --check-ratchet`
 > Tier-0 快速本地门禁：`python3 scripts/run_local_ci.py --fast`（已纳管 `test_module_layers.py` 与 `test_reviewed_exemptions.py`）
 
@@ -39,7 +39,7 @@
   - 冻结新增第 6 个原子能力及 `policy.py` / `vpd_nav.py` / `login.py` 个案补丁；
   - 冻结 P2 混合渲染表面与高阶手势 5 单（`#54`、`#58`、`#82`、`#134`、`#142`）及 P3 外部通知（`#254`）；
   - 冻结 `#56` 生产事实总线扩建与 4 条受困用例硬闯（`TC-QK-216/219/226/227`）；
-  - 冻结 `#136` 24 行新语料扩写、`#108/#109` 产品口径拉锯、Console 调度/录屏、Android 驱动与 RSI 新规则；
+  - 冻结 `#136` 24 行新语料扩写、`#108/#109` 产品口径拉锯、Console 写操作/调度/录屏（`PR-W3`）、iOS / Android 驱动（Harmony 优先站稳后推进）与 RSI 新规则；
   - 冻结高风险实车运动（`TC-QK-103`）与 15 分钟长任务（`TC-QK-228`）。
 
 ---
@@ -137,3 +137,19 @@
    - **W0-DEC-2（已确认并落地）**：对外 v0.4 放行门槛锁定为 Wave 0 真机抽验 + `#376/#344/#377` + `TC-QK-242` v7 + Wave 1 `B1`；`#343`（启境等 Image 型车名）明确列为 v0.4 已知限制转 v0.5，`#64`（未登录冷启验关）不阻塞 v0.4 发布。
    - **W0-DEC-3（已确认并落地）**：`SKILL.md` 版本号暂维持 `v0.1`，待 Wave 1 真机验收收口切 v0.4 tag 时统一升至 `v0.4`；单文件离线 `report.html` 暂保持原图 PNG 内联保真。
    - **Wave 1 节奏约束**：8 条 `K-QK-W1-*` 判据保持 `unconfirmed`、`TC-QK-242` v7 与 `TC-QK-250~258` 保持 `draft`，待工作机实机执行后再按实测回执签字确认与晋级。
+
+---
+
+## 10. 2026-12-22 主干演进与架构棘轮对账（锚定 `main @ b67ddb1`）
+
+- **已合入工程交付（PR `#389` + `#391–#396`）**：
+  - [PR #389](https://github.com/amazing-fish/ghost_VPD/pull/389) 补齐 `observe`/`act` 亮屏解锁态自动保活（`>10min`）；[PR #391](https://github.com/amazing-fish/ghost_VPD/pull/391) 加固漂移隐私清理、依赖 fail-fast 与损坏观测检测；
+  - [PR #392](https://github.com/amazing-fish/ghost_VPD/pull/392)（D4）落地 `suite` 分级熔断（`case_isolated` / `fatal_device` / `fatal_suite`）；
+  - [PR #393](https://github.com/amazing-fish/ghost_VPD/pull/393)（`PR-W1`）落地 `report_model.py` 5 类报告单源 MD/HTML 同构与 `report-for-human@v2.1.0` 分离红线；
+  - [PR #394](https://github.com/amazing-fish/ghost_VPD/pull/394)（`PR-W2`）落地 Console 只读工作台、`verify=delta`（4 KiB 锚点）与平台无关 `FRAME_SOURCE_FACTORIES`；
+  - [PR #395](https://github.com/amazing-fish/ghost_VPD/pull/395) 修复 `motor_hm` `module:ability` 启动拆分（`TC-HM-S01`）与展开态 `obs-0009` `qk_car_select` 分支；
+  - [PR #396](https://github.com/amazing-fish/ghost_VPD/pull/396) 修复全量 CI 4 处回归、`/api/handoffs` 嵌套来源解析、`run`/`explore`/`session` 损坏观测回退透传、`HdcDevice` `bundle` 校验与全量 `VPD_SECRET_*` 剥离、Console URL token 清除/流安全头/符号链接防护及 `#376` 纯 Image `_confirm_car` VIN 重验。
+- **当前实时基线（`main @ b67ddb1`）**：
+  - **资产库存**：全库 `52` 条用例（`13` `regression`、`30` `draft`、`9` `exploration_record`），业务回归 **`11/32`**（`business_k89_map = 9/10`、`business_vpd_core = 2/22`）+ `framework_smoke = 2/10`；`cap_adopted = 12/52`；十月 OneBox 基线 **`150` 行**；开放 Issue 共 **`22` 条**（`5` 条活跃 v0.4：`#390/#343/#376/#377/#344`）。
+  - **结构熵棘轮实测**：`engine=55 files / 25821 LOC | SCCs=0 (0 modules) | deferred_internal=43 (all=80) | app_literals=20 | screen_literals=0 | cap_adopted=12/52 | dead_configs=0`（`--check-ratchet` 全绿）。
+  - **路线与冻结边界**：平台路线明确为 **Harmony 优先（OpenHarmony / HarmonyOS NEXT），后续演进 iOS / Android**（冻结列表中的多平台驱动涵盖 iOS/Android，待 v0.4 收口后按 `FRAME_SOURCE_FACTORIES` 与平台无关设备契约推进）；`#254`（WeLink 通知）继续冻结并归属独立 `welink-local-agent-bridge`；Console 写操作（`/api/handoffs` claim/resolve 与 `/api/input` 安全策略联锁）归属 v0.5 / NK3 `PR-W3`。

@@ -52,6 +52,20 @@ Windows installation flow was not checked. Do not label that run an installer pa
 Default installation needs the configured package index when a pinned wheel is not
 already installed/cached. Do not replace pinned versions to work around blocked access.
 
+## Fast Tier-0 gate & entropy ratchet
+
+For rapid iteration on engine/governance changes, run the Tier-0 core gate (`--fast`)
+and AST entropy ratchet from the repository root:
+
+```bash
+python3 scripts/audit_entropy.py --check-ratchet
+python3 scripts/run_local_ci.py --python .local-ci/venv/bin/python --skip-install --fast
+```
+
+`--fast` executes the 12 core gate test files (`test_policy.py`, `test_module_layers.py`,
+`test_asset_review.py`, capability/nav/CLI contracts, etc., ~45–50s). Before releasing or
+after broad refactors, still run the full suite (217+ test files).
+
 ## Linux
 
 Use the same command from a Linux checkout with Python 3.12.x; it creates
@@ -60,19 +74,20 @@ Specify a local writable `--state-dir` as appropriate. Linux and native Windows
 results remain separate evidence: a Windows pass does not imply Linux/WSL passed.
 Do not enable WSL or change security settings just to run this command.
 
-## Cloud fallback and transition
+Because the full offline suite exceeds 600s sequentially on Linux (~5,100+ tests),
+always invoke sharded full-suite pytest runs with **`cwd=vpd_skill`** (matching
+`scripts/run_local_ci.py` so child subprocess tests such as `test_dispatch_regression.py`
+resolve `vpdtest` on `sys.path`), splitting `tests/test_*.py` into 3 disjoint shards
+with isolated `-o cache_dir=/tmp/pt_s<k>` directories.
+
+## Cloud fallback
 
 The GitHub workflow has **no pull_request, push or schedule triggers**. Manual
 `workflow_dispatch` remains only as an explicit emergency fallback, and its jobs
 are skipped unless `allow_cloud_minutes` is set to true. That option can consume
 hosted-runner quota. The local runner never dispatches or reruns Actions.
 
-These changes only become the default-branch policy when merged. Until then,
-maintainers should disable `VPD Skill tests` in GitHub Actions and cancel active
-runs if they must immediately stop quota usage. Existing queued/running jobs are
-not cancelled by changing YAML. Branch protection requiring the old hosted check
-may need a maintainer decision; this change does not bypass or edit protections.
-
-Before merging later changes, attach the applicable local `result.json`/test
-summary to the review and retain failure logs. No cloud green badge is expected
-for ordinary pushes/PRs, and missing Linux evidence must remain visible.
+Before merging changes, attach the applicable local `result.json`/test summary
+and `audit_entropy.py --check-ratchet` output to the review and retain failure logs.
+No cloud green badge is expected for ordinary pushes/PRs (only **Gemini PR Review**
+runs on PRs), and missing Linux/Windows platform evidence must remain visible.

@@ -45,10 +45,10 @@ description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智
    先执行 `case review-route`：明确判据、当前证据充分且仅导航的资产可由独立 Agent 复核；
    知识未明/高影响须人确认，缺证据由 Agent 补齐，不反复请求签字。不得自审自批；单条诊断可先作 informal 取证。
    审核、产品判据确认、成熟度与动作授权分别办理，完整门槛见[晋级条件](references/workflows.md#晋级条件)。
-6. **执行与判定**：`run <case> --device <spec> --authorize …`（批量回归用 `suite <suite>`）。`run` / `suite` / `explore` 在 preflight 与解锁通过后，以及单步交互命令 `observe` / `act` 在设备处于亮屏解锁态时，**默认自动将手机熄屏时间提升至 15 分钟（>10min，`--keep-awake MIN`，传 `0` 关闭；默认结束不恢复以规避系统恢复已知失败，`run`/`suite`/`explore` 可选 `--restore-keep-awake`）**，防止长用例或连续交互间隙锁屏。每次回归（`run`/`suite`）与探索（`explore`/`session`）都会同步落盘 **`report.md` + 单文件离线 `report.html`**，并在 `verdict_evidence` 中为 `passed` / `failed` / `error` / `blocked` / `pending` 四态绑定结论依据截图（白名单扣留时写明原因与 `screen_cover` 诊断路径；未捕获崩溃另落 `diagnostic_report.html`），同步写入轻量 `metrics`（阶段耗时、观测与截图统计，供后续 Console 维测消费）。结论只取执行器的 verdict；读 report 的"结论依据截图""尚未验证的检查""清理""用到的知识与适用性"。执行命令退出码 2 或 `action_required` 表示需要人工接管。优先看 `human_handoffs`：已登记时先用 `handoff <event_id> --claim` 领取，只有 `acquired` 的宿主在原获准渠道处理；已领则核对先前回执，未登记或登记失败时直接在原任务提示。领取不等于发送；退出码 3 是命令或工具错误（含 `UsageError`），修正命令即可。`blocked` 时按 `findings[].detail` 逐项补齐条件（执行 error 需核对 execution.errors 的阶段与原错；退出码表见 [host-integration](references/host-integration.md)）。
-7. **交接**：汇报用到的知识及理由、每一步对应的命令、证据位置（obs/截图与 `report.md`/`report.html` 路径，**本机含图报告严禁上传至 GitHub**）、结论、未覆盖的范围，并分开说明离线回放与真机验证。下一位 Agent 只靠用例、知识和证据就能复测。
+6. **执行与判定**：`run <case> --device <spec> --authorize …`（批量回归用 `suite <suite>`，自 PR `#392` 起按 D4 分级熔断区分 `case_isolated` / `fatal_device` / `fatal_suite`，单条独立用例需人工核对时记入 `deferred_handovers` 不阻断其余独立用例）。`run` / `suite` / `explore` 在 preflight 与解锁通过后，以及单步交互命令 `observe` / `act` 在设备处于亮屏解锁态时，**默认自动将手机熄屏时间提升至 15 分钟（>10min，`--keep-awake MIN`，传 `0` 关闭；默认结束不恢复以规避系统恢复已知失败，`run`/`suite`/`explore` 可选 `--restore-keep-awake`）**，防止长用例或连续交互间隙锁屏。每次回归（`run`/`suite`）与探索（`explore`/`session`）均经 `report_model.py`（PR `#393` `PR-W1`）单源同步落盘 **`report.md` + 单文件离线 `report.html`**，并在 `verdict_evidence` 中为 `passed` / `failed` / `error` / `blocked` / `pending` / `not_applicable` 绑定关键点结论依据截图（最新观测损坏回退时显式标记 `fallback_from_corrupt` 与告警横幅，白名单扣留时写明原因与 `screen_cover` 诊断路径；未捕获崩溃另落 `diagnostic_report.html`），同步写入轻量 `metrics` 供 Console 只读工作台（PR `#394` `PR-W2` / PR `#396`，`console` 为设备/工作区作用域、**不接受 `--app`**）消费。结论只取执行器的 verdict；读 report 的"结论依据截图""尚未验证的检查""清理""用到的知识与适用性"。执行命令退出码 2 或 `action_required` 表示需要人工接管。优先看 `human_handoffs`：已登记时先用 `handoff <event_id> --claim` 领取，只有 `acquired` 的宿主在原获准渠道处理；已领则核对先前回执，未登记或登记失败时直接在原任务提示。领取不等于发送；退出码 3 是命令或工具错误（含 `UsageError`），修正命令即可。`blocked` 时按 `findings[].detail` 逐项补齐条件（执行 error 需核对 execution.errors 的阶段与原错；退出码表见 [host-integration](references/host-integration.md)）。
+7. **交接**：汇报用到的知识及理由、每一步对应的命令、证据位置（obs/截图与 `report.md`/`report.html` 路径，**本机含图报告严禁上传至 GitHub，亦严禁与 `report-for-human@v2.1.0` 决策/交接汇报混用**）、结论、未覆盖的范围，并分开说明离线回放与真机验证。下一位 Agent 只靠用例、知识和证据就能复测。
 
-回归（执行已确认用例）、自动探索（`explore`，只在已声明状态上枚举）、交互探索报告（`session <name> --goal "..."`）与经验验证见 [workflows](references/workflows.md)。当前面向 v0.4 的主交付范围为 **乾崑 APP 非控车回归 + 探索闭环**（鸿蒙智行保持基础冒烟 `TC-MOTOR-HM-002`，智行登录能力 `#247/#332/#333` 及特殊 Image 车名 `#343` 均列为 v0.4 已知限制并后置 v0.5）。
+回归（执行已确认用例）、自动探索（`explore`，只在已声明状态上枚举）、交互探索报告（`session <name> --goal "..."`）与经验验证见 [workflows](references/workflows.md)。当前平台路线为 **Harmony 优先（OpenHarmony / HarmonyOS NEXT），后续演进 iOS / Android**；面向 v0.4 的主交付范围为 **乾崑 APP 非控车回归（`11/32` 业务回归）+ 探索闭环**（鸿蒙智行保持基础冒烟 `TC-HM-S01` 与 `TC-MOTOR-HM-002`，PR `#395` 已修复 `TC-HM-S01` 启动并补齐 `#343` 展开态 `obs-0009` 纯 Image 车标分支、PR `#396` 补齐纯 Image `_confirm_car` VIN 重验待折叠屏真机复验；智行登录 `#247/#332/#333` 及 Console 写操作 `PR-W3` 后置 v0.5）。
 
 ## 判定规则（硬约束）
 
@@ -156,6 +156,11 @@ description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智
 - [workflows.md](references/workflows.md)：回归、探索、单步决策、探索转用例、有人监护控车的完整步骤
 - [exploration-method.md](references/exploration-method.md)：探索与沉淀方法论、乾崑知识图、真机校准清单
 - [knowledge-rsi.md](references/knowledge-rsi.md)：知识、经验候选、晋级条件、版本与回滚
-- [host-integration.md](references/host-integration.md)：宿主 Agent 最小接入契约
+- [host-integration.md](references/host-integration.md)：宿主 Agent 最小接入契约（含 D4 分级熔断、双态报告与工作台边界）
+- [console-monitor.md](references/console-monitor.md)：本机 Console 只读工作台、`verify=delta|full`、关键点截图与中断诊断
+- [report-evidence.md](references/report-evidence.md)：`report_model.py` 单源 MD/HTML 同构、步骤树与证据归属
+- [asset-readiness.md](references/asset-readiness.md) / [asset-review-quickstart.md](references/asset-review-quickstart.md)：资产就绪度与人工审核快速指引
+- [case-templates.md](references/case-templates.md) / [scope-inspection.md](references/scope-inspection.md)：参数母版实例边界与只读 scope 诊断
+- [unlock-input-boundary.md](references/unlock-input-boundary.md)：锁屏解锁与 PIN 输入边界
 - [vendor-adapter-hypium.md](references/vendor-adapter-hypium.md)：厂商框架伴生接入治理（Hypium 遥测关闭与 `stdout` 洁净红线）
 - [repo-reuse.md](references/repo-reuse.md)：与 ghost_VPD 原工程的复用边界

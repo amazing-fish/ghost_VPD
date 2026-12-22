@@ -1,5 +1,7 @@
 # 可控范围初版 Skill v0.1 交付清单与边界说明
 
+> **历史快照声明**：本文件为 `v0.1`（`ee9b8818`）时期的冻结历史快照，仅作归档参考；实时状态、当前最小脱敏口径与活跃路线图请以 [`ISSUES_MASTER_LEDGER.md`](ISSUES_MASTER_LEDGER.md) 和 [`PROJECT_DIRECTION.md`](PROJECT_DIRECTION.md) 为准。
+
 - **锚定 `main HEAD`**：[`ee9b8818`](https://github.com/amazing-fish/ghost_VPD/commit/ee9b88186ec8b7e456c1b1d5200174a92afe290e)（`ee9b88186ec8b7e456c1b1d5200174a92afe290e`）
 - **决策依据**：维护者 2026-11-23 `DEC-V01-SHIP` / `GATE-V01-PACKAGE` / `DEC-299-CLOSE`
 - **主干基线巡检**：

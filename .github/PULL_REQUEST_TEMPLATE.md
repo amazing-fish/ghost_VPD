@@ -36,7 +36,7 @@
 - `vpd_skill/vpdtest/**/*.py` 净增量 `ΔLOC`：`____`（纯资产/治理 PR 须 `= 0`；Track 2 偿债 PR 须 `≤ 0`）
 - [ ] 单一目标 PR：未将“删旧债/删门禁”与“新增引擎特性”混入同一 PR
 - [ ] 已运行 `python3 scripts/audit_entropy.py --check-ratchet` 与 `test_module_layers.py`（SCC / 函数内延迟导入 / 引擎硬编码只降不升）
-- [ ] 已核对 `docs/CONVERGENCE_GOVERNANCE.md` Stop-Doing 冻结清单（`approved_regression < 8/23` 前未擅自触碰冻结队列）
+- [ ] 已核对 `docs/CONVERGENCE_GOVERNANCE.md` 当前结构熵棘轮上限与 Stop-Doing 硬冻结清单（未擅自触碰冻结队列或引入硬编码车/园/屏名）
 
 ## 遗留问题与交接
 
