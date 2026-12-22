@@ -36,6 +36,13 @@ _PREFLIGHT_OFFLINE_CLASSES = ("device_offline", "transport_unavailable", "tool_m
                               "tool_execution_error", "timeout")
 
 
+def _valid_part(token) -> bool:
+    """Validate a single Harmony bundle/module/ability identifier token (fail closed on flags or shell syntax)."""
+    return bool(isinstance(token, str) and token and not token.startswith("-")
+                and ":" not in token and "/" not in token
+                and _SAFE_SHELL_TOKEN.fullmatch(token))
+
+
 def _uses_native_shell(device) -> bool:
     """仅当未 monkeypatch _shell/_run 且为真实 HdcDevice 时启用单 shell 合并采集，保持所有单元测试桩语义不变。"""
     return (isinstance(device, HdcDevice)
@@ -335,12 +342,11 @@ class HdcDevice:
         cmd = [self.hdc] + (["-t", self.serial] if with_target and self.serial else []) + args
         t0 = time.monotonic()
         try:
-            # PIN values belong to the host unlock code, never to HDC subprocesses.
+            # Host secrets (PINs, passwords, phones, SMS codes) never belong in HDC subprocesses.
             r = subprocess.run(cmd, capture_output=True, timeout=timeout or self.timeout_s,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                                env={k: v for k, v in os.environ.items()
-                                    if not (k.upper() == "VPD_SECRET_LOCK_PIN" or
-                                            k.upper().startswith("VPD_SECRET_LOCK_PIN_"))})
+                                    if not k.upper().startswith("VPD_SECRET_")})
         except FileNotFoundError:
             return DeviceResult(op, False, False, "tool_missing", f"找不到 {self.hdc}，请确认已加入 PATH")
         except subprocess.TimeoutExpired as e:
@@ -467,6 +473,10 @@ class HdcDevice:
         return d
 
     def app_version(self, bundle: str) -> Optional[str]:
+        if not _valid_part(bundle):
+            self.version_query_error = {"error_class": "invalid_step",
+                                        "error": f"非法 bundle 标识：{bundle!r}", "raw": ""}
+            return None
         r = self._shell("bm", "dump", "-n", bundle, op="bm_dump")
         # bm 的通用空结果错误同时覆盖缺包、权限及服务失败，不能凭这条文案证明 APP 不存在。
         # 保留查询错误；独立缺包证据与官方返回来源见 tests/test_result_app_query_ambiguity.py。
@@ -554,6 +564,10 @@ class HdcDevice:
         return foreground_from_evidence(r.raw, windows)
 
     def process_alive(self, bundle: str) -> Optional[bool]:
+        if not _valid_part(bundle):
+            self.process_query_error = {"error_class": "invalid_step",
+                                        "error": f"非法 bundle 标识：{bundle!r}", "raw": ""}
+            return None
         r = self._shell("pidof", bundle, op="pidof")
         # pidof 未命中可以非零退出且无输出；显式错误输出不能冒充 PID 或进程已退出。
         queried = r.sent and (r.error_class is None or (r.error_class == "command_failed" and not r.raw.strip()))
@@ -563,10 +577,15 @@ class HdcDevice:
 
     def foreground_and_alive(self, bundle: str) -> tuple[Optional[str], Optional[bool]]:
         """合并观测首步的 aa dump -l 与 pidof <bundle> 为单次 shell 调用；被测试桩替换时回退原双调路径。"""
+        if not _valid_part(bundle):
+            err = f"非法 bundle 标识：{bundle!r}"
+            self.last_query_error = "invalid_step"
+            self.last_query_error_detail = {"error": err, "raw": ""}
+            self.process_query_error = {"error_class": "invalid_step", "error": err, "raw": ""}
+            return None, None
         if not (_uses_native_shell(self)
                 and type(self).foreground is HdcDevice.foreground and "foreground" not in self.__dict__
-                and type(self).process_alive is HdcDevice.process_alive and "process_alive" not in self.__dict__
-                and _SAFE_SHELL_TOKEN.fullmatch(bundle or "")):
+                and type(self).process_alive is HdcDevice.process_alive and "process_alive" not in self.__dict__):
             return self.foreground(), self.process_alive(bundle)
         sep = f"__VPD_FA_{uuid.uuid4().hex[:10]}__"
         script = (f"echo {sep}:BEGIN:AA; aa dump -l 2>&1; _rc=$?; echo ''; echo {sep}:END:AA:$_rc; "
@@ -620,8 +639,10 @@ class HdcDevice:
     def dump_tree(self, bundle: str, local_path) -> DeviceResult:
         """拉取布局树并解析。原生 HDC 路径在单次 shell 内完成 dump+cat+rm 减少往返，解析结果只放
         DeviceResult.data["tree"]，不写 local_path：最终路径由调用方按原文落盘。"""
+        if not _valid_part(bundle):
+            return DeviceResult("dump_tree", False, False, "invalid_step", f"非法 bundle 标识：{bundle!r}")
         remote = f"/data/local/tmp/vpd_{uuid.uuid4().hex[:8]}.json"
-        if _uses_native_shell(self) and _SAFE_SHELL_TOKEN.fullmatch(bundle or ""):
+        if _uses_native_shell(self):
             marker = f"__VPD_TREE_{uuid.uuid4().hex[:10]}__"
             script = (f"uitest dumpLayout -b {bundle} -p {remote} 2>&1"
                       f" && echo {marker} && cat {remote} 2>&1; _rc=$?; rm -f {remote}; exit $_rc")
@@ -929,10 +950,8 @@ class HdcDevice:
         return parse_windows(r.raw) if r.ok else None
 
     def launch(self, bundle: str, ability: str) -> DeviceResult:
-        def _valid_part(token: str) -> bool:
-            return bool(token and not token.startswith("-") and ":" not in token
-                        and _SAFE_SHELL_TOKEN.fullmatch(token))
-
+        if not _valid_part(bundle):
+            return DeviceResult("launch", False, False, "invalid_step", f"非法 bundle 标识：{bundle!r}")
         if isinstance(ability, str) and ":" in ability:
             module, ability_name = ability.split(":", 1)
             valid = _valid_part(module) and _valid_part(ability_name)
@@ -949,6 +968,8 @@ class HdcDevice:
         return r
 
     def stop(self, bundle: str) -> DeviceResult:
+        if not _valid_part(bundle):
+            return DeviceResult("stop", False, False, "invalid_step", f"非法 bundle 标识：{bundle!r}")
         return self._shell("aa", "force-stop", bundle, op="stop")
 
     def env_facts(self) -> dict:

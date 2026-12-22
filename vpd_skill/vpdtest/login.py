@@ -196,7 +196,8 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
             att = {"action": "input", "step_id": f"login_{step_name}",
                    "dispatch_coordinates": {"system": "px", "point": loc["point"]}}
             tap = {"tree": tree, "loc": loc, "target": target, "target_ref": target_ref,
-                   "page": obs.get("page"), "layout": obs.get("layout")}
+                   "page": obs.get("page"), "layout": obs.get("layout"),
+                   "observed_action_epoch": rt.last_obs_epoch}
             res = rt.dispatcher.send("input_text", *loc["point"], secret_val,
                                      preconditions=rt.dispatcher.app_conditions("input"), att=att, tap=tap)
             if res.ok:

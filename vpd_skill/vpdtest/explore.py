@@ -8,7 +8,13 @@ from __future__ import annotations
 import time
 from typing import Optional
 
-from .evidence import classify_explore_verdict, collect_explore_verdict_evidence, list_obs_ids, read_obs_meta
+from .evidence import (
+    classify_explore_verdict,
+    collect_explore_verdict_evidence,
+    is_corrupt_obs_entry,
+    list_obs_ids,
+    read_obs_meta,
+)
 from .execute import Executor
 from .experience import ExperienceStore
 from .keep_awake import DEFAULT_KEEP_AWAKE_MIN, ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
@@ -70,14 +76,17 @@ def _stop_for_handoff(exp, result, state, phase):
 def _explore_metrics(exp: dict, run_dir, total_ms: float) -> dict:
     obs_ids = list_obs_ids(run_dir)
     shots = {"ok": 0, "withheld": 0, "error": 0, "skipped": 0}
+    corrupt_obs = 0
     for oid in obs_ids:
         meta = read_obs_meta(run_dir, oid)
         if meta:
             st = meta.get("screenshot_status")
             if st in shots:
                 shots[st] += 1
+        elif is_corrupt_obs_entry(run_dir, oid):
+            corrupt_obs += 1
     ev_list = exp.get("verdict_evidence") or []
-    return {
+    out = {
         "schema_version": 1,
         "total_ms": int(round(total_ms)),
         "obs_count": len(obs_ids),
@@ -89,6 +98,9 @@ def _explore_metrics(exp: dict, run_dir, total_ms: float) -> dict:
         "verdict_evidence_count": len(ev_list),
         "verdict_screenshots_ok": sum(1 for e in ev_list if e.get("screenshot_status") == "ok"),
     }
+    if corrupt_obs:
+        out["corrupt_observations"] = corrupt_obs
+    return out
 
 
 def explore(ws: Workspace, app_id: str, start: str, device_spec: Optional[str], budget: int = 30,

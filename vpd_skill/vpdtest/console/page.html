@@ -607,6 +607,7 @@ input[type=text] { flex: 1; min-width: 120px; }
 (() => {
   "use strict";
   const TOKEN = new URLSearchParams(location.search).get("token") || "";
+  try { if (location.search) history.replaceState(null, "", "/"); } catch (_) {}
   const $ = (id) => document.getElementById(id);
   const VERIFIED = { verified: "已验证", unverified: "未验证覆盖", legacy_missing: "历史未记录" };
   const TABS = [
