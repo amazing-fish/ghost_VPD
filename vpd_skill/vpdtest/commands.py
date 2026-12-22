@@ -59,7 +59,34 @@ def cmd_doctor(ws: Workspace, a) -> dict:
     return out
 
 
+def _resolve_unlock_device_spec(ws: Workspace, spec: Optional[str]) -> str:
+    resolved = ws.config.get("device") if spec is None else spec
+    if not isinstance(resolved, str) or not resolved.strip():
+        raise ValueError("未指定设备：--device hdc:<serial> 或 replay:<world.json>")
+    kind, sep, arg = resolved.partition(":")
+    if sep != ":" or kind not in ("hdc", "replay"):
+        raise ValueError(f"不支持的设备描述: {resolved}（v0.1 支持 hdc:<serial> / replay:<world.json>）")
+    if kind == "replay":
+        if not arg.strip():
+            raise ValueError("未指定回放世界：replay:<world.json>")
+        return "replay:" + str(ws.resolve_world(arg))
+    if not arg.strip():
+        raise ValueError("查看或清除 unlock guard 时须指定完整设备标识（如 hdc:<serial>），不会自动探测在线设备")
+    return resolved
+
+
 def cmd_unlock(ws: Workspace, a) -> dict:
+    status_only = bool(getattr(a, "status", False))
+    clear_guard = bool(getattr(a, "clear_guard", False))
+    if status_only and clear_guard:
+        raise ValueError("--status 与 --clear-guard 不能同时使用")
+    if status_only or clear_guard:
+        if getattr(a, "lock_secret", None):
+            raise ValueError("--lock-secret 不能与 --status 或 --clear-guard 同时使用")
+        device_spec = _resolve_unlock_device_spec(ws, getattr(a, "device", None))
+        if status_only:
+            return unlock_mod.inspect_unlock_guard(ws.runs_dir, device_spec)
+        return unlock_mod.clear_unlock_guard(ws.runs_dir, device_spec)
     store = RunStore(ws.runs_dir, kind="unlock")
     dev = ws.device(a.device)
     return {"run": store.run_id, **unlock_mod.unlock_device(ws, dev, store, getattr(a, "lock_secret", None))}
@@ -232,7 +259,7 @@ def _open_session(ws, a):
                 e.diff,
             ) from e
         raise
-    ctx = RunContext(ws, app, dev, store, ExperienceStore(ws.root, app.id).overlay(), mode="agent")
+    ctx = RunContext(ws, app, dev, store, ExperienceStore(ws.root, app.id, runs_dir=ws.runs_dir).overlay(), mode="agent")
     _session_params(ws, ctx, store)
     # 动作预算按会话累计：否则每条 act 从 0 计数，max_actions_per_run 永远拦不住
     ctx.actions = tr["actions"]
@@ -582,12 +609,13 @@ def diagnose(res: dict) -> Optional[dict]:
 
 
 def cmd_run(ws: Workspace, a) -> dict:
-    overlay = ExperienceStore(ws.root, ws.load_case(a.case)["app"]).overlay(trial=a.trial) if a.trial else None
+    overlay = ExperienceStore(ws.root, ws.load_case(a.case)["app"], runs_dir=ws.runs_dir).overlay(trial=a.trial) if a.trial else None
     env = dict(kv.split("=", 1) for kv in a.env or [])
     pairs = [kv.split("=", 1) for kv in getattr(a, "data", None) or []]
     if len({key for key, _ in pairs}) != len(pairs):
         raise ValueError("--data 不允许重复字段")
-    run = run_case(ws, a.case, device_spec=a.device, overlay=overlay, env=env, authorize=a.authorize,
+    run = run_case(ws, a.case, device_spec=a.device, overlay=overlay, env=env,
+                   propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                    supervisor=a.supervisor, runtime_values=dict(pairs),
                    keep_awake_min=getattr(a, "keep_awake", None),
                    restore_screen_off=bool(getattr(a, "restore_keep_awake", False)))
@@ -615,7 +643,9 @@ def _run_brief(run: dict) -> dict:
             "findings": [{k: f.get(k) for k in ("result", "step", "id", "reason", "attribution")}
                          | {k: f[k] for k in ("stage", "error_class", "error", "evidence") if k in f}
                          | ({"detail": f["detail"]} if f.get("detail") else {}) for f in v["findings"]],
-            "experience_candidates": run["experience_candidates"], "validation_level": run["validation_level"],
+            "experience_candidates": run.get("experience_candidates", []),
+            **({"experience_error": run["experience_error"]} if run.get("experience_error") else {}),
+            "validation_level": run["validation_level"],
             "report": str(Path(run["dir"]) / "report.md"),
             "report_html": str(Path(run["dir"]) / "report.html"),
             **({"verdict_evidence": run["verdict_evidence"]} if run.get("verdict_evidence") else {}),
@@ -800,7 +830,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
             env = entry.get("env", {}) if isinstance(entry, dict) else {}
             sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
             # 授权与 run 同一语义：run_case 只授予用例自己申请的部分，监护人缺失时该用例阻塞
-            raw_run = run_case(ws, cid, device_spec=dev, env=env, authorize=a.authorize,
+            raw_run = run_case(ws, cid, device_spec=dev, env=env,
+                               propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                                supervisor=a.supervisor, require_asset_review=True,
                                keep_awake_min=keep_awake_min, restore_screen_off=False)
             raw_verdict = raw_run.get("verdict") if isinstance(raw_run.get("verdict"), dict) else {}
@@ -1183,7 +1214,7 @@ def cmd_knowledge(ws: Workspace, a) -> dict:
 
 
 def cmd_experience(ws: Workspace, a) -> dict:
-    xs = ExperienceStore(ws.root, a.app)
+    xs = ExperienceStore(ws.root, a.app, runs_dir=ws.runs_dir)
     if a.x_cmd == "list":
         return {"active": xs.active(), "items": [{k: i.get(k) for k in ("id", "kind", "status", "description", "change")}
                                                  for i in xs.items()]}

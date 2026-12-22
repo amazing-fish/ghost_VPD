@@ -423,6 +423,7 @@ def _collect_run_banners(
             message=f"{action}（{kind}，触发：{trigger}）",
             details={"kind": kind, "trigger": trigger, "action_required": action},
         ))
+    has_exp_banner = False
     for error in (v.get("execution") or {}).get("errors") or []:
         if isinstance(error, dict) and error.get("stage") == "experience":
             err_cls = clean_str(error.get("error_class"), "unknown")
@@ -433,7 +434,18 @@ def _collect_run_banners(
                 message=f"经验候选生成未完成（{err_cls}）。候选可能部分写入；以下保留核心产品结果，本次执行为工具错误。",
                 details={"error_class": err_cls},
             ))
+            has_exp_banner = True
             break
+    exp_err = run.get("experience_error")
+    if not has_exp_banner and isinstance(exp_err, dict) and exp_err:
+        err_cls = clean_str(exp_err.get("error_class"), "unknown")
+        banners.append(Banner(
+            code="experience_error",
+            severity="warn",
+            title="经验候选生成未完成",
+            message=f"经验候选生成未完成（{err_cls}）。候选可能部分写入；以下保留核心产品结论。",
+            details={"error_class": err_cls},
+        ))
     for s in run.get("safety_stops") or []:
         if isinstance(s, dict) and not s.get("confirmed_stopped"):
             trigger = clean_str(s.get("trigger"), "—")

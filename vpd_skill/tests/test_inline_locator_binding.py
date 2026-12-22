@@ -23,7 +23,7 @@ def inline_rig(ws):
             if step.get("target") == "tab_my": step["target"] = deepcopy(target)
         write_json(ws.case_path(cid), case)
     spec = world("motor_hm_drift.json")
-    run = run_case(ws, "INLINE-ORIGIN", device_spec=spec)
+    run = run_case(ws, "INLINE-ORIGIN", device_spec=spec, propose=True)
     assert run["verdict"]["verdict"] == "passed"
     store = ExperienceStore(ws.root, "motor_hm")
     xid = next(x for x in run["experience_candidates"] if store.get(x)["change"]["target"].startswith("inline:"))

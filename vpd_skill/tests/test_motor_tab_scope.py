@@ -70,7 +70,7 @@ def test_duplicate_title_replay_no_longer_creates_locator_experience(ws):
     for kid in ("K-MOT-001", "K-MOT-002"):
         widen_scope(ws, kid, app_version=["3.0.3.200", "3.0.4.100"])
     confirm(ws, "K-MOT-001", "K-MOT-002")
-    run = run_case(ws, "TC-MOTOR-HM-001", device_spec=world("motor_hm_drift.json"))
+    run = run_case(ws, "TC-MOTOR-HM-001", device_spec=world("motor_hm_drift.json"), propose=True)
     assert run["verdict"]["verdict"] == "passed"
     assert run["verdict"]["adapted"] is False
     assert run["experience_candidates"] == []

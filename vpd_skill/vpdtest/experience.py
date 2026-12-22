@@ -55,17 +55,60 @@ class Overlay:
         return {"version": self.version, "trial": self.trial, "locator": self.locator, "waits": self.waits, "locator_ignored": self.locator_ignored}
 
 
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
 class ExperienceStore:
-    def __init__(self, root: Path, app_id: str):
-        self.root, self.app_id = root, app_id
-        self.dir = root / "experience" / app_id
-        self._lock_dir = root / ".store-locks" / f"experience-{app_id}"
-        self.targets_path = root / "apps" / app_id / "targets.json"
-        self.items_path, self.active_path = self.dir / "items.json", self.dir / "active.json"
-        self.ledger_path = self.dir / "ledger.jsonl"
+    def __init__(self, root: Path, app_id: str, runs_dir: Optional[Path] = None):
+        self.root, self.app_id = Path(root), app_id
+        self.runs_dir = (
+            Path(runs_dir) if runs_dir is not None
+            else (self.root.parent / "runs" if self.root.name == "data" else self.root / "runs")
+        )
+        # Committed repository storage (written ONLY on explicit adopt / rollback):
+        self.dir = self.root / "experience" / app_id
+        self._committed_lock_dir = self.root / ".store-locks" / f"experience-{app_id}"
+        self.targets_path = self.root / "apps" / app_id / "targets.json"
+        self.committed_items_path = self.dir / "items.json"
+        self.active_path = self.dir / "active.json"
+        self.committed_ledger_path = self.dir / "ledger.jsonl"
+        # Gitignored runtime candidate staging (written by propose_from_run / validate / save_item):
+        self.staging_root = self.runs_dir / ".experience-candidates"
+        self.staging_dir = self.staging_root / app_id
+        self._lock_dir = self.staging_root / ".locks" / f"experience-{app_id}"
+        self.items_path = self.staging_dir / "items.json"
+        self.ledger_path = self.staging_dir / "ledger.jsonl"
+
+    def _assert_safe_staging_path(self, path: Path) -> None:
+        if _is_link(self.runs_dir):
+            raise ValueError(f"runs 目录不能是符号链接或 junction：{self.runs_dir}")
+        if _is_link(self.staging_root):
+            raise ValueError(f"经验候选暂存目录不能是符号链接或 junction：{self.staging_root}")
+        try:
+            rel = path.relative_to(self.staging_root)
+        except ValueError as exc:
+            raise ValueError(f"经验候选路径越出暂存目录：{path}") from exc
+        cur = self.staging_root
+        for part in rel.parts:
+            cur = cur / part
+            if _is_link(cur):
+                raise ValueError(f"经验候选路径不能包含符号链接或 junction：{cur}")
+        if not path.resolve().is_relative_to(self.staging_root.resolve()):
+            raise ValueError(f"经验候选路径越出暂存目录：{path}")
+
+    def _committed_items(self) -> list:
+        return read_json(self.committed_items_path, {"items": []})["items"]
+
+    def _staging_items(self) -> list:
+        self._assert_safe_staging_path(self.items_path)
+        return read_json(self.items_path, {"items": []})["items"]
 
     def items(self) -> list:
-        return read_json(self.items_path, {"items": []})["items"]
+        merged = {it["id"]: it for it in self._committed_items()}
+        for it in self._staging_items():
+            merged[it["id"]] = it
+        return sorted(merged.values(), key=lambda i: i["id"])
 
     def get(self, xid: str) -> dict:
         for it in self.items():
@@ -74,10 +117,27 @@ class ExperienceStore:
         raise ValueError(f"没有经验 {xid}")
 
     def _save_item_unlocked(self, item: dict) -> None:
-        items = [it for it in self.items() if it["id"] != item["id"]] + [item]
+        self._assert_safe_staging_path(self.items_path)
+        items = [it for it in self._staging_items() if it["id"] != item["id"]] + [item]
         write_json(self.items_path, {"items": sorted(items, key=lambda i: i["id"])})
 
+    def _save_committed_item_unlocked(self, item: dict) -> None:
+        items = [it for it in self._committed_items() if it["id"] != item["id"]] + [item]
+        write_json(self.committed_items_path, {"items": sorted(items, key=lambda i: i["id"])})
+
+    def _remove_staging_items_unlocked(self, xids: set) -> None:
+        if not xids:
+            return
+        self._assert_safe_staging_path(self.items_path)
+        if not self.items_path.exists():
+            return
+        staged = self._staging_items()
+        remaining = [it for it in staged if it["id"] not in xids]
+        if len(remaining) != len(staged):
+            write_json(self.items_path, {"items": sorted(remaining, key=lambda i: i["id"])})
+
     def save_item(self, item: dict) -> None:
+        self._assert_safe_staging_path(self._lock_dir / ".session.lock")
         with session_lock(self._lock_dir):
             self._save_item_unlocked(item)
 
@@ -86,14 +146,27 @@ class ExperienceStore:
 
     def overlay(self, trial: Optional[str] = None, baseline_only: bool = False) -> Overlay:
         act = self.active()
-        items = [self.get(x) for x in act["items"]]
+        committed_by_id = {it["id"]: it for it in self._committed_items()} if act["items"] else {}
+        items = [committed_by_id[x] if x in committed_by_id else self.get(x) for x in act["items"]]
         return Overlay(items, act["version"], None if baseline_only or not trial else self.get(trial))
 
-    def log(self, action: str, **data) -> None:
-        append_jsonl(self.ledger_path, {"ts": now_iso(), "action": action, **data})
+    def log(self, action: str, *, committed: bool = False, **data) -> None:
+        if committed:
+            target = self.committed_ledger_path
+        else:
+            self._assert_safe_staging_path(self.ledger_path)
+            target = self.ledger_path
+        append_jsonl(target, {"ts": now_iso(), "action": action, **data})
 
     def ledger(self) -> list:
-        return read_jsonl(self.ledger_path)
+        self._assert_safe_staging_path(self.ledger_path)
+        entries = []
+        for idx, row in enumerate(read_jsonl(self.ledger_path)):
+            entries.append((str(row.get("ts") or ""), 0, idx, row))
+        for idx, row in enumerate(read_jsonl(self.committed_ledger_path)):
+            entries.append((str(row.get("ts") or ""), 1, idx, row))
+        entries.sort(key=lambda item: (item[0], item[1], item[2]))
+        return [item[3] for item in entries]
 
     # ---- 候选 ----
     def propose_from_run(self, run: dict) -> list:
@@ -121,6 +194,7 @@ class ExperienceStore:
     def _upsert(self, kind: str, change: dict, desc: str, run: dict, step: dict, att: dict) -> Optional[dict]:
         ev = {"run_id": run["run_id"], "case": run["case"]["id"], "step": step["step_id"],
               "attempt": att["n"], "obs": att.get("obs_before") or att.get("obs_after"), "device": run.get("device_spec")}
+        self._assert_safe_staging_path(self._lock_dir / ".session.lock")
         with session_lock(self._lock_dir):
             for it in self.items():
                 if it["kind"] != kind or it["status"] not in ("candidate", "validated", "adopted"):
@@ -299,7 +373,7 @@ class ExperienceStore:
             try:
                 interruption = {"case": cid, "device": dev, "phase": phase,
                                 "error_type": type(error).__name__}
-                interruption.update(_diagnostic_reference(error, self.dir.parent.parent.parent / "runs"))
+                interruption.update(_diagnostic_reference(error, self.runs_dir))
                 finish(interruption)
             except (Exception, KeyboardInterrupt):
                 pass  # Evidence persistence must not replace the original failure.
@@ -307,7 +381,9 @@ class ExperienceStore:
         return finish()
 
     def adopt(self, xid: str, reviewer: Optional[str] = None) -> dict:
-        with session_lock(self._lock_dir):
+        self._assert_safe_staging_path(self._lock_dir / ".session.lock")
+        self._assert_safe_staging_path(self.items_path)
+        with session_lock(self._lock_dir), session_lock(self._committed_lock_dir):
             item = self.get(xid)
             self._require_locator_binding(item, (item.get("validations") or [{}])[-1].get("exercised_cases"),
                                           require_exercised=True)
@@ -319,17 +395,21 @@ class ExperienceStore:
                 raise PermissionError(f"{item['kind']} 需要人工评审：请提供 --reviewer")
             act = self.active()
             write_json(self.dir / "snapshots" / f"active_v{act['version']}.json", act)
-            act = {"version": act["version"] + 1, "items": act["items"] + [xid], "updated": now_iso()}
+            next_items = [existing for existing in act["items"] if existing != xid] + [xid]
+            act = {"version": act["version"] + 1, "items": next_items, "updated": now_iso()}
             write_json(self.active_path, act)
             item["history"].append({"ts": now_iso(), "from": item["status"], "to": "adopted",
                                     "why": f"reviewer={reviewer or 'auto'}", "overlay_version": act["version"]})
             item["status"] = "adopted"
-            self._save_item_unlocked(item)
-            self.log("adopted", id=xid, overlay_version=act["version"], reviewer=reviewer or "auto")
+            self._save_committed_item_unlocked(item)
+            self._remove_staging_items_unlocked({xid})
+            self.log("adopted", committed=True, id=xid, overlay_version=act["version"], reviewer=reviewer or "auto")
             return act
 
     def rollback(self, to_version: int, reason: str) -> dict:
-        with session_lock(self._lock_dir):
+        self._assert_safe_staging_path(self._lock_dir / ".session.lock")
+        self._assert_safe_staging_path(self.items_path)
+        with session_lock(self._lock_dir), session_lock(self._committed_lock_dir):
             snap = self.dir / "snapshots" / f"active_v{to_version}.json"
             if not snap.exists():
                 raise ValueError(f"没有 overlay v{to_version} 的快照")
@@ -339,12 +419,14 @@ class ExperienceStore:
             new = {"version": cur["version"] + 1, "items": old["items"], "updated": now_iso(),
                    "rolled_back_to": to_version}
             write_json(self.active_path, new)
-            for xid in set(cur["items"]) - set(old["items"]):
+            removed = set(cur["items"]) - set(old["items"])
+            for xid in sorted(removed):
                 it = self.get(xid)
                 it["history"].append({"ts": now_iso(), "from": it["status"], "to": "rolled_back", "why": reason})
                 it["status"] = "rolled_back"
-                self._save_item_unlocked(it)
-            self.log("rolled_back", to_version=to_version, new_version=new["version"], reason=reason)
+                self._save_committed_item_unlocked(it)
+            self._remove_staging_items_unlocked(removed)
+            self.log("rolled_back", committed=True, to_version=to_version, new_version=new["version"], reason=reason)
             return new
 
 

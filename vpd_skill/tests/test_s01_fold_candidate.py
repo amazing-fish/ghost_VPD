@@ -140,5 +140,5 @@ def test_motor_hm_draft_cases_do_not_pin_app_version_or_bar_form(ws, tmp_path):
     assert run['env']['ok'] is True
     assert run['actions'] >= 5
     assert all(s['outcome'] == 'passed' for s in run['steps'])
-    assert run['verdict']['verdict'] == 'pending'  # K-MOT-001/002 remain scoped to 3.0.3.200; execution is unblocked.
+    assert run['verdict']['verdict'] == 'passed'  # K-MOT-001/002 are version-agnostic; 3.0.4.100 passes unblocked.
 

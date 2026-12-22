@@ -110,7 +110,7 @@ run 类型的诊断文件按需最多校验一次，报告只检查是否存在�
 
 ## 只读工作台路由、帧源扩展与安全边界（PR `#394` / `#396`）
 
-- **设备/工作区作用域**：`vpdtest console` 是设备与工作区（`runs/`）级只读监控入口，**不接受 `--app` 参数**（传 `--app` 返回退出码 3 `UsageError`）；支持通过 `console/frames.py` 的 `FRAME_SOURCE_FACTORIES` 按设备后端（Harmony 优先，后续扩展 iOS/Android）注册帧流实现，未注册或缺少可选 `hmdriver2==1.4.3` 时自动回退 `snapshot_display`。
+- **设备/工作区作用域**：`vpdtest console` 是设备与工作区（`runs/`）级只读监控入口，**不接受 `--app` 参数**（传 `--app` 返回退出码 3 `UsageError`）；支持通过 `console/frames.py` 的 `FRAME_SOURCE_FACTORIES` 按设备后端（Harmony 优先，后续扩展 iOS/Android）注册帧流实现。Harmony 流畅投屏可按需在虚拟环境中手动执行 `pip install hmdriver2==1.4.3`（不写入 `requirements.txt` 以保持离线 CI 依赖精简）；未注册或未安装时自动回退 `snapshot_display` 轮询（约 1.5fps）。
 - **只读工作台路由**（均严格绑定 `127.0.0.1` / `localhost` 与 Host 校验）：
   - `GET /api/runs/<id>/view[?verify=delta|full]`（要求 `X-VPD-Token` 请求头）：返回由 `report_model.py` 生成的统一只读视图模型（概览/横幅、断言/覆盖、步骤/清理、安全/监视、知识/读数/选支、事件尾行）；
   - `GET /api/runs/<id>/obs/<obs_id>/screen[?child=<run_id>]`：白名单仅放行 `verdict_evidence` / `last_evidence` 关键点截图（拒绝非关键点观测、越界路径与符号链接，上限 16 MiB）；

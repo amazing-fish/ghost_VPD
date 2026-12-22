@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 有来源的需求/业务知识 | `data/knowledge/items.json` | `knowledge add`（一律 unconfirmed） | 仅 `confirmed` 能支撑通过/失败 |
 | 本次运行的观察事实 | `runs/<id>/obs/`、`events.jsonl` | 执行器 | 只作证据，不能反过来当判据 |
-| 定位/等待/恢复经验 | `data/experience/<app>/items.json`、`active.json`、`ledger.jsonl` | 运行后自动生成候选 | 不涉及判定，只影响执行方式 |
+| 定位/等待/恢复经验 | 候选暂存 `runs/.experience-candidates/<app>/`（已 gitignore）；仅 `adopt`/`rollback` 写入 `data/experience/<app>/` | 需显式 `--propose` 才记录候选 | 不涉及判定，只影响执行方式 |
 | 探索生成的候选用例 | `data/cases/*.json`（status=exploration_record/candidate） | `case from-exploration` | 非正式，报告标注"仅供参考" |
 | 正式回归用例 | `data/cases/*.json`（status=regression） | 只能经 `case promote` | 是 |
 
@@ -15,6 +15,8 @@ status, confirmed_by, history`。`source.type` 取值：requirement_doc / text_c
 skill_policy / model_inference / observation / test_goal（测试目标里的期望，找不到独立判据时记录，仍是 unconfirmed）。
 `knowledge add <file>` 的文件至少要有 `id`、`kind`、`statement`、`source`（`{"type": …, "ref": …}`）。
 
+- **版本范围约定**：知识条目的 `applies_to` 默认省略 `app_version`（跨版本适用），仅在确认存在跨版本产品行为差异时才显式限定 `app_version`。
+  避免把单次采集版本写死为全规则前提，导致 APP 正常升级后既有已确认判据批量退回 `pending`。
 - 确认：`knowledge confirm <id> --reviewer <人>`；model_inference / observation 来源必须加 `--basis`。
 - `domain_note` 的 `kind` 保留不变。未确认时检索仍显示背景（观察来源显示现场观察）；确认后按
   `requirement` 展示已有判据资格。`can_be_oracle` / `usable_oracles` 仍由现有 Oracle 检查决定：

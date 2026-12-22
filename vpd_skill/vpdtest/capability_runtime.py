@@ -473,7 +473,7 @@ class CapabilityRuntime:
             store = store or RunStore(ws.runs_dir, kind=kind)
             store.event("capability_start", capability=capability, app=app.id, device=device.spec,
                         **(extra_start or {}))
-            resolved_overlay = ExperienceStore(ws.root, app.id).overlay() if overlay is None else overlay
+            resolved_overlay = ExperienceStore(ws.root, app.id, runs_dir=ws.runs_dir).overlay() if overlay is None else overlay
             ctx = RunContext(ws, app, device, store, resolved_overlay, mode="agent")
             ctx.policy.check_grants(granted)
             ctx.authorized = ctx.policy.effective_grants(granted)

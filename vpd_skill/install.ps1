@@ -52,6 +52,9 @@ $pipArgs = @('-m', 'pip', 'install', '--disable-pip-version-check', '-r', (Join-
 if ($IndexUrl) { $pipArgs += @('-i', $IndexUrl) }
 & $venvPy @pipArgs
 if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
+# Optional: install hmdriver2==1.4.3 manually for smooth HarmonyOS Console streaming
+# (intentionally omitted from requirements.txt for offline CI; otherwise Console falls back to ~1.5fps snapshot_display).
+Write-Host '      Optional Console stream: .venv\Scripts\python.exe -m pip install hmdriver2==1.4.3 (else ~1.5fps snapshot_display fallback)'
 
 Write-Host '[3/5] Local config...'
 $local = Join-Path $root 'config.local.json'

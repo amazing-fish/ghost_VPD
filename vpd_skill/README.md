@@ -51,6 +51,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 依赖只有 `lxml`、`opencv-python`、`numpy`（与原工程版本一致）和 `pytest`；不需要数据库、Redis、Flask 或网络服务。
+- **可选流畅投屏依赖（`hmdriver2==1.4.3`）**：如需在 `vpdtest console` 中启用高帧率 `uitest` 帧流，可在 `.venv` 中按需手动安装 `.venv\Scripts\python.exe -m pip install hmdriver2==1.4.3`（刻意不写入 `requirements.txt` 以保持离线 CI 依赖最小化）；未安装时自动回退至 `snapshot_display` 轮询（约 1.5fps），不影响回归、探索与只读监控功能。
 固定的 NumPy 2.5.2 要求 Python >=3.12。安装器在安装依赖前同时检查指定的 Python 和已有 `.venv`；
 旧虚拟环境不会被自动删除或升级。若版本过低，先将 `.venv` 移到其他位置保留，再用 `-Python <Python312路径>` 重建。
 日常 CI 改在本机执行，统一入口见[本地 CI](../docs/LOCAL_CI.md)。Linux 和 Windows 的 Python 3.12 执行同一套 pytest，Windows 默认还走 `install.ps1` 安装与现有 PowerShell 入口测试；
@@ -128,7 +129,7 @@ $env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '
 
 - **作用域**：`console` 面向本机设备与工作区 `runs/`，**不接受 `--app` 参数**（传 `--app` 返回退出码 3 `UsageError`）。
 - 打开启动时输出的本机 URL（页面读取 token 后立即经 `history.replaceState` 清除地址栏 `?token=`）。HTTP 服务开始监听后，画面还需要等待首帧；首帧未就绪、画面不是 live 或帧龄超过 2 秒时，坐标和文字操作会明确拒绝，键盘返回／唤醒等恢复操作仍可使用。
-- `--source auto`（默认）和 `stream` 经 `console/frames.py` 的 `FRAME_SOURCE_FACTORIES` 按设备后端解析帧流（Harmony 需可选依赖 `hmdriver2==1.4.3`，后续可扩展 iOS / Android 帧流）；缺少依赖、连续失败或持续静止时自动回退 `snapshot_display`。帧流只在画面变化时出帧：出过首帧后约 5 秒无新帧标记为 stalled，再持续约 10 秒便自动回退；短暂静止后恢复出帧会重新计时。计时依据是完整 JPEG 帧，协议文字和未完成的帧不会让旧画面保持可操作状态或延后回退。`/api/status` 的 `fallback_reason` 和该 Console 运行目录的 `console_source` 事件记录回退原因。回退后保持快照模式，重新启动 Console 才会再次尝试高帧率帧流。
+- `--source auto`（默认）和 `stream` 经 `console/frames.py` 的 `FRAME_SOURCE_FACTORIES` 按设备后端解析帧流（Harmony 需可选安装 `pip install hmdriver2==1.4.3`，不写入 `requirements.txt`；后续可扩展 iOS / Android 帧流）；缺少依赖、连续失败或持续静止时自动回退 `snapshot_display` 轮询（约 1.5fps）。帧流只在画面变化时出帧：出过首帧后约 5 秒无新帧标记为 stalled，再持续约 10 秒便自动回退；短暂静止后恢复出帧会重新计时。计时依据是完整 JPEG 帧，协议文字和未完成的帧不会让旧画面保持可操作状态或延后回退。`/api/status` 的 `fallback_reason` 和该 Console 运行目录的 `console_source` 事件记录回退原因。回退后保持快照模式，重新启动 Console 才会再次尝试高帧率帧流。
 - `--keep-awake MIN` 复用 `keep_awake.py` 逻辑（若设备已有足够长的非 10000ms 覆盖则标记 `already_sufficient` 不重复改写，退出时按实记状态恢复）。
 - **只读工作台（PR `#394` `PR-W2` + PR `#396`）**：详情面板经 `/api/runs/<id>/view`（默认 `verify=delta` 首尾 4 KiB 锚点，支持 `?verify=full` 全前缀复核）按 `report_model.py` 展示概览/横幅、断言/覆盖、步骤/清理、安全/监视、知识/读数/选支与事件尾行，并提供关键点截图预览（`/api/runs/<id>/obs/<obs_id>/screen`）、沙箱 CSP 离线报告（`/runs/<id>/report.html`）与只读人工交接队列（`/api/handoffs`，支持嵌套 `verdict.action_required` / `suite_action_required.summary` / 对象形态 `case`）；详见 [references/console-monitor.md](references/console-monitor.md)。
 - Console 是人工控制与只读观察入口，手动操作写入独立的 `console-*` 运行目录，不计为 Agent 自主用例或产品判据验证。已结束用例的卡片与详情同时显示离线回放/真机、运行性质及当时的资产审核状态；历史记录缺字段时明确显示未记录。断言的“已验证”只说明该次运行的证据，不把离线回放、非正式运行或单次通过计为正式 VPD 用例覆盖。
