@@ -323,3 +323,99 @@ def test_picker_floating_sibling_stack_fails_closed_on_duplicate_headers(ws):
     assert resolve("qk_car_select", app.targets["qk_car_select"], UiTree(dual), None, app.dir)["status"] == "ambiguous"
 
 
+def _unfolded_obs0009_tree(
+    *,
+    use_text=False,
+    logo_clickable="true",
+    arrow_clickable="true",
+    opacity="0.000000",
+    dummy_row_in_zero_mask=False,
+    decoy_in_first_stack=False,
+    with_bottom_flat_banner=False,
+    duplicate_floating_stack=False,
+    container_modal=False,
+    wrap_column=False,
+):
+    """Issue #343 c7 obs-0009 (2584x1828 unfolded, 0 non-empty id, no vehicleListBgImg)."""
+    if use_text:
+        items = [
+            _node("Text", text="Sample Vehicle", clickable=logo_clickable, bounds="[44,159][280,203]"),
+            _node("Image", clickable=arrow_clickable, bounds="[382,173][408,190]"),
+        ]
+    else:
+        items = [
+            _node("Image", clickable=logo_clickable, bounds="[44,159][371,203]"),
+            _node("Image", clickable=arrow_clickable, bounds="[382,173][408,190]"),
+        ]
+    header_row = _node("Row", [
+        _node("Row", items, bounds="[44,159][840,203]"),
+        _node("Row", [_node("Column", [_node("Badge", [_node("Text", text="99+")])])], bounds="[2440,145][2540,210]"),
+    ], bounds="[0,95][2584,254]")
+    mask_kids = ([_node("Row", [_node("Row", [_node("Image", clickable="true", bounds="[1,1][2,2]")])])]
+                 if dummy_row_in_zero_mask else [])
+    mask_attrs = {"opacity": opacity} if opacity is not None else {}
+    header_col_attrs = {"opacity": "1.000000"} if opacity is not None else {}
+    floating_stack = _node("Stack", [
+        _node("Column", mask_kids, bounds="[0,95][2584,254]", **mask_attrs),
+        _node("Column", [header_row], bounds="[0,95][2584,254]", **header_col_attrs),
+    ], bounds="[0,95][2584,254]", zIndex="4")
+    first_stack_kids = [
+        _node("Column", [_node("Row", [_node("Text", text="1200 km")])], bounds="[0,266][2584,439]"),
+    ]
+    if decoy_in_first_stack:
+        first_stack_kids.append(_node("Column", [
+            _node("Row", [_node("Row", [_node("Image", clickable="true", bounds="[10,500][100,560]")])]),
+        ]))
+    tab_stack_kids = [
+        _node("Rect", bounds="[0,0][2584,1828]"),
+        _node("Image", bounds="[0,0][2584,900]"),
+        _node("Column", [_node("Refresh", [_node("Scroll", [])])]),
+        _node("Stack", first_stack_kids, bounds="[0,95][2584,1173]"),
+        _node("Column", [], bounds="[0,255][2584,485]"),
+        floating_stack,
+    ]
+    if duplicate_floating_stack:
+        tab_stack_kids.append(floating_stack)
+    if with_bottom_flat_banner:
+        tab_stack_kids.append(_node("Stack", [
+            _node("Column", [
+                _node("Row", [_node("Text", text="Banner", clickable="true", bounds="[100,1500][400,1560]")]),
+            ]),
+        ], bounds="[0,1480][2584,1600]"))
+    return _wrap_204_nav(_node("Stack", tab_stack_kids, bounds="[0,95][2584,1828]"),
+                         container_modal=container_modal, wrap_column=wrap_column)
+
+
+@pytest.mark.parametrize("container_modal", [False, True])
+@pytest.mark.parametrize("wrap_column", [False, True])
+def test_picker_matches_unfolded_obs0009_without_ids(ws, container_modal, wrap_column):
+    """Issue #343 c7 obs-0009: 展开态无 id / 无 vehicleListBgImg 拓扑唯一命中悬浮层车标。"""
+    app = ws.app("qiankun_hm")
+    tree = UiTree(_unfolded_obs0009_tree(
+        dummy_row_in_zero_mask=True,
+        decoy_in_first_stack=True,
+        with_bottom_flat_banner=True,
+        container_modal=container_modal,
+        wrap_column=wrap_column,
+    ))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [44, 159, 371, 203]
+
+
+@pytest.mark.parametrize("opacity", [None, "0.500000"])
+def test_picker_matches_unfolded_obs0009_text_header_and_opacity_absent(ws, opacity):
+    app = ws.app("qiankun_hm")
+    tree = UiTree(_unfolded_obs0009_tree(use_text=True, opacity=opacity, container_modal=True))
+    found = resolve("qk_car_select", app.targets["qk_car_select"], tree, None, app.dir)
+    assert found["status"] == "found"
+    assert found["bounds"] == [44, 159, 280, 203]
+
+
+def test_picker_unfolded_obs0009_negative_and_ambiguous_guards(ws):
+    app = ws.app("qiankun_hm")
+    non_click = UiTree(_unfolded_obs0009_tree(logo_clickable="false", arrow_clickable="false"))
+    assert resolve("qk_car_select", app.targets["qk_car_select"], non_click, None, app.dir)["status"] == "not_found"
+
+    dup = UiTree(_unfolded_obs0009_tree(duplicate_floating_stack=True))
+    assert resolve("qk_car_select", app.targets["qk_car_select"], dup, None, app.dir)["status"] == "ambiguous"
