@@ -728,12 +728,16 @@ def view(runs_dir: Path, run_id: str, *, verify: str = "delta") -> dict | None:
     return out
 
 
+def _list_dicts(value) -> list[dict]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
 def _keypoint_entries(run_dir: Path, kind: str) -> list[dict]:
     entries: list[dict] = []
     if kind == "run":
         doc, err = _read_json_safe(run_dir, "run.json")
         if doc and not err:
-            entries.extend(e for e in (doc.get("verdict_evidence") or []) if isinstance(e, dict))
+            entries.extend(_list_dicts(doc.get("verdict_evidence")))
         try:
             diag_path = safe_rel_evidence_path(run_dir, "run_diagnostic.json")
             if _exists(diag_path):
@@ -746,18 +750,17 @@ def _keypoint_entries(run_dir: Path, kind: str) -> list[dict]:
     elif kind == "explore":
         doc, err = _read_json_safe(run_dir, "exploration.json")
         if doc and not err:
-            entries.extend(e for e in (doc.get("verdict_evidence") or []) if isinstance(e, dict))
+            entries.extend(_list_dicts(doc.get("verdict_evidence")))
     elif kind == "session":
         doc, err = _read_json_safe(run_dir, "session_report.json")
         if doc and not err:
-            entries.extend(e for e in (doc.get("verdict_evidence") or []) if isinstance(e, dict))
+            entries.extend(_list_dicts(doc.get("verdict_evidence")))
     elif kind == "suite":
         doc, err = _read_json_safe(run_dir, "suite_summary.json")
         if doc and not err:
-            entries.extend(e for e in (doc.get("verdict_evidence") or []) if isinstance(e, dict))
-            for row in doc.get("results") or []:
-                if isinstance(row, dict):
-                    entries.extend(e for e in (row.get("verdict_evidence") or []) if isinstance(e, dict))
+            entries.extend(_list_dicts(doc.get("verdict_evidence")))
+            for row in _list_dicts(doc.get("results")):
+                entries.extend(_list_dicts(row.get("verdict_evidence")))
     return entries
 
 

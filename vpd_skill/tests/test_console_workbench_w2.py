@@ -614,3 +614,20 @@ def test_review_regressions_view_schema_errors_symlinks_and_valid_id(tmp_path):
     h = progress.list_handoffs(runs)
     assert h["handoffs"] == [] and {"source": f"{bad_ev}.json", "reason": "invalid_record"} in h["read_errors"]
 
+
+def test_keypoint_screen_handles_non_list_verdict_evidence_and_results(tmp_path):
+    runs = tmp_path / "runs"
+    for rid, filename, payload in (
+        ("run-nonlist", "run.json", {"verdict_evidence": 123}),
+        ("explore-nonlist", "exploration.json", {"verdict_evidence": "oops"}),
+        ("session-nonlist", "session_report.json", {"verdict_evidence": {"obs_id": "obs-0001"}}),
+        ("suite-nonlist-1", "suite_summary.json", {"verdict_evidence": 99, "results": 42}),
+        ("suite-nonlist-2", "suite_summary.json", {"results": [{"verdict_evidence": "bad"}]}),
+    ):
+        d = runs / rid
+        d.mkdir(parents=True)
+        write_json(d / filename, payload)
+        code, data, _ = progress.read_keypoint_screen(runs, rid, "obs-0001")
+        assert code == 403 and data is None
+
+
