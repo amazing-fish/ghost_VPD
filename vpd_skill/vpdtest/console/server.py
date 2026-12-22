@@ -16,9 +16,10 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
+from ..keep_awake import ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
 from . import progress
 from .control import Control
-from .frames import FrameHub, SnapshotSource, UitestStreamSource
+from .frames import FrameHub, SnapshotSource, build_frame_source
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_BODY = 4096
@@ -28,6 +29,10 @@ GEOMETRY_SETTLE_S = 3.0    # 画面尺寸变了、显示参数没变：持续这
 
 
 ALLOWED_HOSTS = ("127.0.0.1", "localhost")
+SANDBOX_REPORT_CSP = (
+    "sandbox allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
 
 
 class _Server(ThreadingHTTPServer):
@@ -48,6 +53,7 @@ class Console:
 
     def __init__(self, device, store, runs_dir: Path, source: str = "auto", allow_input: bool = True,
                  max_fps: float = 12.0, keep_awake_min: Optional[float] = None):
+        requested_min = 0.0 if keep_awake_min is None else validate_keep_awake_min(keep_awake_min)
         self.device, self.store, self.runs_dir = device, store, Path(runs_dir)
         self.hub = FrameHub()
         self.max_fps = max_fps
@@ -63,7 +69,14 @@ class Console:
         self._started = self._closed = False
         self._geom = None          # 上次通过校验的 {frame, source, size, scale}
         self._geom_pending = None  # (frame, source, 首次发现时刻)：缩放比突变、等待显示参数跟上
-        self.keep_awake = {"requested_min": keep_awake_min, "previous_override_ms": None, "applied": False}
+        self.keep_awake = {
+            "status": "disabled",
+            "source": "console",
+            "requested_min": requested_min,
+            "target_ms": None,
+            "previous_override_ms": None,
+            "applied": False,
+        }
 
     def start(self) -> "Console":
         with self._life:
@@ -77,25 +90,24 @@ class Console:
             size = (self.display.get("width_px"), self.display.get("height_px"))
             self.control = Control(self.device, self.store, size=size if all(size) else None)
             self._start_source(self.source_pref)
-            if self.keep_awake["requested_min"]:
-                self._keep_awake(self.keep_awake["requested_min"])
+            if self.keep_awake["requested_min"] > 0:
+                self.keep_awake = ensure_keep_awake(
+                    self.device,
+                    self.store,
+                    min_minutes=self.keep_awake["requested_min"],
+                    source="console",
+                    require_unlocked=True,
+                )
         return self
 
     def _start_source(self, source: str) -> None:
-        if source in ("auto", "stream") and getattr(self.device, "kind", None) == "hdc":
-            try:
-                import hmdriver2  # noqa: F401  可选依赖
-            except ImportError:
-                self.fallback_reason = "未安装 hmdriver2==1.4.3，使用 snapshot_display 轮询"
-            else:
-                self.src = UitestStreamSource(self.device.serial, self.hub, on_give_up=self._fallback)
-                self.fast = self.control.fast = self.src
-                self.src.start()
-                self.store.event("console_source", source=self.src.name)
-                return
-        self.src = SnapshotSource(self.device, self.hub, self.store.dir / "tmp")
+        self.src, fast, self.fallback_reason = build_frame_source(
+            self.device, self.hub, self.store.dir / "tmp", source=source, on_give_up=self._fallback
+        )
+        self.fast = self.control.fast = fast
         self.src.start()
-        self.store.event("console_source", source=self.src.name, reason=self.fallback_reason)
+        extra = {} if fast is not None else {"reason": self.fallback_reason}
+        self.store.event("console_source", source=self.src.name, **extra)
 
     def _fallback(self, reason: str) -> None:
         """由帧流线程调用：连续失败，或出过帧后持续静止（静止画面不出帧、无法支撑交互）。
@@ -109,18 +121,13 @@ class Console:
             self.src.start()
         self.store.event("console_source", source=self.src.name, reason=self.fallback_reason)
 
-    def _keep_awake(self, minutes: float) -> None:
-        prev = self.device.screen_off_override()
-        r = self.device.set_screen_off(int(minutes * 60 * 1000))
-        self.keep_awake.update(previous_override_ms=prev, applied=r.ok, error=None if r.ok else r.error)
-        self.store.event("console_keep_awake", minutes=minutes, previous_override_ms=prev, ok=r.ok)
-
     def status(self) -> dict:
         d = self.display or {}
         return {"device": getattr(self.device, "spec", None), "frames": self.hub.stats(),
                 "fallback_reason": self.fallback_reason, "input": self.allow_input,
                 "display": {k: d.get(k) for k in ("width_px", "height_px", "density", "device_form", "fold_status")},
-                "keep_awake": self.keep_awake, "console_run": self.store.run_id}
+                "keep_awake": self.keep_awake, "console_run": self.store.run_id,
+                "runs_dir": str(self.runs_dir)}
 
     @staticmethod
     def _aspect_mismatch(frame_size, size) -> bool:
@@ -209,10 +216,7 @@ class Console:
             with self._life:
                 src = self.src  # 关闭前一刻刚回退出的新帧源也要停掉
         if self.keep_awake.get("applied"):
-            # 恢复启动前的值（锁屏时系统自己会设 10000ms），而不是简单撤销覆盖
-            prev = self.keep_awake.get("previous_override_ms")
-            r = self.device.set_screen_off(prev)
-            self.store.event("console_keep_awake_restore", previous_override_ms=prev, ok=r.ok)
+            restore_keep_awake(self.device, self.store, self.keep_awake, source="console")
 
 
 def make_handler(console: Console, token: str, port_ref: dict):
@@ -242,8 +246,16 @@ def make_handler(console: Console, token: str, port_ref: dict):
                 return True  # 非浏览器客户端（curl 等）不带 Origin；token 请求头仍是必需的
             return origin in {f"http://{h}:{port_ref['port']}" for h in ALLOWED_HOSTS}
 
+        @staticmethod
+        def _single_query(qs: dict, name: str, allowed: tuple[str, ...], default: str):
+            values = qs.get(name, [default])
+            if len(values) != 1 or values[0] not in allowed:
+                return None, f"{name} 只能提供一次，值为 {' 或 '.join(allowed)}"
+            return values[0], None
+
         # ---- 输出 ----
-        def _headers(self, code: int, ctype: str, length: Optional[int] = None, nonce: Optional[str] = None):
+        def _headers(self, code: int, ctype: str, length: Optional[int] = None,
+                     nonce: Optional[str] = None, csp: Optional[str] = None):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             if length is not None:
@@ -252,9 +264,10 @@ def make_handler(console: Console, token: str, port_ref: dict):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            csp = "default-src 'none'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-            if nonce:
-                csp += f"; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'"
+            if csp is None:
+                csp = "default-src 'none'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                if nonce:
+                    csp += f"; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'"
             self.send_header("Content-Security-Policy", csp)
             self.end_headers()
 
@@ -270,7 +283,9 @@ def make_handler(console: Console, token: str, port_ref: dict):
         def do_GET(self):
             if not self._host_ok():
                 return self._deny(421, "Host 不被允许")
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
+            qs = parse_qs(parsed.query, keep_blank_values=True)
             if not self._token_ok(allow_query=True):
                 return self._deny(401, "缺少或错误的 token（使用启动时打印的 URL）")
             if path == "/":
@@ -280,15 +295,60 @@ def make_handler(console: Console, token: str, port_ref: dict):
                 return self.wfile.write(body)
             if path == "/api/status":
                 return self._json(200, console.status())
+            if path == "/api/handoffs":
+                if not self._token_ok(allow_query=False):
+                    return self._deny(401, "缺少或错误的 X-VPD-Token 请求头")
+                return self._json(200, progress.list_handoffs(console.runs_dir))
             if path == "/api/runs":
-                scopes = parse_qs(urlparse(self.path).query, keep_blank_values=True).get("scope", ["recent"])
-                if len(scopes) != 1 or scopes[0] not in ("recent", "all"):
-                    return self._deny(400, "scope 只能提供一次，值为 recent 或 all")
-                limit = None if scopes[0] == "all" else 40
-                return self._json(200, {"runs": progress.list_runs(console.runs_dir, limit=limit)})
+                scope, err = self._single_query(qs, "scope", ("recent", "all"), "recent")
+                if err:
+                    return self._deny(400, err)
+                verify, err = self._single_query(qs, "verify", ("delta", "full"), "delta")
+                if err:
+                    return self._deny(400, err)
+                limit = None if scope == "all" else 40
+                return self._json(200, {"runs": progress.list_runs(console.runs_dir, limit=limit, verify=verify)})
             if path.startswith("/api/runs/"):
-                d = progress.detail(console.runs_dir, path[len("/api/runs/"):])
-                return self._json(200, d) if d else self._deny(404, "没有这个运行")
+                parts = path[len("/api/runs/"):].split("/")
+                if len(parts) == 1:
+                    verify, err = self._single_query(qs, "verify", ("delta", "full"), "delta")
+                    if err:
+                        return self._deny(400, err)
+                    d = progress.detail(console.runs_dir, parts[0], verify=verify)
+                    return self._json(200, d) if d else self._deny(404, "没有这个运行")
+                if len(parts) == 2 and parts[1] == "view":
+                    if not self._token_ok(allow_query=False):
+                        return self._deny(401, "缺少或错误的 X-VPD-Token 请求头")
+                    verify, err = self._single_query(qs, "verify", ("delta", "full"), "delta")
+                    if err:
+                        return self._deny(400, err)
+                    v = progress.view(console.runs_dir, parts[0], verify=verify)
+                    return self._json(200, v) if v else self._deny(404, "没有这个运行")
+                if len(parts) == 4 and parts[1] == "obs" and parts[3] == "screen":
+                    child_vals = qs.get("child")
+                    if child_vals is not None and len(child_vals) != 1:
+                        return self._deny(400, "child 只能提供一次")
+                    child_id = child_vals[0] if child_vals else None
+                    code, data, mime_or_err = progress.read_keypoint_screen(
+                        console.runs_dir, parts[0], parts[2], child_run_id=child_id
+                    )
+                    if code != 200:
+                        return self._deny(code, mime_or_err)
+                    self._headers(200, mime_or_err, len(data))
+                    return self.wfile.write(data)
+                return self._deny(404, "未知路径")
+            if path.startswith("/runs/"):
+                parts = path[len("/runs/"):].split("/")
+                if len(parts) == 2 and parts[1] == "report.html":
+                    kind, err = self._single_query(qs, "kind", ("report", "diagnostic"), "report")
+                    if err:
+                        return self._deny(400, err)
+                    code, data, msg = progress.read_report_html(console.runs_dir, parts[0], kind=kind)
+                    if code != 200:
+                        return self._deny(code, msg)
+                    self._headers(200, "text/html; charset=utf-8", len(data), csp=SANDBOX_REPORT_CSP)
+                    return self.wfile.write(data)
+                return self._deny(404, "未知路径")
             if path == "/frame.jpg":
                 seq, frame = console.hub.latest()
                 if not frame:
@@ -310,7 +370,10 @@ def make_handler(console: Console, token: str, port_ref: dict):
                 return self._deny(403, "控制台以只看模式启动（--view-only）或未连接设备")
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self._deny(415, "需要 application/json")
-            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._deny(400, "Content-Length 必须为整数")
             if n <= 0 or n > MAX_BODY:
                 return self._deny(413, "请求体为空或过大")
             try:

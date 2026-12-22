@@ -77,6 +77,48 @@ input[type=text] { flex: 1; min-width: 120px; }
 #detail pre { font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; padding: 8px; max-height: 32vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
+.pill-btn { background: var(--bg); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 2px 10px; min-height: 26px; }
+.pill-btn[data-pending="true"] { border-color: var(--warn); color: var(--warn); }
+.tray { margin: 12px 16px 0; }
+.handoff-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.handoff-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12px; overflow-wrap: anywhere; }
+.handoff-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.handoff-msg { margin-top: 4px; color: var(--text); }
+#workbench { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere; }
+.wb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.btn-link { display: inline-flex; align-items: center; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--bg); color: var(--text); text-decoration: none; font-size: 13px; }
+.btn-link:hover { border-color: var(--accent); color: var(--accent); }
+.btn-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wb-banner { margin: 6px 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; background: var(--bg); }
+.wb-banner[data-severity="critical"] { border-color: var(--bad); color: var(--bad); }
+.wb-banner[data-severity="warn"] { border-color: var(--warn); color: var(--warn); }
+.wb-banner[data-severity="info"] { border-color: var(--accent); color: var(--accent); }
+.wb-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; }
+.wb-card { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+.wb-card-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12px; border-bottom: 1px solid var(--line); }
+.wb-card-head code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-img-btn { display: block; width: 100%; border: 0; border-radius: 0; padding: 0; background: var(--screen); cursor: zoom-in; }
+.wb-img-btn img { display: block; width: 100%; max-height: 200px; object-fit: contain; }
+.wb-placeholder { padding: 14px 10px; font-size: 12px; color: var(--muted); background: var(--panel); }
+.wb-card-body { padding: 6px 8px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.wb-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.wb-tab { padding: 4px 10px; font-size: 12px; min-height: 28px; }
+.wb-tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.wb-panel { font-size: 12px; }
+.wb-panel h3 { font-size: 13px; margin: 10px 0 6px; }
+.wb-panel table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 12px; }
+.wb-panel th, .wb-panel td { text-align: left; border-bottom: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }
+.wb-panel .table-scroll { max-width: 100%; overflow-x: auto; }
+.wb-panel pre { font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px; max-height: 32vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; }
+.wb-lightbox[hidden] { display: none; }
+.wb-lightbox img { max-width: 96vw; max-height: 86vh; object-fit: contain; border-radius: 6px; background: #000; }
+.wb-badge-warn { color: var(--warn); font-weight: 600; }
+.wb-badge-bad { color: var(--bad); font-weight: 600; }
+.wb-badge-ok { color: var(--ok); font-weight: 600; }
 </style>
 <header>
   <h1>VPD 控制台</h1>
@@ -84,7 +126,17 @@ input[type=text] { flex: 1; min-width: 120px; }
   <span class="pill">画面 <b id="p-src">—</b></span>
   <span class="pill">帧率 <b id="p-fps">—</b></span>
   <span class="pill">操作 <b id="p-input">—</b></span>
+  <button id="p-handoffs" class="pill pill-btn" type="button" aria-expanded="false" aria-controls="handoffs-tray">待人工交接 <b id="p-handoff-count">—</b></button>
 </header>
+<section id="handoffs-tray" class="tray" aria-label="人工交接队列" hidden>
+  <div class="wb-bar">
+    <h2 id="h-handoffs">人工交接队列（只读）</h2>
+    <button id="handoffs-refresh" type="button">刷新交接队列</button>
+    <span class="hint" id="handoffs-dir"></span>
+  </div>
+  <p id="handoffs-status" class="hint" role="status">正在读取 .human-handoffs/…</p>
+  <div id="handoffs-list" class="handoff-list"></div>
+</section>
 <main>
   <section aria-labelledby="h-screen">
     <h2 id="h-screen">投屏</h2>
@@ -131,6 +183,7 @@ input[type=text] { flex: 1; min-width: 120px; }
     <button id="history-more" type="button" hidden>再显示 40 条</button>
     <p id="detail-status" class="freshness" role="status" hidden></p>
     <div id="detail" aria-live="polite"></div>
+    <div id="workbench" hidden></div>
   </section>
 </main>
 <script nonce="{{NONCE}}">
@@ -544,6 +597,346 @@ input[type=text] { flex: 1; min-width: 120px; }
     showFreshness("runs"); showFreshness("detail");
     if (!document.hidden) { pollStatus(); pollRuns(); pollDetail(); }
   });
+})();
+</script>
+<div id="wb-lightbox" class="wb-lightbox" role="dialog" aria-modal="true" aria-label="关键点截图放大预览" hidden>
+  <button id="wb-lightbox-close" type="button">关闭</button>
+  <img id="wb-lightbox-img" alt="关键点截图放大">
+</div>
+<script nonce="{{NONCE}}">
+(() => {
+  "use strict";
+  const TOKEN = new URLSearchParams(location.search).get("token") || "";
+  const $ = (id) => document.getElementById(id);
+  const VERIFIED = { verified: "已验证", unverified: "未验证覆盖", legacy_missing: "历史未记录" };
+  const TABS = [
+    ["overview", "概览/横幅"],
+    ["assertions", "断言/覆盖"],
+    ["steps", "步骤/清理"],
+    ["safety", "安全/监视"],
+    ["knowledge", "知识/读数/选支"],
+    ["tail", "事件尾行"],
+  ];
+  let activeRun = null, activeTab = "overview", currentView = null, viewGen = 0, viewAbort = null, handoffsPending = false;
+
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null) continue;
+      if (k === "class") e.className = v; else e.setAttribute(k, v);
+    }
+    for (const k of kids) if (k != null) e.append(k instanceof Node ? k : String(k));
+    return e;
+  }
+  const asText = (v) => v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+
+  async function wbApi(path, signal) {
+    const r = await fetch(path, { cache: "no-store", headers: { "X-VPD-Token": TOKEN }, signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  }
+  function wbTable(cols, rows) {
+    return el("div", { class: "table-scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...cols.map((c) => el("th", { scope: "col" }, c[1])))),
+      el("tbody", {}, ...rows.map((r) => el("tr", {}, ...cols.map((c) => el("td", {}, asText(r[c[0]]))))))));
+  }
+  function openLightbox(src, alt) {
+    const box = $("wb-lightbox"), img = $("wb-lightbox-img");
+    if (!box || !img) return;
+    img.src = src;
+    img.alt = alt || "关键点截图放大";
+    box.hidden = false;
+  }
+  function closeLightbox() {
+    const box = $("wb-lightbox"), img = $("wb-lightbox-img");
+    if (!box || !img) return;
+    box.hidden = true;
+    img.removeAttribute("src");
+  }
+  if ($("wb-lightbox-close")) $("wb-lightbox-close").addEventListener("click", closeLightbox);
+  if ($("wb-lightbox")) $("wb-lightbox").addEventListener("click", (ev) => {
+    if (ev.target === $("wb-lightbox")) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && $("wb-lightbox") && !$("wb-lightbox").hidden) {
+      closeLightbox();
+      ev.stopPropagation();
+    }
+  });
+
+  function screenUrl(runId, entry) {
+    if (!entry || entry.screenshot_status !== "ok" || !entry.screenshot) return null;
+    const rel = String(entry.screenshot).replaceAll("\\", "/");
+    const m = /^\.\.\/(run-[A-Za-z0-9_.\-]+)\/obs\/(obs-[0-9]{4,})\//.exec(rel);
+    if (m && typeof runId === "string" && runId.startsWith("suite-")) {
+      return "/api/runs/" + encodeURIComponent(runId) + "/obs/" + encodeURIComponent(m[2]) +
+        "/screen?child=" + encodeURIComponent(m[1]) + "&token=" + encodeURIComponent(TOKEN);
+    }
+    if (typeof entry.obs_id === "string" && /^obs-[0-9]{4,}$/.test(entry.obs_id)) {
+      return "/api/runs/" + encodeURIComponent(runId) + "/obs/" + encodeURIComponent(entry.obs_id) +
+        "/screen?token=" + encodeURIComponent(TOKEN);
+    }
+    return null;
+  }
+  function renderGallery(runId, entries) {
+    if (!Array.isArray(entries) || !entries.length) {
+      return el("p", { class: "muted" }, "无关键点结论依据截图记录。");
+    }
+    const cards = entries.map((e) => {
+      const role = e.role || "evidence";
+      const oid = e.obs_id || "—";
+      const url = screenUrl(runId, e);
+      let media;
+      if (url) {
+        const im = el("img", { src: url, alt: role + " " + oid });
+        const btn = el("button", { class: "wb-img-btn", type: "button", title: "点击放大关键点截图" }, im);
+        btn.addEventListener("click", () => openLightbox(url, role + " " + oid));
+        media = btn;
+      } else {
+        const cover = e.screen_cover && typeof e.screen_cover === "object" ? e.screen_cover : null;
+        const coverTxt = cover ? ` · 整屏诊断：${cover.matched || cover.screen_tree || "已记录"}` : "";
+        media = el("div", { class: "wb-placeholder" },
+          `无可用截图（${e.screenshot_status || "unavailable"}）：${e.screenshot_reason || "未捕获截图"}${coverTxt}`);
+      }
+      const bodyKids = [];
+      const skipped = Array.isArray(e.corrupt_observations_skipped) ? e.corrupt_observations_skipped : [];
+      if (e.fallback_from_corrupt || skipped.length) {
+        bodyKids.push(el("div", { class: "wb-badge-warn" },
+          `已从损坏观测回退（跳过：${skipped.join(", ") || "未知"}）`));
+      }
+      if (e.reason) bodyKids.push(el("div", {}, "说明：" + e.reason));
+      const meta = ["观测：" + oid];
+      if (e.state) meta.push("页面：" + e.state);
+      if (e.foreground) meta.push("前台：" + e.foreground);
+      if (e.screen_cover && typeof e.screen_cover === "object") {
+        meta.push("整屏：" + (e.screen_cover.matched || e.screen_cover.screen_tree || "有"));
+      }
+      bodyKids.push(el("div", {}, meta.join(" · ")));
+      return el("div", { class: "wb-card" },
+        el("div", { class: "wb-card-head" }, el("code", {}, role), el("span", { class: "chip" }, e.result_label || e.result || "—")),
+        media,
+        el("div", { class: "wb-card-body" }, ...bodyKids));
+    });
+    return el("div", { class: "wb-gallery" }, ...cards);
+  }
+  function renderTabPanel(view, tab) {
+    const model = view.model;
+    const panel = el("div", { class: "wb-panel", role: "tabpanel" });
+    if (tab === "tail") {
+      const tail = (view.summary && Array.isArray(view.summary.tail)) ? view.summary.tail : [];
+      panel.append(el("h3", {}, `事件尾行（校验模式：${view.verify || "delta"}）`),
+        el("pre", {}, tail.length ? tail.map((e) => JSON.stringify(e)).join("\n") : "无事件记录"));
+      return panel;
+    }
+    if (!model) {
+      panel.append(el("p", { class: "muted" }, "当前运行尚未生成 report_model JSON 产物（可切换「事件尾行」查看实时事件）。"));
+      return panel;
+    }
+    if (tab === "overview") {
+      for (const b of (model.banners || [])) {
+        panel.append(el("div", { class: "wb-banner", "data-severity": b.severity || "info", "data-banner": b.code || "" },
+          (b.title ? b.title + "：" : "") + (b.message || "")));
+      }
+      if (Array.isArray(model.meta) && model.meta.length) {
+        panel.append(el("h3", {}, "元信息"), wbTable([["label", "项"], ["value", "值"]], model.meta));
+      }
+      if (view.model_kind === "run") {
+        if (Array.isArray(model.findings) && model.findings.length) {
+          panel.append(el("h3", {}, "Findings"), wbTable([["kind", "类型"], ["result_label", "结果"], ["reason", "原因"]], model.findings));
+        }
+        if (Array.isArray(model.not_verified) && model.not_verified.length) {
+          panel.append(el("h3", {}, "未验证项"), wbTable([["id", "项"], ["reason", "原因"]], model.not_verified));
+        }
+      } else {
+        panel.append(el("h3", {}, `模型摘要（${view.model_kind}）`), el("pre", {}, JSON.stringify(model, null, 2)));
+      }
+      return panel;
+    }
+    if (tab === "assertions") {
+      const assertions = Array.isArray(model.assertions) ? model.assertions : [];
+      if (assertions.length) {
+        panel.append(el("h3", {}, "断言"), wbTable(
+          [["id", "断言"], ["result", "结果"], ["verified_label", "验证覆盖"], ["reason", "说明"]],
+          assertions.map((a) => ({ ...a, verified_label: VERIFIED[a.verified_state] || a.verified_state || "历史未记录" }))));
+      } else {
+        panel.append(el("p", { class: "muted" }, "无断言记录。"));
+      }
+      if (model.coverage) {
+        panel.append(el("h3", {}, "覆盖"), el("pre", {}, JSON.stringify(model.coverage, null, 2)));
+      }
+      return panel;
+    }
+    if (tab === "steps") {
+      const steps = Array.isArray(model.steps) ? model.steps : (Array.isArray(model.trail) ? model.trail : (Array.isArray(model.transitions) ? model.transitions : []));
+      if (steps.length) {
+        panel.append(el("h3", {}, "步骤 / 轨迹"), el("pre", {}, JSON.stringify(steps, null, 2)));
+      }
+      if (model.cleanup_summary && model.cleanup_summary.present) {
+        panel.append(el("h3", {}, "清理摘要"), el("pre", {}, JSON.stringify(model.cleanup_summary, null, 2)));
+      }
+      if (model.preflight_unmet && model.preflight_unmet.present) {
+        panel.append(el("h3", {}, "前置检查 / 环境"), el("pre", {}, JSON.stringify(model.preflight_unmet, null, 2)));
+      }
+      if (Array.isArray(model.capability_preconditions) && model.capability_preconditions.length) {
+        panel.append(el("h3", {}, "能力前置"), el("pre", {}, JSON.stringify(model.capability_preconditions, null, 2)));
+      }
+      if (!panel.children.length) panel.append(el("p", { class: "muted" }, "无步骤或清理记录。"));
+      return panel;
+    }
+    if (tab === "safety") {
+      for (const [label, data] of [
+        ["授权与监护", model.authorization && model.authorization.present ? model.authorization : null],
+        ["安全停止记录", Array.isArray(model.safety_stops) && model.safety_stops.length ? model.safety_stops : null],
+        ["监视时间线", Array.isArray(model.monitor_timelines) && model.monitor_timelines.length ? model.monitor_timelines : null],
+        ["首个异常", model.first_anomaly || null],
+        ["UI 告警", Array.isArray(model.ui_alerts) && model.ui_alerts.length ? model.ui_alerts : null],
+        ["系统弹窗", Array.isArray(model.system_dialogs) && model.system_dialogs.length ? model.system_dialogs : null],
+      ]) {
+        if (data) panel.append(el("h3", {}, label), el("pre", {}, JSON.stringify(data, null, 2)));
+      }
+      if (!panel.children.length) panel.append(el("p", { class: "muted" }, "无安全或监视记录。"));
+      return panel;
+    }
+    for (const [label, data] of [
+      ["知识快照", model.knowledge || null],
+      ["读数", Array.isArray(model.measurements) && model.measurements.length ? model.measurements : null],
+      ["瞬态采样", Array.isArray(model.transient_captures) && model.transient_captures.length ? model.transient_captures : null],
+      ["选支证据", Array.isArray(model.selection_evidence) && model.selection_evidence.length ? model.selection_evidence : null],
+      ["建议", Array.isArray(model.suggestions) && model.suggestions.length ? model.suggestions : null],
+      ["经验候选", Array.isArray(model.experience_candidates) && model.experience_candidates.length ? model.experience_candidates : null],
+      ["维测指标", model.metrics || null],
+    ]) {
+      if (data) panel.append(el("h3", {}, label), el("pre", {}, JSON.stringify(data, null, 2)));
+    }
+    if (!panel.children.length) panel.append(el("p", { class: "muted" }, "无知识、读数或选支记录。"));
+    return panel;
+  }
+  function renderWorkbench(view) {
+    const box = $("workbench");
+    if (!box) return;
+    box.hidden = false;
+    const bar = el("div", { class: "wb-bar" },
+      el("h2", {}, "只读证据工作台"),
+      el("span", { class: "pill" }, "verify=" + (view.verify || "delta")));
+    if (view.has_report_html) {
+      bar.append(el("a", {
+        class: "btn-link",
+        href: "/runs/" + encodeURIComponent(view.run_id) + "/report.html?token=" + encodeURIComponent(TOKEN),
+        target: "_blank",
+        rel: "noopener noreferrer",
+      }, "打开离线报告 (report.html)"));
+    }
+    if (view.has_diagnostic_report_html) {
+      bar.append(el("a", {
+        class: "btn-link",
+        href: "/runs/" + encodeURIComponent(view.run_id) + "/report.html?kind=diagnostic&token=" + encodeURIComponent(TOKEN),
+        target: "_blank",
+        rel: "noopener noreferrer",
+      }, "打开诊断报告 (diagnostic_report.html)"));
+    }
+    const verifyBtn = el("button", { type: "button" }, "深度校验 (verify=full)");
+    verifyBtn.addEventListener("click", () => loadView(view.run_id, "full"));
+    bar.append(verifyBtn);
+
+    const galleryEntries = view.model && Array.isArray(view.model.evidence) ? view.model.evidence : [];
+    const tabBar = el("div", { class: "wb-tabs", role: "tablist", "aria-label": "工作台视图分区" });
+    for (const [id, label] of TABS) {
+      const tb = el("button", {
+        type: "button",
+        class: "wb-tab",
+        role: "tab",
+        "aria-selected": String(activeTab === id),
+      }, label);
+      tb.addEventListener("click", () => { activeTab = id; renderWorkbench(view); });
+      tabBar.append(tb);
+    }
+    const kids = [bar, el("h3", {}, "关键点结论依据截图"), renderGallery(view.run_id, galleryEntries), tabBar, renderTabPanel(view, activeTab)];
+    box.replaceChildren(...kids);
+  }
+  async function loadView(runId, verify = "delta") {
+    const box = $("workbench");
+    if (!box || !runId) return;
+    if (activeRun !== runId) {
+      activeRun = runId;
+      activeTab = "overview";
+    }
+    if (viewAbort) viewAbort.abort();
+    const ctrl = new AbortController();
+    viewAbort = ctrl;
+    const gen = ++viewGen;
+    box.hidden = false;
+    if (!currentView || currentView.run_id !== runId || verify === "full") {
+      box.replaceChildren(el("p", { class: "muted" }, `正在加载工作台视图 ${runId}（verify=${verify}）…`));
+    }
+    try {
+      const q = verify === "full" ? "?verify=full" : "";
+      const v = await wbApi("/api/runs/" + encodeURIComponent(runId) + "/view" + q, ctrl.signal);
+      if (gen !== viewGen || activeRun !== runId) return;
+      currentView = v;
+      renderWorkbench(v);
+    } catch (e) {
+      if (ctrl.signal.aborted || gen !== viewGen) return;
+      box.replaceChildren(el("p", { class: "wb-badge-bad" }, "工作台视图读取失败：" + e.message));
+    }
+  }
+  if ($("runs")) {
+    $("runs").addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-id]") : null;
+      if (btn && btn.dataset.id) loadView(btn.dataset.id, "delta");
+    });
+  }
+
+  async function pollHandoffs() {
+    if (handoffsPending) return;
+    handoffsPending = true;
+    try {
+      const d = await wbApi("/api/handoffs");
+      const count = Number(d.pending_count || 0);
+      if ($("p-handoff-count")) $("p-handoff-count").textContent = String(count);
+      if ($("p-handoffs")) $("p-handoffs").setAttribute("data-pending", String(count > 0));
+      if ($("handoffs-dir")) $("handoffs-dir").textContent = d.runs_dir ? "runs_dir: " + d.runs_dir : "";
+      const items = Array.isArray(d.handoffs) ? d.handoffs : [];
+      const errs = Array.isArray(d.read_errors) ? d.read_errors : [];
+      const errNote = errs.length
+        ? ` 读取异常（${errs.length} 项：${errs.map((x) => `${x.source}:${x.reason}`).join("；")}）。`
+        : "";
+      if ($("handoffs-status")) {
+        const base = items.length
+          ? `共 ${items.length} 条记录，其中 ${count} 条待处理（只读视图，claim/resolve 操作将在后续版本提供）。`
+          : "当前无人工交接记录。";
+        $("handoffs-status").textContent = base + errNote;
+      }
+      if ($("handoffs-list")) {
+        $("handoffs-list").replaceChildren(...items.map((it) => {
+          const rec = (it.source && it.source.record) || "—";
+          const claimTxt = it.claim === "claimed" ? "已领取" : (it.claim === "invalid" ? "领取标记异常" : "未领取");
+          const resTxt = it.resolved && it.resolved.resolution ? " · 已处理：" + it.resolved.resolution : "";
+          return el("div", { class: "handoff-item" },
+            el("div", { class: "handoff-head" },
+              el("code", {}, String(it.event_id || "").slice(0, 12)),
+              el("span", { class: "chip" }, claimTxt + resTxt),
+              el("span", { class: "muted" }, "源记录：" + rec)),
+            el("div", { class: "handoff-msg" }, it.display_message || "源记录已缺失，请核对运行目录"));
+        }));
+      }
+    } catch (e) {
+      if ($("handoffs-status")) $("handoffs-status").textContent = "人工交接队列读取失败：" + e.message;
+    } finally {
+      handoffsPending = false;
+    }
+  }
+  if ($("p-handoffs")) {
+    $("p-handoffs").addEventListener("click", () => {
+      const tray = $("handoffs-tray");
+      if (!tray) return;
+      tray.hidden = !tray.hidden;
+      $("p-handoffs").setAttribute("aria-expanded", String(!tray.hidden));
+      if (!tray.hidden) pollHandoffs();
+    });
+  }
+  if ($("handoffs-refresh")) $("handoffs-refresh").addEventListener("click", pollHandoffs);
+  pollHandoffs();
+  setInterval(() => { if (!document.hidden) pollHandoffs(); }, 10000);
 })();
 </script>
 </body>

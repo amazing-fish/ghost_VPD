@@ -1217,12 +1217,14 @@ def cmd_console(ws: Workspace, a) -> dict:
     if not is_loopback(a.host):  # 先校验，避免连上设备、起了帧流才报错
         raise ValueError(f"控制台只允许绑定 127.0.0.1 或 localhost，拒绝 {a.host}")
     spec = None if a.no_device else (a.device or ws.config.get("device"))
-    if spec and not spec.startswith("hdc:"):
-        raise ValueError("控制台只支持真机 hdc:<serial>；回放 world 请用 run/observe")
-    store = RunStore(ws.runs_dir, kind="console")
+    if spec and spec.startswith("replay:"):
+        raise ValueError("控制台不支持回放设备 replay:<world>；回放 world 请用 run/observe")
     device = ws.device(spec) if spec else None
-    if device is not None and not device.serial:
-        raise ValueError("hdc list targets 没有设备")
+    if device is not None and not callable(getattr(device, "snapshot", None)):
+        raise ValueError(f"设备后端 {getattr(device, 'kind', spec)} 未提供 snapshot 能力，无法接入控制台")
+    if device is not None and not getattr(device, "serial", None):
+        raise ValueError(f"设备后端 {getattr(device, 'kind', spec)} 未检测到在线设备")
+    store = RunStore(ws.runs_dir, kind="console")
     console = Console(device, store, ws.runs_dir, source=a.source, allow_input=not a.view_only,
                       max_fps=a.max_fps, keep_awake_min=a.keep_awake)
 
