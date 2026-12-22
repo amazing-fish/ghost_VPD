@@ -1,7 +1,7 @@
 # ghost_VPD Issues 全量重整总台账（替代旧伞状单 #65 / #80）
 
-> 更新基线：`main` @ [`debff5c5`](https://github.com/amazing-fish/ghost_VPD/commit/debff5c529dcfbad9fe36914a108eb2643707269)（PR #337 已合入主干；配套收敛治理与结构熵棘轮见 [`CONVERGENCE_GOVERNANCE.md`](CONVERGENCE_GOVERNANCE.md)）
-> 治理原则：单一问题单一边界、实机复验 PASS 即关单、废除长评论伞状跟踪单；所有 **19 条开放 Issue** 按 **Track 1 已合代码待验关（7）/ Track 1+1.5 关键路径主单（2）/ Track 3 暂缓与待裁定（4）/ 显式冻结 Stop-Doing（6）** 四队列纳管。
+> 最新主干对账：`main` @ [`b67ddb1`](https://github.com/amazing-fish/ghost_VPD/commit/b67ddb1919b90f027843ee3eba69b2701588f26e)（PR `#389` + `#391–#396` 已合入，当前共 **22 条开放 Issue**，含 **5 条活跃 v0.4 验收/阻断单** `#390/#343/#376/#377/#344`，详见文末第 8 节；配套收敛治理见 [`CONVERGENCE_GOVERNANCE.md`](CONVERGENCE_GOVERNANCE.md)）
+> 初始重整基线：`main` @ [`debff5c5`](https://github.com/amazing-fish/ghost_VPD/commit/debff5c529dcfbad9fe36914a108eb2643707269)（PR `#337`，19 条开放 Issue 按四队列纳管；下方各节按时间顺序保留历次增量对账）。
 
 ## 一、重整前后盘点摘要
 
@@ -145,3 +145,15 @@
   - `W0-DEC-2`：[`#343`](https://github.com/amazing-fish/ghost_VPD/issues/343)（启境等 Image 型车名）明确列为 **v0.4 已知限制、排入 v0.5**；[`#64`](https://github.com/amazing-fish/ghost_VPD/issues/64)（未登录冷启验关）不阻塞 v0.4 发版。
   - `W0-DEC-3`：`SKILL.md` 版本号待 Wave 1 真机收口切 v0.4 tag 时统一升版；离线 HTML 维持原图内联保真。
 - **Wave 1 (`B1` 10 行) 云端建档就绪、待实机执行后再签字晋级**：[PR #388](https://github.com/amazing-fish/ghost_VPD/pull/388)（[`1d95d97d`](https://github.com/amazing-fish/ghost_VPD/commit/1d95d97d7fac25127929775382de45678cc352ec)）已合入 `TC-QK-250~258` + `TC-QK-242` 套件与 8 条 `unconfirmed` 候选判据（关联 [`#136`](https://github.com/amazing-fish/ghost_VPD/issues/136)），按维护者「其他先等实机执行」指示暂不预签判据或预晋级。
+
+### 8. 2026-12-22 主干增量对账（锚定 `main @ b67ddb1`，PR `#389` + `#391–#396`）
+
+- **最新主干基线与关键指标**：
+  - **HEAD**：[`b67ddb1`](https://github.com/amazing-fish/ghost_VPD/commit/b67ddb1919b90f027843ee3eba69b2701588f26e)（合入 [PR #389](https://github.com/amazing-fish/ghost_VPD/pull/389) `observe/act` 保活、[PR #391](https://github.com/amazing-fish/ghost_VPD/pull/391) 安全与证据完整性加固、[PR #392](https://github.com/amazing-fish/ghost_VPD/pull/392) D4 套件分级熔断、[PR #393](https://github.com/amazing-fish/ghost_VPD/pull/393) `PR-W1` `report_model.py` 单源 MD/HTML 同构、[PR #394](https://github.com/amazing-fish/ghost_VPD/pull/394) `PR-W2` Console 只读工作台、[PR #395](https://github.com/amazing-fish/ghost_VPD/pull/395) `motor_hm` `module:ability` 启动拆分与展开态 `obs-0009` `qk_car_select`、[PR #396](https://github.com/amazing-fish/ghost_VPD/pull/396) 全量 CI 回归修复/HDC 与 Console 加固/损坏观测回退保留/纯 Image `_confirm_car` VIN 重验）。
+  - **资产与覆盖盘点**：全库 **52 条用例**（`13` `regression`、`30` `draft`、`9` `exploration_record`）；业务回归 **`11/32`**（`business_k89_map = 9/10`、`business_vpd_core = 2/22`）+ `framework_smoke = 2/10`；`capability_adopted = 12/52`；十月 OneBox 基线 **150 行**。
+  - **结构熵棘轮（`audit_entropy.py --check-ratchet`）**：`engine=55 files / 25821 LOC | SCCs=0 (0 modules) | deferred_internal=43 (all=80) | app_literals=20 | screen_literals=0 | cap_adopted=12/52 | dead_configs=0`（全部通过）。
+  - **开放 Issue 总量**：**22 条开放**，其中 **5 条活跃 v0.4 验收/阻断主单**（[`#390`](https://github.com/amazing-fish/ghost_VPD/issues/390) 验收总单、[`#343`](https://github.com/amazing-fish/ghost_VPD/issues/343)、[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376)、[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)、[`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344)）；[`#254`](https://github.com/amazing-fish/ghost_VPD/issues/254)（WeLink 通知）继续**冻结**，后续归属独立 `welink-local-agent-bridge`。平台路线明确为 **Harmony 优先 → iOS / Android**。
+- **工作机最新真机回执（基于 `3b30904`，`SGT-AL10 / OpenHarmony-7.0.0.130`，`qiankun_hm 2.0.4.100`，`motor_hm 3.0.4.241`）**：
+  - `TC-HM-S01`（PR `#395` `10104001` 启动修复）与 `TC-MOTOR-HM-002` 全流程步骤通过，当前 `pending` 仅因 `K-MOT-001/002` `applies_to` 锁定 `3.0.3.200`（待维护者裁定是否沿 `#335` 先例解除版本锁定）；
+  - K89 文本车名 9/9 在 R2 全通；PR `#394` Console 工作台本机回环联调通过（`snapshot_display` 兜底，`/api/handoffs` 嵌套解析已于 PR `#396` 修复）；
+  - `#390/#343/#376/#377/#344` 保持 OPEN：尚缺折叠屏 `HOP-AL00` 纯 Image 路径真机复验、`TC-QK-230`（4 项基线实机参数）与 `#344` 充电退化卡复验。

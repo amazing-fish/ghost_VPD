@@ -80,11 +80,10 @@ UTF-8 仅在最终 EOF 确实缺少多字节序列后续字节时按截断处理
 已解码前缀只用于留证，不能被当作完成事件或步骤详情。其他 UTF-8 错误，以及已终止或中间记录损坏仍报错。
 这只明确读证据的边界，不自动修复日志、不改变会话续写阻塞，也不证明设备动作已经发生或未发生。
 
-每次轮询都读取全部已缓存的原始字节（包括未终止末行）并验证 SHA-256，不依赖时间戳变化才检查。
-只有前缀一致才复用已解析进度、增量解析追加记录；文件标识改变、截断或前缀不一致时重建全部累计状态。
-因此同 inode 的增长式覆盖、中部修改、等长且保留时间戳的稳定重写也不会静默沿用旧结论。
+每次轮询默认采用 **`verify=delta`（PR `#394` / `PR-W2`）**：验证已缓存前缀的首尾各 4 KiB 锚点 SHA-256（小文件 `≤ 8 KiB` 等价全前缀校验），一致则复用已解析进度并增量解析新增字节（`O(delta)`）；显式传 `?verify=full` 时回退为逐字节全前缀 SHA-256 校验（`O(N)`），发现文件标识改变、截断或锚点/哈希不一致即重建全部累计状态。
+因此常规轮询避免对大日志重复全量读盘，同时可通过 `?verify=full` 按需执行完整前缀复核。
 
-每次扫描预检并拒绝非普通文件，再打开文件，用同一描述符确认类型、身份和初始长度，只读取该长度内的字节。
+每次扫描预检并拒绝非普通文件及运行目录内的符号链接/重解析点（`list_runs()` / `detail()` / `events.jsonl` / `report.md` 均受 `safe_rel_evidence_path` 防护，PR `#396`），再打开文件，用同一描述符确认类型、身份和初始长度，只读取该长度内的字节。
 路径预检不消除检查与打开间的竞态，不能当作抵抗特殊文件恶意替换的安全边界。
 打开后用文件标识和大小核对路径仍指向该描述符；读取前后的描述符、路径各自比较身份、大小、mtime 和 ctime。
 时间戳不跨 API 比较：Windows CPython 3.12 的路径 stat 将 ctime 设为创建时间，而描述符 fstat 返回变更时间，
@@ -93,7 +92,7 @@ UTF-8 仅在最终 EOF 确实缺少多字节序列后续字节时按截断处理
 失败候选不覆盖上次已验证的内部缓存，下次稳定读取仍可验证前缀并增量恢复；不会拿旧缓存冒充本次成功。
 持续写入的大文件可能连续多次显示未知，直到一次读取期间稳定。
 
-这里仅 JSON 解析是增量的：每次扫描都有 O(N) 旧前缀读取与哈希开销，未变文件也一样；
+默认 `verify=delta` 仅校验首尾 4 KiB 锚点并增量解析新字节，未重读中间字节时会清空全前缀 digest，后续 `?verify=full` 将强制全扫；
 单次详情请求只扫描事件文件一次，摘要、尾部和读取错误共用锁内保存的独立观察，
 不受随后其他请求更新内部缓存影响。成功读取的 `updated` 来自该次扫描记录的日志时间；
 日志缺失或读取失败时仍以可读的文件或目录时间兜底，不因此恢复进度可信性。
@@ -108,6 +107,16 @@ run 类型的诊断文件按需最多校验一次，报告只检查是否存在�
 这不是原证据的真实性/篡改认证或进程心跳机制。
 非标准 JSON 数值（NaN/Infinity）、不能转为 UTF-8 的字符串、无效条件/覆盖行也按坏记录隔离，
 不把文件内容或底层系统错误直接插入页面。真实执行器的对象步骤计划和历史字符串计划均兼容。
+
+## 只读工作台路由、帧源扩展与安全边界（PR `#394` / `#396`）
+
+- **设备/工作区作用域**：`vpdtest console` 是设备与工作区（`runs/`）级只读监控入口，**不接受 `--app` 参数**（传 `--app` 返回退出码 3 `UsageError`）；支持通过 `console/frames.py` 的 `FRAME_SOURCE_FACTORIES` 按设备后端（Harmony 优先，后续扩展 iOS/Android）注册帧流实现，未注册或缺少可选 `hmdriver2==1.4.3` 时自动回退 `snapshot_display`。
+- **只读工作台路由**（均严格绑定 `127.0.0.1` / `localhost` 与 Host 校验）：
+  - `GET /api/runs/<id>/view[?verify=delta|full]`（要求 `X-VPD-Token` 请求头）：返回由 `report_model.py` 生成的统一只读视图模型（概览/横幅、断言/覆盖、步骤/清理、安全/监视、知识/读数/选支、事件尾行）；
+  - `GET /api/runs/<id>/obs/<obs_id>/screen[?child=<run_id>]`：白名单仅放行 `verdict_evidence` / `last_evidence` 关键点截图（拒绝非关键点观测、越界路径与符号链接，上限 16 MiB）；
+  - `GET /runs/<id>/report.html[?kind=report|diagnostic]`：离线单文件报告经严格沙箱 CSP（`sandbox allow-scripts`，无 `allow-same-origin`，`frame-ancestors 'none'`）提供查阅；
+  - `GET /api/handoffs`（要求 `X-VPD-Token` 请求头，严格只读）：列出 `runs/.human-handoffs/` 领取与处理状态，并解析源记录顶层 `action_required`、嵌套 `verdict.action_required`、`suite_action_required.summary`、布尔 `action_required=true` + `reason` 及对象形态 `case.id`/`case.title`（PR `#396`）；`claim`/`resolve` 写操作留待 `PR-W3`。
+- **Token 与流安全加固（PR `#396`）**：页面两个内联脚本捕获 `?token=` 后立即调用 `history.replaceState(null, "", "/")` 从地址栏与历史记录清除 token；`/stream` MJPEG 响应补齐 `Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` 与 `Content-Security-Policy: frame-ancestors 'none'`。
 
 ## 捕获到的运行中断诊断
 

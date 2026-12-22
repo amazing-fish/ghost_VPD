@@ -15,9 +15,11 @@
 
    环境阻塞（缺授权、缺密钥、`--env` 不符）时退出码仍为 0、`verdict=blocked`，逐项条件在 `findings[].detail`
    （`key` / `required` / `actual`）里，按它补参数，不要解析 `reason` 原文。
-   `suite` 与 `experience validate` 一旦某次运行要求人工接管，立即暂停剩余计划并退出 2；
-   输出 `completed=false`、`action_required` 与按计划顺序排列的 `not_run`。
-   用例集保留触发接管的 `results` 行；经验验证另用 `handoff` 给出阶段（baseline/trial）、源 run 和 report。
+   `suite` 自 PR `#392`（D4 分级熔断）起按缺陷影响面分级处置，不再因单条独立用例的 `action_required` 立即中断整个套件：
+   - **`case_isolated`**：单条独立用例要求人工核对时，记入 `deferred_handovers`（`suite_action_required.status="deferred"`），其余独立用例继续执行（`completed=true`，因含子用例 `results[].action_required` 仍退出 2）；
+   - **`fatal_device`**：单设备触发不可恢复前置/设备故障（如离线、解锁失败、连续非产品工具/环境失败熔断）时，将该设备记入 `halted_devices` 并跳过该设备剩余计划（写入 `not_run`、`completed=false`，退出码 2），其他健康设备继续运行；
+   - **`fatal_suite`**：全套件级致命中断或跨设备熔断时立即停止剩余计划、`completed=false`，退出码 2 并输出 `action_required`、`suite_action_required` 与按计划顺序排列的 `not_run`。
+   `experience validate` 遇人工接管仍立即暂停剩余计划并退出 2，输出 `completed=false`、`action_required`、`not_run` 与 `handoff`（给出阶段 baseline/trial、源 run 和 report）。
    未完成的比较不计改进、不晋级经验；暂停前已成立的回退继续保留为 rejected。
    vpd_entry / route_planning 随已委派VPD任务许可，不为这两类反复询问或补 `--authorize`；
    run 的 `authorization_sources` 与会话 authorization事件的 `grant_sources` 区分 task_policy / explicit。
@@ -91,7 +93,7 @@ CI 或无人值守执行时不需要 Agent：`.\vpdtest.ps1 suite motor_hm_smoke
    保留未明状态，不自动重发。该机制只协调使用同一 runs 目录的消费者。
 3. 领取只记录本机分工。宿主在原获准渠道说明设备、APP、步骤、需要人做的动作与本机证据引用，
    记录渠道提交结果和可用回执。工作机仅通过既有 Issue 提交必要文字。
-   WeLink 定向提醒须复用外部 bot，使用明确授权的收件对象与形式。发送接口接受请求也不能证明已送达。
+   WeLink 定向提醒（`#254` 当前冻结，后续由外部 `welink-local-agent-bridge` 承接）须复用外部 bot，使用明确授权的收件对象与形式。发送接口接受请求也不能证明已送达。
    本命令不调用发送器，不用默认群，不授予通信或设备操作权限。
 ## HDC 版本号解析
 
@@ -101,13 +103,16 @@ CI 或无人值守执行时不需要 Agent：`.\vpdtest.ps1 suite motor_hm_smoke
 返回未知并给出 `app_version_ambiguous`、`app_version_bundle_mismatch` 或 `app_version_unavailable`。
 它们不是 APP 缺失的证据，也不自动扩大用例适用范围；现场格式仍须在工作机验证。
 
-## Wave 0 交付契约：双态报告、四态截图依据、息屏保活与轻量维测
+## Wave 0 / NK3 交付契约：双态报告、单源视图、只读工作台与息屏保活
 
 1. **息屏保活（`>10min`，W0-DEC-1 已确认）**：`run`、`suite`、`explore` 在 `preflight` 与自动解锁通过后，以及交互式单步命令 `observe`、`act` 在设备处于亮屏解锁态（`require_unlocked=True`，锁屏/熄屏自动 `skipped_locked`）时，默认调用 `keep_awake.ensure_keep_awake()` 将设备熄屏时间覆盖为 **15 分钟（`900000 ms > 10min`）**，已有 `>= target_ms` 且 `> 10min` 覆盖时跳过冗余写；可通过 `--keep-awake MIN` 调整（`0` 关闭）。因实机历史（`#136`）复现 HarmonyOS `power-shell timeout -r` 恢复失败，**默认测试结束后不自动恢复**（`run`/`suite`/`explore` 仅在显式传 `--restore-keep-awake` 时尝试恢复且跳过锁屏瞬态 `10000ms` 回写）。前置失败时不触发，设备不支持时优雅降级并记入 `keep_awake`。
-2. **回归 + 探索双态报告（`report.md` + 离线单文件 `report.html`，W0-DEC-3 已确认）**：
-   - `run`、`suite`、`explore`、`session`（健康日志态）均同步落盘 `report.md` 与零外部 CDN 依赖的 `report.html`，并在 stdout JSON 中返回 `report`、`report_html` 与 `verdict_evidence`。
-   - `verdict_evidence[]` 对 `passed / failed / error / blocked / pending / not_applicable` 统一绑定关键观测与相对截图路径；离线 HTML 暂维持原图 PNG 内联（`<= 4MiB`），单文件拷贝也可离线点开核查（大套件可选缩略图压缩后置 Console 阶段）。白名单扣留（`withheld`）时保留前台包名与 `screen_cover` 诊断路径，不伪造截图。
+2. **单源双态报告（`report_model.py` PR `#393` `PR-W1` + PR `#396`）与 `report-for-human@v2.1.0` 分离**：
+   - `run`、`suite`、`explore`、`session`（健康日志态）与 `diagnostic` 均由 `report_model.py` 单源投影同步落盘 `report.md` 与零外部 CDN 依赖的离线 `report.html`，并在 stdout JSON 中返回 `report`、`report_html` 与 `verdict_evidence`。
+   - `verdict_evidence[]` 对 `passed / failed / error / blocked / pending / not_applicable` 统一绑定关键点观测与相对截图路径；最新观测损坏跳过时显式保留 `fallback_from_corrupt=true` 与 `corrupt_observations_skipped` 并在 MD/HTML 渲染告警横幅（PR `#391` / `#396`）；白名单扣留（`withheld`）时保留前台包名与 `screen_cover` 诊断路径，不伪造截图。
    - 截断尾行会话（`truncated_tail`）上的 `vpdtest session` 严格保持只读，不落盘覆盖文件。
-   - 含截图的本地 `report.html` / `obs/` 仅限工作机本机查阅与归档，**严禁**上传至 GitHub。
-3. **轻量维测预埋（`metrics`）与 v0.4 边界（W0-DEC-2 已确认）**：`run.json`、`suite_summary.json`、`exploration.json`、`session_report.json` 写入 `schema_version=1` 轻量统计（总耗时、分阶段耗时、观测与截图 `ok/withheld/error`、树状态、重试/恢复次数），供后续 Console 维测看板与趋势分析直接消费。对外 v0.4 放行门槛以 Wave 0 真机抽验 + `#376/#344/#377` + `TC-QK-242` v7 + Wave 1 `B1` 为准；`#343`（Image 型特殊车名如启境）列为 v0.4 已知限制转 v0.5，`#64`（未登录冷启验关）不阻塞 v0.4 发布。
+   - **严禁混用与外传红线**：含本地截图的 `report.md` / `report.html` / `obs/` 仅限工作机本机查阅与归档，**严禁上传至 GitHub**，亦**禁止与面向人类决策/跨机交接的 `report-for-human@v2.1.0` HTML 汇报混用**。
+3. **只读工作台（PR `#394` `PR-W2` + PR `#396`）与 v0.4 边界（W0-DEC-2 已确认）**：
+   - Console 已落地 `PR-W2` 只读工作台（`verify=delta` 默认首尾 4 KiB 锚点、`/api/runs/<id>/view`、关键点 `/obs/<obs_id>/screen`、沙箱 CSP `/runs/<id>/report.html`、只读 `/api/handoffs`、`FRAME_SOURCE_FACTORIES` 与 URL token 清除）；`/api/handoffs` 写操作（claim/resolve）与 `/api/input` 策略联锁后置 `PR-W3`（v0.5）。
+   - `run.json`、`suite_summary.json`、`exploration.json`、`session_report.json` 写入 `schema_version=1` 轻量 `metrics`（含非零 `corrupt_observations`）。
+   - 对外 v0.4 放行门槛以 `#390` 验收闭环（`#376/#344/#377` + `TC-QK-242` v7 + Wave 1 `B1` + `TC-HM-S01`/`TC-MOTOR-HM-002` 冒烟）为准；`#343`（Image 型特殊车名如启境）已在 PR `#395` 补齐 `obs-0009` 展开态 `qk_car_select` 分支并在 PR `#396` 补齐纯 Image `_confirm_car` 重开列表 VIN 核验，待折叠屏真机复验后视回执收口（未复验前不宣称真机闭环）；`#64` 不阻塞 v0.4 发布。
 
