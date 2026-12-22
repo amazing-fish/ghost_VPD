@@ -1577,8 +1577,9 @@ class Executor:
                 status = "environment_blocked"
                 env_block_reason = env_blocks[0]["desc"]
                 break
-            if any(i["class"] == "blocking" for i in page.get("interrupts", [])):
-                status = "interrupted"  # 需要人工处理的中断（例如安全码）：不等超时，也不自动处理
+            if any(i["class"] == "blocking" or (i["class"] == "environment_block" and i.get("review") != "reviewed")
+                   for i in page.get("interrupts", [])):
+                status = "interrupted"  # 需要人工处理的中断（例如安全码或未评审环境阻塞）：不等超时，也不自动处理
                 break
             if interval <= 0 or elapsed >= timeout:
                 if page.get("interrupts"):

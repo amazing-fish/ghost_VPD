@@ -342,15 +342,27 @@ def test_e2_classic_tap_and_ensure_state_block_as_environment_without_exit2(ws, 
     assert not run_ens["verdict"].get("action_required")
     assert any("本停车场暂不支持泊车代驾辅助" in (f.get("reason") or "") for f in run_ens["verdict"]["findings"])
 
-    # (e) Unreviewed environment_block falls back to interrupted / requirement_unclear.
+    # (e) Unreviewed environment_block exits immediately on poll #1 as interrupted / requirement_unclear (even with poll_interval > 0).
     states_path = ws.app("qiankun_hm").dir / "states.json"
     sdata = read_json(states_path)
     sdata["interrupts"]["qk_vpd_park_unsupported"]["review"] = "pending"
     write_json(states_path, sdata)
-    run_unrev = runner.run_case(ws, case=tap_case, device_spec=spec)
+    orig_device = ws.device
+
+    def slow_poll_device(spec_arg, **kw):
+        d = orig_device(spec_arg, **kw)
+        d.poll_interval = 0.2
+        return d
+
+    ws.device = slow_poll_device
+    try:
+        run_unrev = runner.run_case(ws, case=tap_case, device_spec=spec)
+    finally:
+        ws.device = orig_device
     s2_unrev = next(s for s in run_unrev["steps"] if s["step_id"] == "S2")
     assert s2_unrev["final_status"] == "interrupted"
     assert s2_unrev["attribution"] == "requirement_unclear"
+    assert s2_unrev["attempts"][0]["post"]["polls"] == 1
 
 
 def test_e2_enter_vpd_capability_and_vpd_ready_block_as_environment(ws, tmp_path):
