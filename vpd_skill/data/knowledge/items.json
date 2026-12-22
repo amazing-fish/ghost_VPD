@@ -1259,8 +1259,7 @@
         "selected_on_tap": true
       },
       "applies_to": {
-        "app": "motor_hm",
-        "app_version": "3.0.3.200"
+        "app": "motor_hm"
       },
       "source": {
         "type": "repo_code",
@@ -1297,8 +1296,7 @@
         "logout_entry": "退出登录"
       },
       "applies_to": {
-        "app": "motor_hm",
-        "app_version": "3.0.3.200"
+        "app": "motor_hm"
       },
       "source": {
         "type": "repo_code",
@@ -3048,7 +3046,6 @@
       },
       "applies_to": {
         "app": "qiankun_hm",
-        "app_version": "1.0.26.100",
         "device_form": "bar"
       },
       "source": {

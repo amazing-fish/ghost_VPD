@@ -31,7 +31,7 @@ def _runner(ws):
 
 def test_drift_adaptation_creates_traceable_candidate(ws):
     _confirm(ws, "K-MOT-001", "K-MOT-002")
-    run = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT)
+    run = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT, propose=True)
     assert run["verdict"]["verdict"] == "passed" and run["verdict"]["adapted"]
     s2 = next(s for s in run["steps"] if s["step_id"] == "S2")
     assert s2["outcome"] == "passed_after_adaptation"
@@ -46,13 +46,13 @@ def test_drift_adaptation_creates_traceable_candidate(ws):
     assert ev["run_id"] == run["run_id"] and ev["step"] == "S2"
     assert (ws.runs_dir / ev["run_id"] / "obs" / ev["obs"] / "observation.json").exists()
     # 同样的经验再次出现只追加证据，不重复建候选
-    run2 = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT)
+    run2 = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT, propose=True)
     assert run2["experience_candidates"] == [] and len(xs.get(item["id"])["evidence"]) == 2
 
 
 def test_validate_adopt_and_rollback(ws):
     _confirm(ws, "K-MOT-001", "K-MOT-002", "K-MOT-003")
-    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT)["experience_candidates"][0]
+    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT, propose=True)["experience_candidates"][0]
     xs = ExperienceStore(ws.root, "motor_hm")
     with pytest.raises(PermissionError):
         xs.adopt(xid)  # 未验证不能采纳
@@ -74,7 +74,7 @@ def test_validate_adopt_and_rollback(ws):
 
 def test_origin_case_only_is_not_enough(ws):
     _confirm(ws, "K-MOT-001", "K-MOT-002")
-    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT)["experience_candidates"][0]
+    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT, propose=True)["experience_candidates"][0]
     xs = ExperienceStore(ws.root, "motor_hm")
     res = xs.validate(xid, ["TC-MOTOR-HM-001"], [DRIFT], _runner(ws))
     assert res["status"] == "candidate" and "覆盖不足" in res["reason"]
@@ -82,7 +82,7 @@ def test_origin_case_only_is_not_enough(ws):
 
 def test_regression_rejects_candidate(ws):
     _confirm(ws, "K-MOT-001", "K-MOT-002")
-    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT)["experience_candidates"][0]
+    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT, propose=True)["experience_candidates"][0]
     xs = ExperienceStore(ws.root, "motor_hm")
 
     def fake(cid, dev, overlay):  # 试验组在某用例上变差 → 必须拒绝
@@ -97,7 +97,7 @@ def test_regression_rejects_candidate(ws):
 
 def test_trial_that_turns_product_failure_into_block_is_rejected(ws):
     _confirm(ws, "K-MOT-001", "K-MOT-002")
-    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT)["experience_candidates"][0]
+    xid = run_case(ws, "TC-MOTOR-HM-001", device_spec=DRIFT, propose=True)["experience_candidates"][0]
     xs = ExperienceStore(ws.root, "motor_hm")
 
     def fake(cid, dev, overlay):  # 基线在 002 上判出产品失败，试验组改成了阻塞：缺陷被藏到工具问题后面

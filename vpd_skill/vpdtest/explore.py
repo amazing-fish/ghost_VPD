@@ -113,7 +113,7 @@ def explore(ws: Workspace, app_id: str, start: str, device_spec: Optional[str], 
     started = now_iso()
     store = RunStore(ws.runs_dir, kind="explore")
     device = ws.device(device_spec, state_path=store.dir / "replay_state.json")
-    ctx = RunContext(ws, app, device, store, ExperienceStore(ws.root, app_id).overlay(), mode="explore")
+    ctx = RunContext(ws, app, device, store, ExperienceStore(ws.root, app_id, runs_dir=ws.runs_dir).overlay(), mode="explore")
     ctx.policy.max_actions_per_run = min(budget, ctx.policy.max_actions_per_run)
     ex = Executor(ctx)
     exp = {"run_id": store.run_id, "app": app_id, "start": start, "goal": goal, "budget": budget,

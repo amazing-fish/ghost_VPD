@@ -81,7 +81,7 @@ def cleanup_dispatch_owned(steps: list, owner: str) -> bool:
 
 
 def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] = None, device_spec: Optional[str] = None,
-             overlay=None, env: Optional[dict] = None, run_id: Optional[str] = None, propose: bool = True,
+             overlay=None, env: Optional[dict] = None, run_id: Optional[str] = None, propose: bool = False,
              authorize: Optional[list] = None, supervisor: Optional[str] = None, require_asset_review: bool = False,
              runtime_values: Optional[dict] = None, keep_awake_min: Optional[float] = DEFAULT_KEEP_AWAKE_MIN,
              restore_screen_off: bool = False) -> dict:
@@ -110,7 +110,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         diagnostic.phase = "device"
         spec = device_spec or ws.config.get("device")
         device = ws.device(spec, state_path=store.dir / "replay_state.json")
-        xstore = ExperienceStore(ws.root, app.id)
+        xstore = ExperienceStore(ws.root, app.id, runs_dir=ws.runs_dir)
         overlay = overlay or xstore.overlay()
         diagnostic.phase = "context"
         ctx = RunContext(ws, app, device, store, overlay, mode="regression", policy=policy,
@@ -487,19 +487,30 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         try:
             run["experience_candidates"] = [c["id"] for c in xstore.propose_from_run(run)] if propose else []
         except (Exception, KeyboardInterrupt) as error:
-            # Core evidence is complete; proposal may already have written candidates.
-            # Keep product findings and their chronology, but never qualify this as
-            # a successful execution or let secondary persistence mask the cause.
+            # Core evidence and completed product verdict are already finalized before optional
+            # experience proposing. Preserve completed passed/failed verdicts instead of
+            # overwriting them to "error", record structured experience_error, persist reports
+            # independently, and re-raise so callers/CLI never silently swallow the fault.
             try:
                 run["finished"] = now_iso()
                 failure = {"kind": "experience", "result": "error", "attribution": "tool",
                            "stage": "experience", "error_class": type(error).__name__,
                            "reason": "经验候选生成未完成，候选可能部分写入；核心产品结论保留"}
-                verdict["findings"].append(failure)
-                verdict["execution"]["errors"].append(failure)
-                verdict["execution"]["status"] = "error"
-                verdict.update(verdict="error", label=LABEL["error"], attribution="tool",
-                               attribution_label=ATTR_LABEL["tool"])
+                run["experience_error"] = {
+                    "stage": "experience",
+                    "error_class": type(error).__name__,
+                    "reason": failure["reason"],
+                }
+                completed_product_verdict = (
+                    verdict.get("verdict") in ("passed", "failed")
+                    and not (verdict.get("execution") or {}).get("errors")
+                )
+                if not completed_product_verdict:
+                    verdict["findings"].append(failure)
+                    verdict["execution"]["errors"].append(failure)
+                    verdict["execution"]["status"] = "error"
+                    verdict.update(verdict="error", label=LABEL["error"], attribution="tool",
+                                   attribution_label=ATTR_LABEL["tool"])
                 run["verdict_evidence"] = collect_run_verdict_evidence(run, store.dir)
                 phase_ms["total"] = (time.monotonic() - t_run_start) * 1000.0
                 run["metrics"] = collect_run_metrics(run, store.dir, phase_ms=phase_ms)
@@ -516,6 +527,10 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                     pass
                 try:
                     (store.dir / "report.html").write_text(render_run_html(run, store.dir), encoding="utf-8")
+                except (Exception, KeyboardInterrupt):
+                    pass
+                try:
+                    store.event("experience_error", stage="experience", error_class=type(error).__name__)
                 except (Exception, KeyboardInterrupt):
                     pass
             raise

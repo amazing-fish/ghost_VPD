@@ -48,6 +48,10 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--device")
     u.add_argument("--lock-secret",
                    help="用哪个 secrets 键的 PIN（只传键名，如 LOCK_PIN_TEST；不接受 PIN 本身）")
+    u.add_argument("--status", action="store_true",
+                   help="只读查看该设备的 unlock-guard 状态，不连接或操作设备")
+    u.add_argument("--clear-guard", action="store_true",
+                   help="人工核对后显式清除该设备卡住的 unlock-guard 文件，不连接或操作设备")
 
     lg = sub.add_parser("login", help="单命令原子账号密码登录（仅接受 secrets 键名，不接受明文；遇短信/安全码原地停下交接）")
     lg.add_argument("--app", default="qiankun_hm")
@@ -166,6 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="开始测试后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
     r.add_argument("--restore-keep-awake", action="store_true",
                    help="测试结束时尝试恢复覆盖前的熄屏时间（默认保持至自动超时，避免连续命令间隙锁屏）")
+    r.add_argument("--propose", action="store_true",
+                   help="运行完成后将定位/等待经验候选写入 runs/.experience-candidates/（默认关闭，不污染 data/experience/）")
     r.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
 
     s = sub.add_parser("suite", help="执行用例集并产出双态汇总报告（MD+HTML）")
@@ -178,6 +184,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="开始套件后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
     s.add_argument("--restore-keep-awake", action="store_true",
                    help="套件结束时尝试恢复覆盖前的熄屏时间")
+    s.add_argument("--propose", action="store_true",
+                   help="套件内每条用例完成后将经验候选写入 runs/.experience-candidates/（默认关闭）")
     s.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
 
     e = sub.add_parser("explore", help="在允许的页面、动作和预算内探索并产出双态报告（MD+HTML）")

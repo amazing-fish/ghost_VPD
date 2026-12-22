@@ -37,7 +37,7 @@ def rig(tmp_path, monkeypatch):
 def fault(rig, monkeypatch, kind):
     xs = experience.ExperienceStore(rig[0].root, 'motor_hm')
     if kind in ('corrupt', 'disabled'):
-        xs.dir.mkdir(parents=True, exist_ok=True)
+        xs.items_path.parent.mkdir(parents=True, exist_ok=True)
         xs.items_path.write_text('{synthetic malformed candidates', encoding='utf-8')
     elif kind == 'candidate':
         original = experience.write_json
@@ -78,7 +78,7 @@ def test_cli_preserves_core_and_error_qualification(rig, monkeypatch, product, k
         write_json(ws.case_path(NAV_CASE), case)
     xs = fault(rig, monkeypatch, kind)
     before, errors = capture(monkeypatch)
-    assert cli.main(['--workspace', str(ws.root), 'run', NAV_CASE, '--device', spec, '--record-replay']) == 3
+    assert cli.main(['--workspace', str(ws.root), 'run', NAV_CASE, '--device', spec, '--propose', '--record-replay']) == 3
     assert len(before) == len(errors) == 1
     d = Path(errors[0].run_diagnostic['dir'])
     run = read_json(d / 'run.json')
@@ -88,23 +88,27 @@ def test_cli_preserves_core_and_error_qualification(rig, monkeypatch, product, k
     for key in ('coverage', 'failure_signature', 'first_anomaly', 'product_failed', 'alerts', 'not_verified'):
         assert run['verdict'][key] == before[0]['verdict'][key]
     assert len(run['steps']) == 4 and len(list((d / 'obs').iterdir())) == 17
-    assert run['verdict']['verdict'] == 'error'
-    assert run['verdict']['execution']['status'] == 'error'
-    assert run['verdict']['execution']['errors'][-1]['stage'] == 'experience'
+    # B1: completed passed/failed verdicts are preserved instead of overwritten to 'error'.
+    assert run['verdict']['verdict'] == product
+    assert run['verdict']['execution']['status'] == 'completed'
+    assert run['experience_error']['stage'] == 'experience'
+    assert '经验候选生成未完成' in run['experience_error']['reason']
+    assert run['experience_error']['error_class'] == type(errors[0]).__name__
     assert 'experience_candidates' not in run  # Unknown, not an asserted empty/complete list.
+    assert 'synthetic candidate-only fault' not in str(run)
     report = (d / 'report.md').read_text(encoding='utf-8')
     assert '经验候选生成未完成' in report and '可能部分写入' in report
     assert 'synthetic candidate-only fault' not in report
+    report_html = (d / 'report.html').read_text(encoding='utf-8')
+    assert '经验候选生成未完成' in report_html and 'synthetic candidate-only fault' not in report_html
     assert errors[0].run_diagnostic['phase'] == 'experience'
-    assert not any(e['event'] == 'run_end' for e in read_jsonl(d / 'events.jsonl'))
+    events = read_jsonl(d / 'events.jsonl')
+    assert any(e['event'] == 'experience_error' for e in events)
+    assert not any(e['event'] == 'run_end' for e in events)
     assert not ws.load_case(NAV_CASE).get('replays')
+    assert not xs.committed_items_path.exists()
     if kind == 'ledger':
         assert read_json(xs.items_path)['items']
-    # Explicit manual recording is allowed, but cannot establish qualification.
-    record_replay(ws, NAV_CASE, run)
-    case = record_replay(ws, NAV_CASE, {**run, 'run_id': run['run_id'] + '-second'})
-    assert all(has_execution_error(row) for row in case['replays'])
-    assert not replay_basis(case, run['case']['deps'])['ok']
 
 
 @pytest.mark.parametrize('secondary', [None, 'json', 'render', 'report'])
@@ -138,7 +142,7 @@ def test_original_error_and_independent_saves(rig, monkeypatch, secondary, error
             return original_write(self, *args, **kw)
         monkeypatch.setattr(Path, 'write_text', fail_report)
     with pytest.raises(error_type) as caught:
-        runner.run_case(ws, NAV_CASE, device_spec=spec)
+        runner.run_case(ws, NAV_CASE, device_spec=spec, propose=True)
     assert caught.value is original
     assert 'fail' in [f.name for f in traceback.extract_tb(original.__traceback__)]
     d = Path(original.run_diagnostic['dir'])
@@ -150,6 +154,8 @@ def test_original_error_and_independent_saves(rig, monkeypatch, secondary, error
         assert run['finished'] == '2099-01-01T00:00:00+00:00' > snapshots[0]['finished']
         assert run['started'] == snapshots[0]['started']
         assert run['steps'] == snapshots[0]['steps']
+        assert run['verdict']['verdict'] == 'passed'
+        assert run['experience_error']['error_class'] == error_type.__name__
         assert 'do not duplicate this payload' not in str(run)
 
 
@@ -158,7 +164,7 @@ def test_cli_cancellation_is_130(rig, monkeypatch):
         raise KeyboardInterrupt()
     monkeypatch.setattr(experience.ExperienceStore, 'propose_from_run', fail)
     ws, spec = rig
-    assert cli.main(['--workspace', str(ws.root), 'run', NAV_CASE, '--device', spec]) == 130
+    assert cli.main(['--workspace', str(ws.root), 'run', NAV_CASE, '--device', spec, '--propose']) == 130
     assert (next(ws.runs_dir.iterdir()) / 'run.json').exists()
 
 
@@ -180,6 +186,7 @@ def test_controls_keep_candidate_contract(rig, monkeypatch, kind):
         items = read_json(xs.items_path)['items']
         assert [item['id'] for item in items] == first['experience_candidates']
         assert all(len(item['evidence']) == 2 for item in items)
+        assert not xs.committed_items_path.exists()
 
 
 def test_suite_does_not_continue_after_proposal(rig, monkeypatch):
@@ -190,7 +197,7 @@ def test_suite_does_not_continue_after_proposal(rig, monkeypatch):
     monkeypatch.setattr(runner, 'require_review', runner.review_status)
     fault(rig, monkeypatch, 'ledger')
     before, errors = capture(monkeypatch)
-    assert cli.main(['--workspace', str(ws.root), 'suite', 'synthetic', '--device', spec]) == 3
+    assert cli.main(['--workspace', str(ws.root), 'suite', 'synthetic', '--device', spec, '--propose']) == 3
     assert len(before) == len(errors) == 1
     suite = next(ws.runs_dir.glob('suite-*'))
     events = read_jsonl(suite / 'events.jsonl')
@@ -233,7 +240,7 @@ def test_preserves_existing_errors_and_alerts(rig, monkeypatch):
     monkeypatch.setattr(runner, 'case_verdict', verdict)
     fault(rig, monkeypatch, 'ledger')
     with pytest.raises(OSError) as error:
-        runner.run_case(ws, NAV_CASE, device_spec=spec)
+        runner.run_case(ws, NAV_CASE, device_spec=spec, propose=True)
     run = read_json(Path(error.value.run_diagnostic['dir']) / 'run.json')
     v = run['verdict']
     assert v['execution']['errors'][:-1] == preserved['execution']['errors']
@@ -256,7 +263,7 @@ def test_delayed_proposal_uses_actual_failure_time(rig, monkeypatch):
         raise RuntimeError('delayed synthetic proposal')
     monkeypatch.setattr(experience.ExperienceStore, 'propose_from_run', fail)
     with pytest.raises(RuntimeError) as error:
-        runner.run_case(ws, NAV_CASE, device_spec=spec)
+        runner.run_case(ws, NAV_CASE, device_spec=spec, propose=True)
     d = Path(error.value.run_diagnostic['dir'])
     run = read_json(d / 'run.json')
     assert captured['before']['finished'] < captured['failure_time'] <= run['finished']
@@ -280,7 +287,7 @@ def test_failure_timestamp_preparation_cannot_replace_proposal_error(rig, monkey
         raise original
     monkeypatch.setattr(experience.ExperienceStore, 'propose_from_run', fail_proposal)
     with pytest.raises(RuntimeError) as caught:
-        runner.run_case(ws, NAV_CASE, device_spec=spec)
+        runner.run_case(ws, NAV_CASE, device_spec=spec, propose=True)
     assert caught.value is original
     assert 'fail_proposal' in [f.name for f in traceback.extract_tb(original.__traceback__)]
     diagnostic = original.run_diagnostic
@@ -295,15 +302,18 @@ def test_failure_timestamp_preparation_cannot_replace_proposal_error(rig, monkey
 def test_preserved_error_interval_resets_overlapping_real_replay(rig, monkeypatch):
     """A healthy run during proposal cannot count as recovery after its failure."""
     import time
+    from conftest import unconfirm
     ws, spec = rig
+    unconfirm(ws, NAV_RULE)
     overlapping = []
     def fail_proposal(self, run):
+        KnowledgeStore(ws.root).confirm(NAV_RULE, reviewer='synthetic-test')
         overlapping.append(runner.run_case(ws, NAV_CASE, device_spec=spec, propose=False))
         time.sleep(0.01)
         raise RuntimeError('proposal failed after overlapping synthetic replay')
     monkeypatch.setattr(experience.ExperienceStore, 'propose_from_run', fail_proposal)
     with pytest.raises(RuntimeError) as error:
-        runner.run_case(ws, NAV_CASE, device_spec=spec)
+        runner.run_case(ws, NAV_CASE, device_spec=spec, propose=True)
     failed = read_json(Path(error.value.run_diagnostic['dir']) / 'run.json')
     time.sleep(0.01)
     later = runner.run_case(ws, NAV_CASE, device_spec=spec, propose=False)

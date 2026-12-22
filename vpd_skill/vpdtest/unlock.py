@@ -1,12 +1,132 @@
 """可复用的设备解锁能力；设备到 secret 名由本地配置指定。"""
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import re
+from typing import Optional
 
 from .dispatch import Dispatcher
 from .devices.harmony_hdc import unlock_swipe_points
 from .util import SecretFormatError, now_iso, resolve_secret_value, sha256_obj, write_json
 from .outcomes import error_attribution
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def unlock_guard_path(runs_dir: Path, device_spec: str) -> Path:
+    if not isinstance(device_spec, str) or not device_spec.strip():
+        raise ValueError("device_spec 必须为非空设备标识")
+    return Path(runs_dir) / f"unlock-guard-{sha256_obj(device_spec)[:12]}.json"
+
+
+def _check_guard_path_safe(runs_dir: Path, guard: Path) -> None:
+    runs_path = Path(runs_dir)
+    if _is_link(runs_path):
+        raise ValueError(f"runs 目录不能是符号链接或 junction：{runs_path}")
+    if _is_link(guard):
+        raise ValueError(f"unlock guard 路径不能是符号链接或 junction：{guard}")
+    if guard.exists() and not guard.is_file():
+        raise ValueError(f"unlock guard 路径不是普通文件：{guard}")
+    if guard.parent.resolve() != runs_path.resolve():
+        raise ValueError(f"unlock guard 路径越出 runs 目录：{guard}")
+
+
+def _read_guard_file(guard: Path) -> tuple[str, Optional[dict], Optional[str]]:
+    try:
+        raw = json.loads(guard.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "missing", None, None
+    except (OSError, ValueError) as exc:
+        return "corrupt", None, type(exc).__name__
+    if not isinstance(raw, dict):
+        return "corrupt", None, "ValueError"
+    return "ok", raw, None
+
+
+def inspect_unlock_guard(runs_dir: Path, device_spec: str) -> dict:
+    """只读检查指定设备的 unlock-guard 状态，绝不连接或操作设备。"""
+    guard = unlock_guard_path(runs_dir, device_spec)
+    _check_guard_path_safe(runs_dir, guard)
+    if not guard.exists():
+        return {
+            "status": "clear",
+            "device": device_spec,
+            "guard_path": str(guard),
+            "exists": False,
+            "guard": None,
+            "cleared": False,
+        }
+    state, data, err_cls = _read_guard_file(guard)
+    if state == "missing":
+        return {
+            "status": "clear",
+            "device": device_spec,
+            "guard_path": str(guard),
+            "exists": False,
+            "guard": None,
+            "cleared": False,
+        }
+    if state == "corrupt":
+        return {
+            "status": "corrupt",
+            "device": device_spec,
+            "guard_path": str(guard),
+            "exists": True,
+            "guard": None,
+            "corrupt": True,
+            "error_class": err_cls,
+            "cleared": False,
+        }
+    return {
+        "status": "guarded",
+        "device": device_spec,
+        "guard_path": str(guard),
+        "exists": True,
+        "guard": data,
+        "cleared": False,
+    }
+
+
+def clear_unlock_guard(runs_dir: Path, device_spec: str) -> dict:
+    """人工核对后显式移除指定设备的 unlock-guard 文件，绝不连接或操作设备。"""
+    guard = unlock_guard_path(runs_dir, device_spec)
+    _check_guard_path_safe(runs_dir, guard)
+    if not guard.exists():
+        return {
+            "status": "not_found",
+            "device": device_spec,
+            "guard_path": str(guard),
+            "exists": False,
+            "guard": None,
+            "cleared": False,
+        }
+    state, previous, err_cls = _read_guard_file(guard)
+    if state == "missing":
+        return {
+            "status": "not_found",
+            "device": device_spec,
+            "guard_path": str(guard),
+            "exists": False,
+            "guard": None,
+            "cleared": False,
+        }
+    try:
+        guard.unlink()
+        removed = True
+    except FileNotFoundError:
+        removed = False
+    return {
+        "status": "cleared" if removed else "not_found",
+        "device": device_spec,
+        "guard_path": str(guard),
+        "exists": False,
+        "guard": previous if removed else None,
+        **({"corrupt": True, "error_class": err_cls} if removed and state == "corrupt" else {}),
+        "cleared": removed,
+    }
 
 
 def _query_failure(device, field="screen_query_error", query="screen_locked", stage="unlock_query"):
@@ -119,7 +239,7 @@ def unlock_device(ws, device, store=None, secret_name=None, dispatcher=None, att
             pin = resolve_secret_value(ws.config.get("secrets"), key)
         except SecretFormatError as exc:
             pin_format_error = str(exc)
-    guard = ws.runs_dir / f"unlock-guard-{sha256_obj(device.spec)[:12]}.json"
+    guard = unlock_guard_path(ws.runs_dir, device.spec)
     if store:
         store.event("capability_start", capability="unlock", device=device.spec)
     locked = device.screen_locked()

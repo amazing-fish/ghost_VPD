@@ -74,7 +74,10 @@ def test_unusable_evidence_never_approves(ws, change):
     if change == "pending": run["verdict"]["verdict"] = "pending"
     if change == "unverified": run["assertions"][0]["verified"] = False
     if change == "missing_assertion": run["assertions"] = []
-    if change == "scope": run["assertions"][0]["facts"]["app_version"] = "9.9"
+    if change == "scope":
+        from conftest import widen_scope
+        widen_scope(ws, "K-MOT-001", app_version="3.0.3.200")
+        run["assertions"][0]["facts"]["app_version"] = "9.9"
     if change == "refs": run["assertions"][0]["oracle_refs"] = []
     if change == "execution": run["verdict"]["execution"]["status"] = "error"
     if change == "alerts": run["verdict"]["alerts"] = ["hold"]
