@@ -96,3 +96,36 @@ def test_repo_xpath_works_on_normalized_tree():
     hits = t.xpath('//*[@text="默认车位"]/following-sibling::*[1]')
     assert [n.text for n in hits] == ["A-102"]
     assert t.find_text("默认车位")[0].center == (25, 10)
+
+
+def test_hdc_launch_splits_module_and_rejects_malformed_ability():
+    from vpdtest.devices import DeviceResult
+    from vpdtest.devices.harmony_hdc import HdcDevice
+
+    dev = HdcDevice.__new__(HdcDevice)
+    calls = []
+
+    def fake_shell(*args, op=""):
+        calls.append((args, op))
+        return DeviceResult(op, True, True, raw="start ability successfully.")
+
+    dev._shell = fake_shell
+
+    # Plain ability preserves existing aa start -a -b order
+    r1 = dev.launch("com.example.app", "EntryAbility")
+    assert r1.ok and calls[-1] == (("aa", "start", "-a", "EntryAbility", "-b", "com.example.app"), "launch")
+
+    # module:ability splits into explicit -b -m -a
+    r2 = dev.launch("com.example.motor", "XCarApp:EntryAbility")
+    assert r2.ok and calls[-1] == (
+        ("aa", "start", "-b", "com.example.motor", "-m", "XCarApp", "-a", "EntryAbility"),
+        "launch",
+    )
+
+    # Malformed module:ability formats fail closed before issuing any shell command
+    count = len(calls)
+    for bad in (":EntryAbility", "XCarApp:", "A:B:C", "XCar;rm:EntryAbility", "XCarApp:Entry Ability", "-flag:EntryAbility"):
+        res = dev.launch("com.example.motor", bad)
+        assert not res.ok and not res.sent and res.error_class == "invalid_step"
+    assert len(calls) == count
+

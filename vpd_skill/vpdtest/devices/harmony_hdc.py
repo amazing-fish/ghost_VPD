@@ -929,7 +929,18 @@ class HdcDevice:
         return parse_windows(r.raw) if r.ok else None
 
     def launch(self, bundle: str, ability: str) -> DeviceResult:
-        r = self._shell("aa", "start", "-a", ability, "-b", bundle, op="launch")
+        if ":" in ability:
+            module, ability_name = ability.split(":", 1)
+            if (not module or not ability_name or ":" in ability_name
+                    or module.startswith("-") or ability_name.startswith("-")
+                    or not _SAFE_SHELL_TOKEN.fullmatch(module)
+                    or not _SAFE_SHELL_TOKEN.fullmatch(ability_name)):
+                return DeviceResult("launch", False, False, "invalid_step",
+                                    f"非法 ability 格式：{ability}（期望 <ability> 或 <module>:<ability>）")
+            args = ("aa", "start", "-b", bundle, "-m", module, "-a", ability_name)
+        else:
+            args = ("aa", "start", "-a", ability, "-b", bundle)
+        r = self._shell(*args, op="launch")
         if r.ok and "success" not in r.raw.lower():
             r.ok, r.error_class, r.error = False, "command_failed", r.raw.strip()[:300]
         return r
