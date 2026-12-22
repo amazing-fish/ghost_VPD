@@ -1,0 +1,18 @@
+{
+  "id": "v04_qiankun_regression",
+  "track": "business",
+  "role": "business_vpd_core",
+  "desc": "v0.4 乾崑 APP 非控车回归基线套件（10 条已批准正式回归用例：先执行 9 条支持区域/停车场/城市浏览回归完成切车选定，再执行 1 条 VPD 车位名称搜索回归；全参数化无硬编码车架号或园区名，通过 --data vin_tail=<尾号> 注入运行参数）。",
+  "cases": [
+    "TC-QK-240",
+    "TC-QK-241",
+    "TC-QK-243",
+    "TC-QK-244",
+    "TC-QK-245",
+    "TC-QK-246",
+    "TC-QK-247",
+    "TC-QK-248",
+    "TC-QK-249",
+    "TC-QK-230-SPOT-NAME"
+  ]
+}

@@ -1315,6 +1315,42 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
             "lead_evidence": lead,
         })
 
+    suite_ar_norm: dict[str, Any] = {}
+    if suite_ar:
+        suite_ar_norm = {
+            "status": clean_str(suite_ar.get("status")),
+            "halt_scope": clean_str(suite_ar.get("halt_scope")),
+            "reason_code": clean_str(suite_ar.get("reason_code")),
+            "trigger_case": clean_str(suite_ar.get("trigger_case")),
+            "trigger_run_id": clean_str(suite_ar.get("trigger_run_id")),
+            "trigger_device": clean_str(suite_ar.get("trigger_device")),
+            "summary": clean_str(suite_ar.get("summary")),
+            "halted_count": suite_ar["halted_count"] if type(suite_ar.get("halted_count")) is int else None,
+            "count": suite_ar["count"] if type(suite_ar.get("count")) is int else None,
+        }
+
+    handoffs_norm: list[dict[str, str]] = []
+    event_by_record: dict[str, str] = {}
+    raw_handoffs = summary.get("human_handoffs") if isinstance(summary.get("human_handoffs"), list) else ()
+    for entry in raw_handoffs:
+        if not isinstance(entry, dict) or not entry:
+            continue
+        eid = clean_str(entry.get("event_id"))
+        src = entry.get("source") if isinstance(entry.get("source"), dict) else {}
+        src_rec = clean_str(src.get("record"))
+        reg = clean_str(entry.get("registration"), "registered" if eid else "")
+        reason = clean_str(entry.get("reason"))
+        if not any((eid, src_rec, reg, reason)):
+            continue
+        handoffs_norm.append({
+            "event_id": eid,
+            "source_record": src_rec,
+            "registration": reg,
+            "reason": reason,
+        })
+        if eid and src_rec and src_rec not in event_by_record:
+            event_by_record[src_rec] = eid
+
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "suite",
@@ -1336,7 +1372,8 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
         },
         "keep_awake_text": format_keep_awake(summary.get("keep_awake"), missing="未启用"),
         "action_required": clean_str(summary.get("action_required")),
-        "suite_action_required": dict(suite_ar),
+        "suite_action_required": suite_ar_norm,
+        "human_handoffs": handoffs_norm,
         "deferred_handovers": [
             {
                 "case": clean_str(item.get("case")),
@@ -1345,6 +1382,8 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
                 "verdict": clean_str(item.get("verdict"), "pending"),
                 "reason_code": clean_str(item.get("reason_code")),
                 "action_required": clean_str(item.get("action_required")),
+                **({"event_id": event_by_record[clean_str(item.get("run_id"))]}
+                   if clean_str(item.get("run_id")) in event_by_record else {}),
             }
             for item in deferred
         ],
@@ -1354,6 +1393,8 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
                 "reason_code": clean_str(hd.get("reason_code")),
                 "trigger_case": clean_str(hd.get("trigger_case")),
                 "trigger_run_id": clean_str(hd.get("trigger_run_id")),
+                **({"event_id": event_by_record[clean_str(hd.get("trigger_run_id"))]}
+                   if clean_str(hd.get("trigger_run_id")) in event_by_record else {}),
             }
             for hd in halted_devs
         ],

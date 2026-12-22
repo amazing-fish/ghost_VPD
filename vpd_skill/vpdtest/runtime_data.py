@@ -184,6 +184,32 @@ def prepare(case, values=None):
     return dict(values)
 
 
+def prepare_suite(cases, values=None, *, suite_id: str = "") -> dict[str, dict[str, str]]:
+    """Validate suite-wide --data declarations before RunStore or device creation."""
+    raw = {} if values is None else values
+    if not isinstance(raw, dict):
+        raise ValueError("运行参数须为键值对映射")
+    per_case_decl: list[tuple[str, dict, dict]] = []
+    union_declared: set[str] = set()
+    for idx, case in enumerate(cases or ()):
+        cid = case.get("id") if isinstance(case, dict) and case.get("id") else f"#{idx + 1}"
+        decl = declarations(case) if isinstance(case, dict) else {}
+        per_case_decl.append((cid, case, decl))
+        union_declared.update(decl.keys())
+    unknown = sorted(set(raw) - union_declared)
+    if unknown:
+        label = f"套件 {suite_id} " if suite_id else "该套件"
+        raise ValueError(f"{label}中没有任何用例声明运行参数：{', '.join(unknown)}")
+    routed: dict[str, dict[str, str]] = {}
+    for cid, case, decl in per_case_decl:
+        subset = {k: raw[k] for k in decl if k in raw}
+        try:
+            routed[cid] = prepare(case, subset)
+        except ValueError as exc:
+            raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
+    return routed
+
+
 def bind_assertion(assertion, values):
     out = deepcopy(assertion)
     field = "expected" if out.get("type") == "target_text_equals" else "text"

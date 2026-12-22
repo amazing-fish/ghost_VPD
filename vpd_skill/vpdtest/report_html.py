@@ -1049,6 +1049,44 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
         _wrap_section("verdict_evidence", "2. 逐例结论依据截图汇总", render_evidence_gallery(m["evidence"], suite_dir)),
     ]
     next_sec = 3
+    if m["suite_action_required"] or m["human_handoffs"]:
+        parts: list[str] = []
+        sar = m["suite_action_required"]
+        if sar:
+            items = [
+                f'<li>状态（status）：<code>{_h(sar["status"] or "—")}</code> · '
+                f'熔断范围（halt_scope）：<code>{_h(sar["halt_scope"] or "—")}</code> · '
+                f'原因码（reason_code）：<code>{_h(sar["reason_code"] or "—")}</code></li>'
+            ]
+            if sar["trigger_case"] or sar["trigger_run_id"] or sar["trigger_device"]:
+                items.append(
+                    f'<li>触发来源：用例 <code>{_h(sar["trigger_case"] or "—")}</code> / '
+                    f'运行 <code>{_h(sar["trigger_run_id"] or "—")}</code> / '
+                    f'设备 <code>{_h(sar["trigger_device"] or "—")}</code></li>'
+                )
+            if sar.get("halted_count") is not None:
+                items.append(f'<li>熔断设备数：{sar["halted_count"]}</li>')
+            if sar.get("count") is not None:
+                items.append(f'<li>延后核对项数：{sar["count"]}</li>')
+            if sar["summary"]:
+                items.append(f'<li>摘要：{_h(sar["summary"])}</li>')
+            parts.append(f'<ul>{"".join(items)}</ul>')
+        if m["human_handoffs"]:
+            hrows = []
+            for hh in m["human_handoffs"]:
+                reg_txt = f"{hh['registration']}（{hh['reason']}）" if hh["reason"] else (hh["registration"] or "—")
+                hrows.append(
+                    f'<tr><td><code>{_h(hh["event_id"] or "—")}</code></td>'
+                    f'<td><code>{_h(hh["source_record"] or "—")}</code></td>'
+                    f'<td>{_h(reg_txt)}</td></tr>'
+                )
+            parts.append(
+                '<div class="tbl-wrap"><table><thead><tr>'
+                '<th>交接事件 ID (event_id)</th><th>来源运行 (source)</th><th>登记状态</th>'
+                f'</tr></thead><tbody>{"".join(hrows)}</tbody></table></div>'
+            )
+        sections.append(_wrap_section("suite_handoff", f"{next_sec}. 熔断与人工交接摘要", "".join(parts)))
+        next_sec += 1
     if m["deferred_handovers"]:
         drows = []
         for item in m["deferred_handovers"]:
@@ -1075,7 +1113,9 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
     if m["halted_devices"]:
         hitems = "".join(
             f'<li>设备 <code>{_h(hd["device"] or "—")}</code>：原因码 <code>{_h(hd["reason_code"] or "—")}</code>'
-            f'（触发 <code>{_h(hd["trigger_case"] or "—")}</code> / <code>{_h(hd["trigger_run_id"] or "—")}</code>）</li>'
+            f'（触发 <code>{_h(hd["trigger_case"] or "—")}</code> / <code>{_h(hd["trigger_run_id"] or "—")}</code>）'
+            + (f' · 交接事件 <code>{_h(hd["event_id"])}</code>' if hd.get("event_id") else "")
+            + '</li>'
             for hd in m["halted_devices"]
         )
         sections.append(_wrap_section("halted_devices", f"{next_sec}. 已熔断设备", f'<ul>{hitems}</ul>'))

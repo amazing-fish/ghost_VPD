@@ -71,6 +71,7 @@ def _suite_ws(tmp_path: Path, cases: list[str], *, default_device: str | None = 
     if default_device:
         ws.config["device"] = default_device
     ws.load_suite = lambda _name: {"name": "d4-suite", "cases": cases}
+    ws.load_case = lambda cid: {"id": cid, "test_data": {}}
     return ws
 
 
