@@ -124,7 +124,8 @@ def test_hdc_launch_splits_module_and_rejects_malformed_ability():
 
     # Malformed module:ability formats fail closed before issuing any shell command
     count = len(calls)
-    for bad in (":EntryAbility", "XCarApp:", "A:B:C", "XCar;rm:EntryAbility", "XCarApp:Entry Ability", "-flag:EntryAbility"):
+    for bad in ("", "-a", "Entry Ability", "Entry;rm", ":EntryAbility", "XCarApp:",
+                "A:B:C", "XCar;rm:EntryAbility", "XCarApp:Entry Ability", "-flag:EntryAbility"):
         res = dev.launch("com.example.motor", bad)
         assert not res.ok and not res.sent and res.error_class == "invalid_step"
     assert len(calls) == count
