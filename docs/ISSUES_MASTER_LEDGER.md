@@ -1,6 +1,6 @@
 # ghost_VPD Issues 全量重整总台账（替代旧伞状单 #65 / #80）
 
-> 最新主干对账：`main` @ [`b67ddb1`](https://github.com/amazing-fish/ghost_VPD/commit/b67ddb1919b90f027843ee3eba69b2701588f26e)（PR `#389` + `#391–#396` 已合入，当前共 **22 条开放 Issue**，含 **5 条活跃 v0.4 验收/阻断单** `#390/#343/#376/#377/#344`，详见文末第 8 节；配套收敛治理见 [`CONVERGENCE_GOVERNANCE.md`](CONVERGENCE_GOVERNANCE.md)）
+> 最新主干对账：`main` @ [`3c8512c`](https://github.com/amazing-fish/ghost_VPD/commit/3c8512c995c90368a11a56e41a6592a46a26be25)（**`v0.4.0` 正式切版基线**，PR `#389` + `#391–#400` 已合入，当前共 **22 条开放 Issue**，详见文末第 9 节；配套收敛治理见 [`CONVERGENCE_GOVERNANCE.md`](CONVERGENCE_GOVERNANCE.md)）
 > 初始重整基线：`main` @ [`debff5c5`](https://github.com/amazing-fish/ghost_VPD/commit/debff5c529dcfbad9fe36914a108eb2643707269)（PR `#337`，19 条开放 Issue 按四队列纳管；下方各节按时间顺序保留历次增量对账）。
 
 ## 一、重整前后盘点摘要
@@ -157,3 +157,15 @@
   - `TC-HM-S01`（PR `#395` `10104001` 启动修复）与 `TC-MOTOR-HM-002` 全流程步骤通过，当前 `pending` 仅因 `K-MOT-001/002` `applies_to` 锁定 `3.0.3.200`（待维护者裁定是否沿 `#335` 先例解除版本锁定）；
   - K89 文本车名 9/9 在 R2 全通；PR `#394` Console 工作台本机回环联调通过（`snapshot_display` 兜底，`/api/handoffs` 嵌套解析已于 PR `#396` 修复）；
   - `#390/#343/#376/#377/#344` 保持 OPEN：尚缺折叠屏 `HOP-AL00` 纯 Image 路径真机复验、`TC-QK-230`（4 项基线实机参数）与 `#344` 充电退化卡复验。
+
+### 9. 2026-12-23 `v0.4.0` 正式切版收口与诚实核验边界（锚定 `main @ 3c8512c`，PR `#398–#400`）
+
+- **本批收口合入**：
+  - [PR #398](https://github.com/amazing-fish/ghost_VPD/pull/398)（[`4c8e488`](https://github.com/amazing-fish/ghost_VPD/commit/4c8e4883819d1196adcb7ba1cbf882e67eb4585f)）：`A1` 已确认知识规则解除过严版本锁（`K-MOT-001/002` 不再锁定 `3.0.3.200`）、`B1` 运行期经验候选隔离至 `runs/.experience-candidates/`、`E3-3` `unlock --status`/`--clear-guard`、`E3-4`；
+  - [PR #399](https://github.com/amazing-fish/ghost_VPD/pull/399)（[`5664cbe`](https://github.com/amazing-fish/ghost_VPD/commit/5664cbe41a5587d9e085a45d319bbe3246a9b13c)）：`E1`/`E1b` `suite --data KEY=VAL` 异构路由与车架号无关套件 `v04_qiankun_regression`、`E2` 声明式不支持停车场 `environment_block`、`E3-2` D4 熔断与完整 64 位可领取 `event_id` 报告摘要；
+  - [PR #400](https://github.com/amazing-fish/ghost_VPD/pull/400)（[`3c8512c`](https://github.com/amazing-fish/ghost_VPD/commit/3c8512c995c90368a11a56e41a6592a46a26be25)）：修复工作机 [`#390`](https://github.com/amazing-fish/ghost_VPD/issues/390) c10 暴露的原子能力 `/api/handoffs` `source_missing=true`（`events.jsonl` 符号链接安全 4 MiB 有界回退 + `capability_end` 非敏感 `reason`）与未登录 `login_block_texts` / `_ensure_car_tab` `out_of_app` 盲退及前台查询失败区分。
+- **实测与离线门禁分层对账（严禁虚构结论）**：
+  - **Real-Device Verified**：SGT-AL10 K89 `9/9` + `switch-vehicle` + `TC-QK-230` v6 `4/4`（`11/32` 正式业务回归）；`HOP-AL00`（`#390` c10 @ `5664cbe`）D4 `case_isolated`/`deferred_handovers`、`B1` 零脏树、`E1`/`E1b` 单命令套件顺序与异构 `--data` 路由、`E3-2` MD/HTML 64 位 `event_id` 摘要、`E3-3` 只读 `unlock --status`（`status=clear, exists=false`）及 Console `keep_awake`（`900000ms` 覆盖与退出恢复 `600000ms`）（本机 `motor_hm` 为未登录 `3.0.3.200`，跨版本 `3.0.4.241` 真机签收留待 v0.5）。
+  - **Offline CI Verified**：`audit_entropy.py --check-ratchet` **PASS**（`engine=55 files / 26430 LOC | SCCs=0 | deferred_internal=43 | app_literals=20 | screen_literals=0 | cap_adopted=12/52 | dead_configs=0`）；`case readiness` `52/52 present`（`analysis_errors=0`、`inspection_errors=0`）；Tier-0 快速门禁 **297 passed**；全库 3 分片离线 `pytest`（全部 **221** 个测试文件）**5,114 passed, 23 skipped, 0 failed**，完整覆盖 `A1` 跨版本规则解锁（`K-MOT-001/002`、`K-QK-004`）、`E2`、`E3-3`（`--status`/`--clear-guard`）与 PR `#400`。
+  - **Known Limitations Carried to `v0.5`**（开放 Issue 仍为 **22 条**，不跨边界假关单）：[`#343`](https://github.com/amazing-fish/ghost_VPD/issues/343)/[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376) 纯 Image 车名任意真机样本核销（不绑定折叠屏）、[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)/[`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344) 真机冒烟与 `E2` 现场不支持停车场实测、`HOP-AL00` 展开态登录面板 `Scroll` 裁切（`visible_fraction ≈ 0.295`）、`motor_hm` 未登录态 `settings` / `3.0.4.241` 已登录冒烟与登录能力（[`#247`](https://github.com/amazing-fish/ghost_VPD/issues/247)/[`#332`](https://github.com/amazing-fish/ghost_VPD/issues/332)/[`#333`](https://github.com/amazing-fish/ghost_VPD/issues/333)）、`TC-QK-242` v7 & Wave 1 `B1` 晋级、OCR [`#347`](https://github.com/amazing-fish/ghost_VPD/issues/347) 及精简 `PR-W3`（仅 Console handoff claim/resolve + 队列提示条）；[`#254`](https://github.com/amazing-fish/ghost_VPD/issues/254)（WeLink）继续冻结并归属独立 `welink-local-agent-bridge`。
+
