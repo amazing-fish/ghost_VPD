@@ -47,6 +47,17 @@ _READ_CHUNK = 1 << 20
 _ANCHOR_BYTES = 4096
 MAX_SCREEN_BYTES = 16 * 1024 * 1024
 MAX_REPORT_HTML_BYTES = 64 * 1024 * 1024
+MAX_HANDOFF_EVENTS_BYTES = 4 * 1024 * 1024
+_SUMMARY_RECORD_KINDS = frozenset({"run", "suite", "explore", "session", "console"})
+_NON_CAPABILITY_RUN_EVENTS = frozenset({
+    "run_start", "run_end",
+    "suite_start", "suite_end",
+    "explore_start", "explore_end",
+    "console_start", "console_end",
+    "session_open",
+    "step_start", "step_done",
+    "case_start", "case_done",
+})
 
 
 
@@ -895,6 +906,65 @@ def _extract_action_required(doc: dict, verdict) -> str | None:
     return None
 
 
+def _non_empty_str(val) -> str | None:
+    return val.strip() if isinstance(val, str) and val.strip() else None
+
+
+def _read_handoff_events_source(rec_dir: Path) -> dict | None:
+    """Safely inspect atomic capability events.jsonl without following links or exceeding MAX_HANDOFF_EVENTS_BYTES."""
+    ev_path = _safe_regular_file(rec_dir, "events.jsonl")
+    if ev_path is None:
+        return None
+    code, data, _ = _read_regular_bytes(ev_path, MAX_HANDOFF_EVENTS_BYTES)
+    if code != 200 or not data:
+        return None
+    first_start: dict | None = None
+    last_start: dict | None = None
+    starts_by_cap: dict[str, dict] = {}
+    last_end: dict | None = None
+    for raw_line in re.split(br"[\r\n]", data):
+        if not raw_line.strip():
+            continue
+        try:
+            ev = _load_record(raw_line.decode("utf-8"))
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(ev, dict):
+            continue
+        ev_name = ev.get("event")
+        if not isinstance(ev_name, str) or not ev_name:
+            continue
+        if ev_name in _NON_CAPABILITY_RUN_EVENTS:
+            return None
+        if ev_name == "capability_start":
+            if first_start is None:
+                first_start = ev
+            last_start = ev
+            cap_s = _non_empty_str(ev.get("capability"))
+            if cap_s:
+                starts_by_cap[cap_s] = ev
+        elif ev_name in ("capability_end", "capability_result"):
+            last_end = ev
+    if last_end is None:
+        return None
+    cap = _non_empty_str(last_end.get("capability"))
+    if cap is None:
+        cap = _non_empty_str((last_start or first_start or {}).get("capability"))
+    start_ev = starts_by_cap.get(cap) if cap else (last_start or first_start)
+    app_id = _non_empty_str(last_end.get("app")) or _non_empty_str((start_ev or {}).get("app"))
+    title = f"{cap} ({app_id})" if (cap and app_id) else cap
+    verdict_val = _non_empty_str(last_end.get("status"))
+    ar = _extract_action_required(last_end, None)
+    return {
+        "action_required": ar,
+        "source_missing": False,
+        "display_message": ar or "源记录未包含 action_required 文本",
+        "source_file": "events.jsonl",
+        "title": title,
+        "verdict": verdict_val,
+    }
+
+
 def _lookup_handoff_source(runs_dir: Path, source: dict) -> dict:
     rec_id = source.get("record")
     fallback = {"action_required": None, "source_missing": True,
@@ -904,9 +974,13 @@ def _lookup_handoff_source(runs_dir: Path, source: dict) -> dict:
     rec_dir = _safe_run_dir(runs_dir, rec_id)
     if rec_dir is None:
         return fallback
+    saw_summary_error = False
     for name in ("run.json", "suite_summary.json", "exploration.json", "session_report.json"):
         doc, err = _read_json_safe(rec_dir, name)
-        if err or doc is None:
+        if err:
+            saw_summary_error = True
+            continue
+        if doc is None:
             continue
         verdict = doc.get("verdict")
         verdict_val = verdict.get("verdict") if isinstance(verdict, dict) else (verdict if isinstance(verdict, str) else None)
@@ -918,6 +992,10 @@ def _lookup_handoff_source(runs_dir: Path, source: dict) -> dict:
         return {"action_required": None, "source_missing": False,
                 "display_message": "源记录未包含 action_required 文本",
                 "source_file": name, "title": title, "verdict": verdict_val}
+    if not saw_summary_error and _kind(rec_id) not in _SUMMARY_RECORD_KINDS:
+        ev_info = _read_handoff_events_source(rec_dir)
+        if ev_info is not None:
+            return ev_info
     return fallback
 
 
