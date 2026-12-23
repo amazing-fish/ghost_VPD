@@ -1,6 +1,6 @@
 # ghost_VPD · 收敛治理规则与结构熵棘轮（Convergence Governance）
 
-> 最新主干对账：`main@b67ddb1919b90f027843ee3eba69b2701588f26e`（PR `#389` + `#391–#396` 已合入，详见第 10 节；初始审计锚点 `main@debff5c529dcfbad9fe36914a108eb2643707269`，对比基线 `281e42064e89419f1b73fb3291f36e7ea3d65fe8`）
+> 最新主干对账：`main@3c8512c995c90368a11a56e41a6592a46a26be25`（**`v0.4.0` 正式切版基线**，PR `#389` + `#391–#400` 已合入，详见第 11 节；初始审计锚点 `main@debff5c529dcfbad9fe36914a108eb2643707269`，对比基线 `281e42064e89419f1b73fb3291f36e7ea3d65fe8`）
 > 自动化度量脚本：`python3 scripts/audit_entropy.py --json --check-ratchet`
 > Tier-0 快速本地门禁：`python3 scripts/run_local_ci.py --fast`（已纳管 `test_module_layers.py` 与 `test_reviewed_exemptions.py`）
 
@@ -153,3 +153,24 @@
   - **资产库存**：全库 `52` 条用例（`13` `regression`、`30` `draft`、`9` `exploration_record`），业务回归 **`11/32`**（`business_k89_map = 9/10`、`business_vpd_core = 2/22`）+ `framework_smoke = 2/10`；`cap_adopted = 12/52`；十月 OneBox 基线 **`150` 行**；开放 Issue 共 **`22` 条**（`5` 条活跃 v0.4：`#390/#343/#376/#377/#344`）。
   - **结构熵棘轮实测**：`engine=55 files / 25821 LOC | SCCs=0 (0 modules) | deferred_internal=43 (all=80) | app_literals=20 | screen_literals=0 | cap_adopted=12/52 | dead_configs=0`（`--check-ratchet` 全绿）。
   - **路线与冻结边界**：平台路线明确为 **Harmony 优先（OpenHarmony / HarmonyOS NEXT），后续演进 iOS / Android**（冻结列表中的多平台驱动涵盖 iOS/Android，待 v0.4 收口后按 `FRAME_SOURCE_FACTORIES` 与平台无关设备契约推进）；`#254`（WeLink 通知）继续冻结并归属独立 `welink-local-agent-bridge`；Console 写操作（`/api/handoffs` claim/resolve 与 `/api/input` 安全策略联锁）归属 v0.5 / NK3 `PR-W3`。
+
+---
+
+## 11. 2026-12-23 `v0.4.0` 正式切版收口与诚实边界（锚定 `main @ 3c8512c`）
+
+在 `main @ b67ddb1` 基础上连续合入收口批次 [PR #398](https://github.com/amazing-fish/ghost_VPD/pull/398)（`A1` 已确认规则解除过严版本锁定、`B1` 运行期经验候选隔离至 `runs/.experience-candidates/`、`E3-3` `unlock --status`/`--clear-guard`、`E3-4`）、[PR #399](https://github.com/amazing-fish/ghost_VPD/pull/399)（`E1`/`E1b` `suite --data KEY=VAL` 异构分派与车架号无关 `v04_qiankun_regression`、`E2` 声明式不支持停车场 `environment_block`、`E3-2` D4 报告摘要与 64 位可领取 `event_id`）及 [PR #400](https://github.com/amazing-fish/ghost_VPD/pull/400)（原子能力 `/api/handoffs` `events.jsonl` 符号链接安全有界回退、`capability_end` 非敏感 `reason`、`login_block_texts` 未登录识别及 `_ensure_car_tab` `out_of_app`/前台查询失败保护）后，切出 **`v0.4.0`**（`__version__ = "0.4.0"`，`SKILL.md` / `README.md` / `cli.py` 升至 `v0.4`）。
+
+- **真机已核验（Real-Device Verified，不虚构任何未实测结论）**：
+  - **SGT-AL10**：`qiankun_hm` K89 文本车名 `9/9 PASS` + `switch-vehicle` + `TC-QK-230` v6（`requires_capabilities: vpd_ready`）`4/4 PASS`，主干维持 **`11/32`** 已批准正式业务回归（全库 `52` 条用例：`13` `regression`、`30` `draft`、`9` `exploration_record`，`cap_adopted=12/52`）；
+  - **HOP-AL00（[`#390`](https://github.com/amazing-fish/ghost_VPD/issues/390) c10 实机回执 @ `5664cbe`）**：`B1` 运行期经验候选全量隔离至 `runs/.experience-candidates/` 且工作树 `git status` 洁净、`E1`/`E1b` `suite v04_qiankun_regression --data vin_tail=...` 顺序与异构参数路由（前 9 条自动注入、第 10 条 `TC-QK-230-SPOT-NAME` 为空）通过、D4 `case_isolated` / `deferred_handovers` 与 `E3-2` `report.md`/`report.html` 完整 64 位 `event_id` 摘要通过、`E3-3` 只读查询 `unlock --status`（`status=clear, exists=false`）通过、Console `keep_awake` 15 min 覆盖（`900000ms`）与退出恢复原超时（`600000ms`）及 `/api/handoffs` 回环校验通过（本机 `motor_hm` 为未登录 `3.0.3.200`，未覆盖 `3.0.4.241` 跨版本真机签收）。
+- **离线 CI 已核验（Offline CI Verified）**：
+  - **AST 结构熵棘轮**：`python3 scripts/audit_entropy.py --check-ratchet` **PASS**（`engine=55 files / 26430 LOC | SCCs=0 (0 modules) | deferred_internal=43 (all=80) | app_literals=20 | screen_literals=0 | cap_adopted=12/52 | dead_configs=0`）；
+  - **资产就绪度**：`vpdtest case readiness` **52/52 present**，`analysis_errors=0`、`inspection_errors=0`；
+  - **全量离线测试**：Tier-0 快速门禁 **297 passed**；全库 3 分片离线 `pytest`（覆盖全部 **221** 个 `tests/test_*.py` 文件，73 + 74 + 74）**5,114 passed, 23 skipped, 0 failed**，完整覆盖 `A1` 跨版本已确认规则解锁（`K-MOT-001/002`、`K-QK-004`）、`E2` 声明式不支持停车场 `blocked / environment`、`E3-3` 完整 `unlock --status`/`--clear-guard`，以及 PR `#400` 原子 `/api/handoffs` 与未登录/`out_of_app` 导航止损路径。
+- **诚实转入 `v0.5` 的已知限制（Known Limitations Carried to `v0.5`）**：
+  - `#343/#376` 纯 Image 车名路径真机样本核销（**任意真机即可，不绑定折叠屏**）；
+  - `#377/#344` 真机冒烟验关与 `E2` 在真实不支持 VPD 停车场中的现场命中复验；
+  - `HOP-AL00` 展开态登录面板 `Scroll` 裁切导致手机号输入框 `partially_visible`（`visible_fraction ≈ 0.295`）；
+  - `motor_hm` 未登录态 `settings` 状态识别、`3.0.4.241` 已登录态冒烟复测及登录能力（`#247/#332/#333`）；
+  - `TC-QK-242` v7 与 Wave 1 `B1`（`TC-QK-250~258`）实机执行后晋级、画面层 OCR（`#347`），以及精简 **`PR-W3`**（仅限鉴权 `POST /api/handoffs/<id>/claim|resolve` 与 Console 队列提示条，不含原始 `/api/input` 安全联锁与热点圈复杂度拆解）。`#254`（WeLink 通知）继续冻结并归属外部 `welink-local-agent-bridge`。
+

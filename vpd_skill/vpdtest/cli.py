@@ -32,7 +32,7 @@ def _kv(s: str) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = _Parser(prog="vpdtest", description="VPD 手机 APP 智能测试执行器（Skill v0.1）")
+    p = _Parser(prog="vpdtest", description="VPD 手机 APP 智能测试执行器（Skill v0.4）")
     p.add_argument("--workspace", help="数据目录（默认 vpd_skill/data，或环境变量 VPD_WORKSPACE）")
     sub = p.add_subparsers(dest="cmd", required=True)
 

@@ -1,11 +1,12 @@
-# vpd_skill：VPD 手机 APP 智能测试 Skill v0.1
+# vpd_skill：VPD 手机 APP 智能测试 Skill v0.4
 
 供 Agent 使用的工程化测试 Skill：Agent 读 [SKILL.md](SKILL.md) 做理解、计划、判断与沉淀；
 确定性执行器 `vpdtest`（Python，零服务依赖）负责设备操作、观测、超时、证据、判定与安全边界。
-当前工程能力、业务缺口和工作机分工见[项目方向](../docs/PROJECT_DIRECTION.md)；可控范围初版 Skill v0.1 交付清单与边界见[v0.1 交付清单](../docs/V01_SKILL_DELIVERY.md)；下述阶段与验证记录保留各自历史范围。
+当前工程能力、业务缺口和工作机分工见[项目方向](../docs/PROJECT_DIRECTION.md)；历史初版 Skill v0.1 交付清单与边界见[v0.1 交付清单（历史基线）](../docs/V01_SKILL_DELIVERY.md)；下述阶段与验证记录保留各自历史范围。
 
-- 当前演进范围（**Harmony 优先，后续演进 iOS / Android**；面向 v0.4 乾崑优先交付）：**HarmonyOS NEXT + 乾崑 APP（`com.yinwang.qiankunapp.hm`）**已在真机达成 `11/32` 业务回归（全库 52 条用例：K89 地图 `9/10` + VPD 核心 `2/22`，`cap_adopted=12/52`，`TC-QK-230` v6 搭载 `requires_capabilities: vpd_ready` 双真机 4/4 通过）；**鸿蒙智行（`app.huawei.hmos.motor`）**保持基础冒烟 `TC-HM-S01`（PR `#395` 修复 `module:ability` 启动）与 `TC-MOTOR-HM-002`（智行登录能力 `#247/#332/#333` 后置 v0.5）。
-- Wave 0 / NK3 已合入能力（PR `#389` + `#391–#396`）：`run` / `suite` / `explore` 及 `observe` / `act`（亮屏解锁态）默认自动提升息屏时间至 **15 分钟（>10min，`--keep-awake`）**；`suite` 落地 D4 分级熔断（`case_isolated` / `fatal_device` / `fatal_suite`）；`report_model.py`（`PR-W1`）单源同步产出 5 类 **`report.md` + 单文件离线 `report.html`**（绑定关键点 `verdict_evidence`、损坏观测显式回退横幅与轻量 `metrics`，严格隔离于 `report-for-human@v2.1.0`）；Console（`PR-W2` + PR `#396`）提供只读工作台、`verify=delta` 锚点增量扫描、沙箱 `report.html`、只读 `/api/handoffs` 与 `FRAME_SOURCE_FACTORIES`。
+- **v0.4.0 交付范围（Harmony 优先，后续演进 iOS / Android）**：**HarmonyOS NEXT + 乾崑 APP（`com.yinwang.qiankunapp.hm`）**已在真机达成 `11/32` 正式业务回归（全库 52 条用例：K89 地图 `9/10` + VPD 核心 `2/22`，`cap_adopted=12/52`，`TC-QK-230` v6 搭载 `requires_capabilities: vpd_ready` 真机 4/4 通过）；**鸿蒙智行（`app.huawei.hmos.motor`）**保持基础冒烟 `TC-HM-S01`（PR `#395` 修复 `module:ability` 启动）与 `TC-MOTOR-HM-002`（PR `#398` A1 已解除 `K-MOT-001/002` 过严 `3.0.3.200` 版本锁定；智行登录能力 `#247/#332/#333` 后置 v0.5）。
+- **Wave 0 / NK3 与 v0.4.0 收口能力（PR `#389` + `#391–#400`）**：`run` / `suite` / `explore` 及 `observe` / `act`（亮屏解锁态）默认自动提升息屏时间至 **15 分钟（>10min，`--keep-awake`）**；`suite` 支持 D4 分级熔断（`case_isolated` / `fatal_device` / `fatal_suite`）与 `--data KEY=VAL` 自动路由（`v04_qiankun_regression` 10 条车架号无关基线套件，`E1`/`E1b`）；`report_model.py`（`PR-W1` + `E3-2`）单源同步产出 5 类 **`report.md` + 单文件离线 `report.html`**（含 D4 熔断与完整 64 位可领取 `event_id` 摘要、关键点 `verdict_evidence`、损坏观测回退横幅与轻量 `metrics`，严格隔离于 `report-for-human@v2.1.0`）；`B1`（PR `#398`）将运行期经验候选隔离至 `runs/.experience-candidates/`（零工作树污染）；`E2`（PR `#399`）将不支持停车场声明式归类为 `blocked / environment`；`E3-3`（PR `#398`）提供 `unlock --status`/`--clear-guard`；Console（`PR-W2` + PR `#396/#400`）提供只读工作台、`verify=delta` 锚点增量扫描、沙箱 `report.html`、支持原子能力 `events.jsonl` 有界回退的只读 `/api/handoffs` 及 `FRAME_SOURCE_FACTORIES`；PR `#400` 同步补齐 `login_block_texts` 未登录识别与 `_ensure_car_tab` `out_of_app`/前台查询失败止损护栏。
+- **v0.4.0 已验证与已知限制（诚实边界）**：真机已核验 SGT-AL10 K89 9/9 + `switch-vehicle` + `TC-QK-230` v6 4/4，及 `HOP-AL00`（`#390` c10）D4 / `B1` / `E1`/`E1b` / `E3-2` / `E3-3`（`unlock --status`）/ Console `keep_awake` 覆盖与恢复；离线 CI 全量通过结构熵棘轮、`case readiness`、`A1` 跨版本规则解锁、`E2`、`E3-3`（`--status`/`--clear-guard`）与 PR `#400`。已知限制转入 **v0.5**：`#343/#376` 纯 Image 车名待任意真机实采核销（不绑定折叠屏）、`#377/#344` 与 `E2` 现场不支持停车场真机补测、`HOP-AL00` 展开态登录面板 `Scroll` 裁切（`visible_fraction ≈ 0.295`）、`motor_hm` 未登录态 `settings` / `3.0.4.241` 已登录冒烟（跨版本 `A1` 真机签收）与登录能力（`#247/#332/#333`）、`TC-QK-242` v7 / Wave 1 `B1` 晋级、OCR `#347` 及精简 `PR-W3`。
 - 登录、切车、改收藏等受控副作用按当前policy申请运行时`--authorize`；进入VPD和算路（含沿途找车位、唤醒车辆，见 DEC-214）沿已委派任务许可，仍核真实控件语义。车辆运动另需`--supervisor`与用例`safety`；自动探索不带运动授权。
 - 首版选型依据：当时连接Harmony真机（SGT-AL10，OpenHarmony 7.0，已装3.0.3.200），原工程Harmony选择器最完整（`MOTOR_HARMONY_CONFIG`）；首版切片覆盖页面切换、状态识别、弹窗和定位变化，不需要车辆授权。
 - 与原工程的关系：从未 import 原 `app` 包；原工程代码已从主干删除，只保留在提交 `90545b9`。当时的复用边界见 [references/repo-reuse.md](references/repo-reuse.md)。
@@ -30,7 +31,7 @@ vpd_skill/
     apps/qiankun_hm/       同上，另有 flows.json（参数化流程：登录、切车、进入 VPD、算路、收藏等）
     knowledge/             items.json（有来源的知识）、text_cases/（文字用例）
     cases/  suites/        结构化用例与用例集
-    experience/<app>/      经验候选、已采纳 overlay、ledger（运行后自动生成）
+    experience/<app>/      已采纳 overlay 与 ledger（仅经 experience adopt/rollback 显式写入；运行期候选隔离在已 gitignore 的 runs/.experience-candidates/<app>/）
   fixtures/worlds/         回放世界（合成数据）：motor_hm_*（base / drift / popup / locked / typo / crash / compact / fold / motion）、
                            qiankun_hm_base（未登录、有故障）/ qiankun_hm_ready（已登录、无故障）
   tests/                   pytest
@@ -131,7 +132,7 @@ $env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '
 - 打开启动时输出的本机 URL（页面读取 token 后立即经 `history.replaceState` 清除地址栏 `?token=`）。HTTP 服务开始监听后，画面还需要等待首帧；首帧未就绪、画面不是 live 或帧龄超过 2 秒时，坐标和文字操作会明确拒绝，键盘返回／唤醒等恢复操作仍可使用。
 - `--source auto`（默认）和 `stream` 经 `console/frames.py` 的 `FRAME_SOURCE_FACTORIES` 按设备后端解析帧流（Harmony 需可选安装 `pip install hmdriver2==1.4.3`，不写入 `requirements.txt`；后续可扩展 iOS / Android 帧流）；缺少依赖、连续失败或持续静止时自动回退 `snapshot_display` 轮询（约 1.5fps）。帧流只在画面变化时出帧：出过首帧后约 5 秒无新帧标记为 stalled，再持续约 10 秒便自动回退；短暂静止后恢复出帧会重新计时。计时依据是完整 JPEG 帧，协议文字和未完成的帧不会让旧画面保持可操作状态或延后回退。`/api/status` 的 `fallback_reason` 和该 Console 运行目录的 `console_source` 事件记录回退原因。回退后保持快照模式，重新启动 Console 才会再次尝试高帧率帧流。
 - `--keep-awake MIN` 复用 `keep_awake.py` 逻辑（若设备已有足够长的非 10000ms 覆盖则标记 `already_sufficient` 不重复改写，退出时按实记状态恢复）。
-- **只读工作台（PR `#394` `PR-W2` + PR `#396`）**：详情面板经 `/api/runs/<id>/view`（默认 `verify=delta` 首尾 4 KiB 锚点，支持 `?verify=full` 全前缀复核）按 `report_model.py` 展示概览/横幅、断言/覆盖、步骤/清理、安全/监视、知识/读数/选支与事件尾行，并提供关键点截图预览（`/api/runs/<id>/obs/<obs_id>/screen`）、沙箱 CSP 离线报告（`/runs/<id>/report.html`）与只读人工交接队列（`/api/handoffs`，支持嵌套 `verdict.action_required` / `suite_action_required.summary` / 对象形态 `case`）；详见 [references/console-monitor.md](references/console-monitor.md)。
+- **只读工作台（PR `#394` `PR-W2` + PR `#396` + PR `#400`）**：详情面板经 `/api/runs/<id>/view`（默认 `verify=delta` 首尾 4 KiB 锚点，支持 `?verify=full` 全前缀复核）按 `report_model.py` 展示概览/横幅、断言/覆盖、步骤/清理、安全/监视、知识/读数/选支与事件尾行，并提供关键点截图预览（`/api/runs/<id>/obs/<obs_id>/screen`）、沙箱 CSP 离线报告（`/runs/<id>/report.html`）与只读人工交接队列（`/api/handoffs`，支持嵌套 `verdict.action_required` / `suite_action_required.summary` / 对象形态 `case`，以及原子能力运行目录 `events.jsonl` 的符号链接安全有界回退解析）；详见 [references/console-monitor.md](references/console-monitor.md)。
 - Console 是人工控制与只读观察入口，手动操作写入独立的 `console-*` 运行目录，不计为 Agent 自主用例或产品判据验证。已结束用例的卡片与详情同时显示离线回放/真机、运行性质及当时的资产审核状态；历史记录缺字段时明确显示未记录。断言的“已验证”只说明该次运行的证据，不把离线回放、非正式运行或单次通过计为正式 VPD 用例覆盖。
 
 ## 数据状态说明（重要）
@@ -183,7 +184,7 @@ $env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '
 
 ## 仍未验证的边界
 
-- 真实弹窗文案、崩溃/无响应提示文案；`TC-HM-S01` 与 `TC-MOTOR-HM-002` 已在真机（`motor_hm 3.0.4.241`）跑通全部步骤，但因 `K-MOT-001/002` `applies_to` 锁定 `3.0.3.200` 暂保持 `pending`；`TC-MOTOR-HM-003` 尚未真机运行。
+- 真实弹窗文案、崩溃/无响应提示文案；PR `#398`（`A1`）已解除 `K-MOT-001/002` 对 `3.0.3.200` 的过严版本锁定，`motor_hm` 当前仍待 v0.5 补齐未登录态 `settings` 状态识别、`3.0.4.241` 已登录态冒烟复测及 `TC-MOTOR-HM-003` 真机运行。
 - 折叠屏、平板、横屏、分屏/悬浮窗：只有离线合成世界验证。鸿蒙智行在宽屏上的真实布局（导航是否移到侧边、是否分栏、分栏容器类型）、
   以及它在哪个 vp 宽度切换成宽屏布局（用户估计约 640 vp，ArkUI 默认 600/840 vp），都需要折叠屏真机确认后改 `data/layout.json` 和 `targets.json`。
 - 折叠屏上 `hidumper -s DisplayManagerService` 的多屏与折叠状态字段、`const.window.foldscreen.type` 的取值，只按直板机输出推断，未见过折叠屏真机输出。

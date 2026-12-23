@@ -1,9 +1,9 @@
 ---
 name: vpd-app-test
-description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智行、乾崑）。用于按已确认文字用例做回归、在允许范围内做探索式测试、把探索结果转成候选用例、根据证据判定通过/失败/不涉及/待确认/执行异常/流程阻塞，以及沉淀和验证定位/执行经验。涉及 VPD APP 的 UI/UX、文案、导航、登录与切车、算路、有人监护的控车过程显示（TOR、运动中信息、暂停/继续、后台返回）、异常路径、无 UI 树页面时使用。不用于车端固定路线泛化测试；控车只在有人监护的授权运行中执行。
+description: VPD 手机 APP 智能自动化测试（v0.4，HarmonyOS：鸿蒙智行、乾崑）。用于按已确认文字用例做回归、在允许范围内做探索式测试、把探索结果转成候选用例、根据证据判定通过/失败/不涉及/待确认/执行异常/流程阻塞，以及沉淀和验证定位/执行经验。涉及 VPD APP 的 UI/UX、文案、导航、登录与切车、算路、有人监护的控车过程显示（TOR、运动中信息、暂停/继续、后台返回）、异常路径、无 UI 树页面时使用。不用于车端固定路线泛化测试；控车只在有人监护的授权运行中执行。
 ---
 
-# VPD APP 测试 Skill v0.1
+# VPD APP 测试 Skill v0.4
 
 你负责理解目标、检索知识与用例、选择策略、解读结果与沉淀经验；**所有设备操作、状态采集、超时、
 证据和安全边界都由 `vpdtest` 执行器完成**。不要绕过它直接调用 hdc/adb/uitest，不要自己写点击脚本。
@@ -48,7 +48,7 @@ description: VPD 手机 APP 智能自动化测试（v0.1，HarmonyOS：鸿蒙智
 6. **执行与判定**：`run <case> --device <spec> --authorize …`（批量回归用 `suite <suite>`，自 PR `#392` 起按 D4 分级熔断区分 `case_isolated` / `fatal_device` / `fatal_suite`，单条独立用例需人工核对时记入 `deferred_handovers` 不阻断其余独立用例）。`run` / `suite` / `explore` 在 preflight 与解锁通过后，以及单步交互命令 `observe` / `act` 在设备处于亮屏解锁态时，**默认自动将手机熄屏时间提升至 15 分钟（>10min，`--keep-awake MIN`，传 `0` 关闭；默认结束不恢复以规避系统恢复已知失败，`run`/`suite`/`explore` 可选 `--restore-keep-awake`）**，防止长用例或连续交互间隙锁屏。每次回归（`run`/`suite`）与探索（`explore`/`session`）均经 `report_model.py`（PR `#393` `PR-W1`）单源同步落盘 **`report.md` + 单文件离线 `report.html`**，并在 `verdict_evidence` 中为 `passed` / `failed` / `error` / `blocked` / `pending` / `not_applicable` 绑定关键点结论依据截图（最新观测损坏回退时显式标记 `fallback_from_corrupt` 与告警横幅，白名单扣留时写明原因与 `screen_cover` 诊断路径；未捕获崩溃另落 `diagnostic_report.html`），同步写入轻量 `metrics` 供 Console 只读工作台（PR `#394` `PR-W2` / PR `#396`，`console` 为设备/工作区作用域、**不接受 `--app`**）消费。结论只取执行器的 verdict；读 report 的"结论依据截图""尚未验证的检查""清理""用到的知识与适用性"。执行命令退出码 2 或 `action_required` 表示需要人工接管。优先看 `human_handoffs`：已登记时先用 `handoff <event_id> --claim` 领取，只有 `acquired` 的宿主在原获准渠道处理；已领则核对先前回执，未登记或登记失败时直接在原任务提示。领取不等于发送；退出码 3 是命令或工具错误（含 `UsageError`），修正命令即可。`blocked` 时按 `findings[].detail` 逐项补齐条件（执行 error 需核对 execution.errors 的阶段与原错；退出码表见 [host-integration](references/host-integration.md)）。
 7. **交接**：汇报用到的知识及理由、每一步对应的命令、证据位置（obs/截图与 `report.md`/`report.html` 路径，**本机含图报告严禁上传至 GitHub，亦严禁与 `report-for-human@v2.1.0` 决策/交接汇报混用**）、结论、未覆盖的范围，并分开说明离线回放与真机验证。下一位 Agent 只靠用例、知识和证据就能复测。
 
-回归（执行已确认用例）、自动探索（`explore`，只在已声明状态上枚举）、交互探索报告（`session <name> --goal "..."`）与经验验证见 [workflows](references/workflows.md)。当前平台路线为 **Harmony 优先（OpenHarmony / HarmonyOS NEXT），后续演进 iOS / Android**；面向 v0.4 的主交付范围为 **乾崑 APP 非控车回归（`11/32` 业务回归）+ 探索闭环**（鸿蒙智行保持基础冒烟 `TC-HM-S01` 与 `TC-MOTOR-HM-002`，PR `#395` 已修复 `TC-HM-S01` 启动并补齐 `#343` 展开态 `obs-0009` 纯 Image 车标分支、PR `#396` 补齐纯 Image `_confirm_car` VIN 重验待折叠屏真机复验；智行登录 `#247/#332/#333` 及 Console 写操作 `PR-W3` 后置 v0.5）。
+回归（执行已确认用例）、自动探索（`explore`，只在已声明状态上枚举）、交互探索报告（`session <name> --goal "..."`）与经验验证见 [workflows](references/workflows.md)。当前平台路线为 **Harmony 优先（OpenHarmony / HarmonyOS NEXT），后续演进 iOS / Android**；**v0.4.0** 聚焦 **乾崑 APP 非控车回归（`11/32` 业务回归）+ 探索闭环**（鸿蒙智行保持基础冒烟 `TC-HM-S01` 与 `TC-MOTOR-HM-002`），并已合入 PR `#398/#399/#400` 收口能力：`A1` 已确认规则解除过严版本锁定、`B1` 运行期经验候选隔离至 `runs/.experience-candidates/`（零工作树污染）、`E1`/`E1b` `suite --data KEY=VAL` 自动路由与车架号无关基线套件 `v04_qiankun_regression`、`E2` 声明式不支持停车场 `environment` 阻塞（不计工具/产品缺陷且不误熔断）、`E3-2` D4 报告摘要与完整 64 位可领取 `event_id`、`E3-3` `unlock --status`/`--clear-guard`，以及 PR `#400` 原子能力 `/api/handoffs` 源事件有界回退解析与未登录/`out_of_app` 导航止损保护。**已知限制后置 v0.5**：`#343/#376` 纯 Image 车名路径待任意真机实采核销（不绑定折叠屏）、`#377/#344` 真机冒烟复验、`HOP-AL00` 展开态登录面板 `Scroll` 裁切（`visible_fraction ≈ 0.295`）、`motor_hm` 登录（`#247/#332/#333`）与未登录态 `settings` / `3.0.4.241` 已登录冒烟、`TC-QK-242` v7 与 Wave 1 `B1` 实机晋级，以及精简 `PR-W3`（仅 Console handoff claim/resolve 与队列提示条）。
 
 ## 判定规则（硬约束）
 
