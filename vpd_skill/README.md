@@ -71,23 +71,35 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
   早期 `install.ps1` 生成的 `config.local.json` 带 `"device": "replay:motor_hm_base.json"`，测真机前请改掉或删除该键。
 - 环境变量 `VPD_WORKSPACE` 或 `--workspace` 可指向另一份 `data/`（例如团队共享的知识与用例）。
 
-## 运行
+## 运行（完整操作与工作机验收见 [用户操作手册](../docs/USER_MANUAL.md)）
+
+> 提示：日常使用推荐由挂载了 [SKILL.md](SKILL.md) 的工作机 Agent 自动执行以下 `vpdtest` 命令并回传结构化纯文本汇报；`suite` / `run` / `console` / `unlock` **不接受 `--app`**。
 
 ```powershell
-.\vpdtest.ps1 doctor --device hdc:<serial>
-.\vpdtest.ps1 run TC-MOTOR-HM-001 --device hdc:<serial>
-.\vpdtest.ps1 suite motor_hm_smoke --device hdc:<serial> --fail-on failed error blocked
-.\vpdtest.ps1 explore --start car_tab --budget 30 --device hdc:<serial>
-.\vpdtest.ps1 knowledge confirm K-MOT-001 --reviewer <你的名字>
-# 乾崑（真机运行前请先阅读 references/exploration-method.md 的校准清单）：
-$env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '<密码>'   # 只放在当前会话的环境变量里
-.\vpdtest.ps1 run TC-QK-101 --device hdc:<serial> --env account_state=logged_out --authorize account_state vehicle_selection
-.\vpdtest.ps1 run TC-QK-102 --device hdc:<serial> --env account_state=logged_in --env vehicle_in_vpd_map=yes --authorize user_data
-.\vpdtest.ps1 run TC-QK-103 --device hdc:<serial> --env account_state=logged_in --authorize vehicle_motion --supervisor <监护人>
+# 1. 环境与解锁守卫自检
+.\vpdtest.ps1 doctor --app qiankun_hm --device hdc:<serial>
+.\vpdtest.ps1 unlock --status --device hdc:<serial>
+.\vpdtest.ps1 case readiness
+
+# 2. 乾崑 v0.4.0 核心非控车回归套件（10 条，参数化选车，默认不写 data/experience/）
+.\vpdtest.ps1 suite v04_qiankun_regression --device hdc:<serial> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN尾号> --fail-on failed error
+# 乾崑单条复测与收藏车位用例（需 4 项收藏参数时单跑）：
+.\vpdtest.ps1 run TC-QK-240 --device hdc:<serial> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN尾号>
+.\vpdtest.ps1 run TC-QK-230 --device hdc:<serial> --keep-awake 15 --data fav_spot=<车位名> --data fav_spot_floor=<楼层> --data fav_waypoint=<路点> --data fav_waypoint_floor=<楼层>
+
+# 3. 单命令原子能力（登录 / 切车 / 进 VPD / 搜车位 / 算路，凭据经 VPD_SECRET_* 或 config.local.json 注入）
+$env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '<密码>'
+.\vpdtest.ps1 login --app qiankun_hm --device hdc:<serial> --authorize account_state
+.\vpdtest.ps1 switch-vehicle --app qiankun_hm --device hdc:<serial> --vin-tail <VIN尾号> --authorize vehicle_selection
+.\vpdtest.ps1 enter-vpd --app qiankun_hm --device hdc:<serial> --vin-tail <VIN尾号> --authorize vehicle_selection --ensure-home
+
+# 4. 鸿蒙智行基础框架冒烟与人工交接领取
+.\vpdtest.ps1 suite cap_framework_smoke --device hdc:<serial> --keep-awake 15
+.\vpdtest.ps1 handoff <64位event_id> --claim
+
+# 5. 离线演示与离线单测（不需要真机；含历史离线控车回放演示 TC-QK-103）
 .\vpdtest.ps1 run TC-QK-103 --device replay:qiankun_hm_ready.json --env account_state=logged_in --authorize vehicle_motion --supervisor 离线演示
-# 离线闭环演示（不需要真机）：
 .venv\Scripts\python.exe scripts\demo_offline.py
-# 测试：
 .venv\Scripts\python.exe -m pytest -q tests
 ```
 

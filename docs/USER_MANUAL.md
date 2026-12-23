@@ -1,0 +1,238 @@
+# `ghost_VPD v0.4.0` 用户操作与工作机使用手册
+
+> 适用版本：`ghost_VPD v0.4.0`（`__version__ = "0.4.0"`，HarmonyOS 优先；乾崑 APP 非控车回归 + 探索闭环，鸿蒙智行基础框架冒烟）
+> 面向对象：测试工程师 / 项目负责人（人类决策者）与连接真机的 Windows USB 工作机 Agent。
+> 配套深层契约：Agent 执行规则见 [`vpd_skill/SKILL.md`](../vpd_skill/SKILL.md)；审批速查见 [`asset-review-quickstart.md`](../vpd_skill/references/asset-review-quickstart.md)；Console 技术细则见 [`console-monitor.md`](../vpd_skill/references/console-monitor.md)；退出码与宿主接入见 [`host-integration.md`](../vpd_skill/references/host-integration.md)。
+
+---
+
+## 一、默认工作模式：人类定目标，工作机执行并汇报
+
+`ghost_VPD v0.4.0` 的设计原则是**尽量把重复命令、设备观测、日志核对和汇总交给工作机 Agent 完成，人类只在关键节点拍板**：
+
+| 角色 | 负责什么 | 不需要做什么 |
+|---|---|---|
+| **人类（你）** | ① 一次性配好本机凭据/设备；② 给工作机发一句话任务（回归 / 探索 / 验收 / 查状态）；③ 只在退出码 `2`（短信验证码、安全码、锁屏/异常弹窗接管）或审核新用例/产品判据时拍板 | 不必手工逐条敲 `vpdtest` 命令、不必肉眼翻长 JSON 日志、不必手工整理结果表 |
+| **Windows USB 工作机 Agent** | 同步代码 → 自检设备与守卫 → 执行 `vpdtest` 回归/原子能力/探索/控制台 → 读取 `runs/<id>/report.md`、`suite_summary.json`、`run.json` → 按固定纯文本表格汇报结论、证据路径与 `【未核验】` 盲区 | 不得绕过 `vpdtest` 裸写 `hdc`/`uitest` 点击脚本、不得虚构通过、不得上传本地截图或密钥 |
+| **云端 Agent / 仓库维护** | 代码修复、架构棘轮与全量离线 CI（5,114 用例）、PR 双审合入、里程碑治理与版本发布 | 无本地 USB 真机接入，真机实测结论一律以工作机回执为准 |
+
+### 常用“一句话口令”示例（直接发给已挂载 Skill 的工作机 Agent）
+
+- **日常回归**：“同步到 `v0.4.0` 最新主干，用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_regression`，跑完核对 `git status` 并按纯文本表格汇报结果和报告路径。”
+- **单条复测**：“复测 `TC-QK-240`（尾号 `<VIN_TAIL>`），只汇报结论、失败步骤与脱敏文本摘要。”
+- **探索新功能**：“按 `SKILL.md` 探索‘<你的自然语言测试目标>’，有需要我确认的产品判据再停下来问我。”
+- **交接与排障**：“检查设备解锁守卫状态和本地 Console `/api/handoffs` 队列，汇总所有待我人工介入的事件 ID 与原因。”
+
+---
+
+## 二、Windows 工作机一次性部署与升级到 `v0.4.0`
+
+**前置要求**：Windows PowerShell 5.1 / 7+、Python `3.12.x`、`hdc` 已加入 `PATH`、HarmonyOS 真机开启开发者模式并已授权 USB 调试。
+
+```powershell
+# 1. 拉取并升级到 v0.4.0（仓库根目录）
+git fetch origin --tags
+git checkout main
+git pull --ff-only origin main
+git status --short   # 确认工作区洁净
+
+# 2. 进入 vpd_skill 安装固定依赖并挂载 SKILL.md 给工作机 Agent（默认 Claude Code 路径）
+cd vpd_skill
+.\install.ps1 -LinkSkill
+# 如需指定 Python 3.12、内网源或其他宿主技能目录：
+# .\install.ps1 -LinkSkill -Python D:\Tool\Python312\python.exe -IndexUrl https://<mirror>/simple -SkillDir <宿主技能目录>\vpd-app-test
+
+# 3. 核对执行器版本
+.venv\Scripts\python.exe -c "import vpdtest; print(vpdtest.__version__)"   # 应输出 0.4.0
+
+# 4. （可选）高帧率 Console 投屏依赖（不写入 requirements.txt；未装时自动回退 ~1.5fps snapshot_display）
+.venv\Scripts\python.exe -m pip install hmdriver2==1.4.3
+```
+
+### 配置本地设备与外置凭据（绝不提交入库）
+
+复制 [`vpd_skill/config.example.json`](../vpd_skill/config.example.json) 为 `vpd_skill/config.local.json`（已 gitignore）：
+
+```json
+{
+  "device": "hdc:<你的设备序列号>",
+  "app": "qiankun_hm",
+  "unlock_secrets": {
+    "hdc:<你的设备序列号>": "LOCK_PIN_TEST"
+  },
+  "secrets": {
+    "LOCK_PIN_TEST": "<锁屏PIN>",
+    "QIANKUN_PHONE": "<乾崑账号>",
+    "QIANKUN_PASSWORD": "<乾崑密码>"
+  }
+}
+```
+
+- 也可不落盘，仅在当前 PowerShell 会话设置环境变量：`$env:VPD_SECRET_QIANKUN_PHONE = '...'`、`$env:VPD_SECRET_QIANKUN_PASSWORD = '...'`。
+- 命令行 `--device hdc:<serial>` 优先级高于 `config.local.json`；未提供设备时命令明确报退出码 `3`，绝不静默跑离线回放。
+
+---
+
+## 三、工作机如何执行 `v0.4.0` 交付验收
+
+建议直接把验收交由工作机 Agent 自动执行并回报结果（见配套防跑偏 Prompt），人类只需核对以下两层验收标准：
+
+### 1. 基础环境与收口修复必验（约 3 分钟，任意在线真机均可）
+
+```powershell
+hdc list targets
+.\vpdtest.ps1 doctor --app qiankun_hm --device hdc:<SERIAL>
+.\vpdtest.ps1 unlock --status --device hdc:<SERIAL>
+.\vpdtest.ps1 case readiness
+.\vpdtest.ps1 console --no-device --duration 20
+```
+
+- **通过标准**：
+  1. `vpdtest.__version__ == "0.4.0"`，`case readiness` 报告 `52/52 present`、`0` 分析/检查错误；
+  2. `doctor` 显示设备在线、锁屏状态可读、目标包版本可识别；
+  3. `unlock --status` 退出码 `0`、只读返回守卫状态、不触碰设备；
+  4. 启动 `console --no-device` 后，用终端输出 URL 中 `?token=...` 作为 `X-VPD-Token` 请求头访问 `http://127.0.0.1:<PORT>/api/handoffs`，确认历史/新建的原子命令目录（`switch_vehicle-*`、`unlock-*`、`login-*` 等）均为 `source_missing=false` 且含真实标题与原因（PR `#400` 收口验证）。
+
+### 2. 业务交付真机验收（需一台已登录乾崑的真机，推荐直板机）
+
+```powershell
+# 若未登录且非折叠屏展开态，先一键登录
+.\vpdtest.ps1 login --app qiankun_hm --device hdc:<SERIAL> --authorize account_state
+
+# 单命令跑通 v0.4.0 乾崑 10 条非控车回归基线（填入支持 VPD 停车场的车辆尾号）
+.\vpdtest.ps1 suite v04_qiankun_regression --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL>
+
+# 核验 B1 经验候选隔离：源码仓库保持洁净
+git status --short
+
+# 核验 Console 真机常亮覆盖与退出恢复（先复位原超时，注意 console 不传 --app）
+hdc -t <SERIAL> shell power-shell timeout -r
+.\vpdtest.ps1 console --device hdc:<SERIAL> --keep-awake 15 --duration 30
+```
+
+- **通过标准**：
+  1. `v04_qiankun_regression` 按序跑完 10 条用例（前 9 条 `TC-QK-240/241/243–249` 自动分派 `vin_tail` 并完成切车，第 10 条 `TC-QK-230-SPOT-NAME` 不接收多余参数），产出 `runs/suite-*/report.md` 与 `report.html`；
+  2. 若现场车辆位于不支持泊车代驾的停车场，自动归类为 `verdict=blocked` + `attribution=environment`（非 `tool / target_unresolved`，不误触退出码 `2` 或连续工具熔断）；
+  3. 执行完毕 `git status --short` 为空（`vpd_skill/data/experience/` 无脏改动）；
+  4. Console 运行期间 `keep_awake.applied=true`，退出后 `restored=true` 恢复原系统熄屏超时。
+
+### 3. `v0.4.0` 已知限制（不阻断验收，已在 `v0.5` 跟踪）
+
+- **纯 Image 车名真机样本**（[#343](https://github.com/amazing-fish/ghost_VPD/issues/343)、[#376](https://github.com/amazing-fish/ghost_VPD/issues/376)）：通用分支与 VIN 读回重验已入库并通过单测，真机样本在 `v0.5` 补签（与折叠屏无因果，任意真机可测）。
+- **`HOP-AL00` 折叠屏展开态登录裁切与 `motor_hm` 未登录 `settings` 签名**（[#402](https://github.com/amazing-fish/ghost_VPD/issues/402)）：展开态登录面板 `Scroll` 裁切输入框触发 `partially_visible` 保护（安全拒盲点）；未登录 `motor_hm` 设置页缺少「退出登录」文本，均在 `v0.5` 收口。
+- **其余 `v0.5` 延续项**：[#377](https://github.com/amazing-fish/ghost_VPD/issues/377)、[#344](https://github.com/amazing-fish/ghost_VPD/issues/344)、`motor_hm 3.0.4.241` 已登录冒烟与登录闭环（`#247/#332/#333`）、`TC-QK-242` v7 / Wave 1 `B1` 晋级、OCR `#347` 及精简版 `PR-W3` Console 交接写操作。
+
+---
+
+## 四、正式日常使用：四大高频场景与命令速查
+
+> 约定：以下命令均在 `vpd_skill` 目录执行；使用 `.\vpdtest.ps1`（等价于 `.venv\Scripts\python.exe -m vpdtest`）。**特别注意**：`suite`、`run`、`console`、`unlock`、`handoff` **均不接受 `--app` 参数**（传入会返回退出码 `3` `UsageError`）；只有 `doctor`、`login`、`switch-vehicle`、`enter-vpd`、`search-spot`、`start-plan`、`observe`、`act` 等单命令接受 `--app`。
+
+### 场景 A：一键批量回归与单条复测
+
+```powershell
+# 1. 乾崑 v0.4.0 核心非控车回归基线（10 条，参数化选车，不耦合具体车辆）
+.\vpdtest.ps1 suite v04_qiankun_regression --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL> --fail-on failed error
+
+# 2. 单条复测任意回归用例
+.\vpdtest.ps1 run TC-QK-240 --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL>
+
+# 3. 乾崑收藏车位/路点回归（账号已配 4 项收藏参数时单跑）
+.\vpdtest.ps1 run TC-QK-230 --device hdc:<SERIAL> --keep-awake 15 --data fav_spot=<车位名> --data fav_spot_floor=<楼层> --data fav_waypoint=<路点> --data fav_waypoint_floor=<楼层>
+
+# 4. 鸿蒙智行底层框架冒烟（已登录态下验证执行器、双帧校准与选中态）
+.\vpdtest.ps1 suite cap_framework_smoke --device hdc:<SERIAL> --keep-awake 15
+
+# 5. 按需采集定位/等待经验候选（默认关闭；加 --propose 仅写入 gitignore 的 runs/.experience-candidates/<app>/）
+.\vpdtest.ps1 run TC-QK-240 --device hdc:<SERIAL> --authorize vehicle_selection --data vin_tail=<VIN_TAIL> --propose
+```
+
+- **查阅报告**：打开 `runs/<run_id或suite_id>/report.html`（零外链离线图文报告）或 `report.md`；未捕获崩溃另查 `diagnostic_report.html`。
+- **经验采纳**：仅当你需要固化候选用以优化定位/等待时，才执行 `.\vpdtest.ps1 experience validate` → `experience adopt`（或 `experience rollback` 回滚），平时源码树零污染。
+
+### 场景 B：单命令原子能力（快速登录 / 切车 / 进 VPD / 搜车位 / 算路）
+
+```powershell
+.\vpdtest.ps1 login --app qiankun_hm --device hdc:<SERIAL> --authorize account_state
+.\vpdtest.ps1 switch-vehicle --app qiankun_hm --device hdc:<SERIAL> --vin-tail <VIN_TAIL> --authorize vehicle_selection
+.\vpdtest.ps1 enter-vpd --app qiankun_hm --device hdc:<SERIAL> --vin-tail <VIN_TAIL> --authorize vehicle_selection --ensure-home
+.\vpdtest.ps1 search-spot --app qiankun_hm --device hdc:<SERIAL> --query <车位号或名称>
+.\vpdtest.ps1 start-plan --app qiankun_hm --device hdc:<SERIAL>   # 仅算路，绝不点激活控车
+```
+
+### 场景 C：目标驱动探索 → 用例固化 → 审批晋级
+
+将自然语言测试目标直接交给挂载了 [`vpd_skill/SKILL.md`](../vpd_skill/SKILL.md) 的工作机 Agent，标准流转顺序：
+1. `knowledge search` 检索已有判据与操作经验；
+2. `observe` / `act --session <name>` 或 `explore` 在安全边界内探索；
+3. `case from-session` 生成草稿 → `case lint` 检查结构 → `case review-route` 分流；
+4. 人类只需按 [`asset-review-quickstart.md`](../vpd_skill/references/asset-review-quickstart.md) 审阅具体证据并签核 `knowledge confirm` / `case approve`，再经两次真机 `--record-replay` 晋级 `regression`。
+
+### 场景 D：本机 Console 监控与人工交接处置
+
+```powershell
+# 带设备投屏 + 进度监控 + 只读交接队列（自动常亮并在退出时恢复原熄屏时间）
+.\vpdtest.ps1 console --device hdc:<SERIAL> --keep-awake 15
+
+# 只读浏览历史 runs/ 与报告，不连接手机
+.\vpdtest.ps1 console --no-device
+```
+
+- 浏览器打开终端输出的 `http://127.0.0.1:<PORT>/?token=...`（页面读取后自动通过 `history.replaceState` 清除地址栏 token）。
+- 当命令行退出码为 `2` 或套件报告出现「熔断与人工交接摘要」时：
+  1. 复制报告中的完整 64 位 `event_id`；
+  2. 查询/领取防重复处理：`.\vpdtest.ps1 handoff <event_id>` → `.\vpdtest.ps1 handoff <event_id> --claim`（仅 `claim=acquired` 表示首次领取）；
+  3. 如解锁意外中断导致守卫卡住：先 `.\vpdtest.ps1 unlock --status --device hdc:<SERIAL>` 确认，人工核对手机状态后再 `.\vpdtest.ps1 unlock --clear-guard --device hdc:<SERIAL>` 清理守卫文件。
+
+---
+
+## 五、退出码、结论词典与排障速查
+
+### 1. CLI 退出码
+
+| 退出码 | 含义 | 工作机 / 人类动作 |
+|---|---|---|
+| `0` | 命令正常结束（**不等于用例通过**） | 读取 JSON 中的 `verdict` / `results` |
+| `1` | 命中 `--fail-on` 指定结论 | 按失败/异常分支排查 |
+| `2` | `action_required`（需要现场人工介入） | 按 64 位 `event_id` 接管现场（短信/安全码/解锁/异常弹窗），切勿盲目重试 |
+| `3` | 参数或工具错误（如误给 `suite`/`console`/`unlock` 传 `--app`、缺少 `--data`、参数拼错） | 按错误 `message` 修正命令后重跑 |
+| `130` | `KeyboardInterrupt` 手动中断 | 先核对现场状态与 `diagnostic_report.html` |
+
+### 2. 六类结论与归属速查
+
+| `verdict` | 常见 `attribution` | 人话含义 |
+|---|---|---|
+| `passed` | `product` | 全部确认判据与步骤证据成立，业务通过 |
+| `failed` | `product` | 违反已确认产品判据（真缺陷候选） |
+| `blocked` | `environment` | 现场环境前置不满足（锁屏、未授权、未登录、当前停车场不支持 VPD 等） |
+| `blocked` | `tool` | 定位或导航未命中（如页面结构变化、按钮未露出 `partially_visible`） |
+| `pending` | `requirement_unclear` | 判据未确认、不适用当前形态或缺少独立条件证据，拒绝瞎判 |
+| `error` | `tool` / `environment` | 采集、派发或进程执行出错（检查 `execution.errors`） |
+| `not_applicable` | — | 全部断言因门禁条件不涉及（不计通过也不计失败） |
+
+### 3. 常见现场问题速查
+
+- **误传 `--app` 报 `UsageError`（exit 3）**：`suite`、`run`、`console`、`unlock` 不接受 `--app`（用例自带 `app` 字段，Console 按工作区运行）。
+- **套件 `suite --data` 还没连手机就报错（exit 3）**：这是 `E1` 前置 fail-closed 拦截，检查是否拼错键名（如 `vin_tial`）或重复传了同一键。
+- **提示「本停车场暂不支持泊车代驾辅助」**：`v0.4.0`（`E2`）已自动归类为 `blocked / environment`，换到支持 VPD 停车场的车辆尾号即可。
+- **Console 画面约 1.5fps**：未安装可选 `hmdriver2==1.4.3`，属于正常的 `snapshot_display` 回退模式；需流畅帧流按第二节补装即可。
+- **调用 `/api/handoffs` 返回 401**：必须携带请求头 `X-VPD-Token`（取自启动 URL 的 `?token=...`，切勿写入汇报文本）。
+
+---
+
+## 六、工作机汇报模板与安全红线
+
+### 工作机标准纯文本汇报模板（推荐工作机每次任务后统一输出）
+
+1. **一句话结论**：本次任务是否通过、可否进入下一步；
+2. **基线信息**：仓库 `HEAD`、`vpdtest.__version__`、设备脱敏标识/机型/系统版本、目标 APP 版本；
+3. **执行结果表**：`序号 | 用例/命令 | run_id / suite_id | verdict / attribution | 关键实读或失败阶段`；
+4. **本地洁净与交接摘要**：`git status --short` 是否为空、是否产生退出码 `2` 或 64 位 `event_id`、本机报告路径（仅写路径，不上传文件）；
+5. **未核验盲区（`【未核验】`）**：未跑到的项写明客观原因与最少需人工补齐的前置动作。
+
+### 四条不可突破的安全红线
+
+1. **严禁上传图片与含图报告**：`runs/` 下的 `screen.png` 与内联图片的 `report.html` 仅限本机离线查看，严禁上传 GitHub Issue/PR，亦严禁与 `report-for-human@v2.1.0` 汇报混用。
+2. **严禁泄露凭据与令牌**：绝不在 Issue、聊天或日志中输出 `VPD_SECRET_*`、`config.local.json` 原文、账号密码、锁屏 PIN 或 Console 的 `X-VPD-Token`。
+3. **严禁伪造结论或绕过安全护栏**：不得为了凑 `passed` 删步骤、改未确认判据、跳过 `Dispatcher`/`policy`、或在 `partially_visible` / `action_required` 时盲点坐标。
+4. **车辆解耦原则**：永远不在源码或新回归用例中硬编码具体车型、VIN 尾号、园区或车位名，一律在执行时通过 `--data` / `--vin-tail` 注入。
