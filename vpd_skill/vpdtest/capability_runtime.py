@@ -303,13 +303,14 @@ def classify_app_screen(app, obs, tree) -> tuple[str, Optional[dict]]:
         return "one_click", None
     if texts & set(cfg.get("logged_out_texts") or ()):
         return "logged_out_my", None
+    if texts & set(cfg.get("login_block_texts") or ()):
+        return ("one_click" if "本机号码一键登录" in texts else "logged_out_my"), None
     state = (obs.get("page") or {}).get("state")
-    if not (texts & set(cfg.get("login_block_texts") or ())):
-        if state in set(cfg.get("logged_in_states") or ()):
-            return "logged_in", None
-        if any(t in texts for t in (cfg.get("logged_in_any_texts") or ())) or any(
-                set(g) <= texts for g in (cfg.get("logged_in_all_text_groups") or ())):
-            return "logged_in", None
+    if state in set(cfg.get("logged_in_states") or ()):
+        return "logged_in", None
+    if any(t in texts for t in (cfg.get("logged_in_any_texts") or ())) or any(
+            set(g) <= texts for g in (cfg.get("logged_in_all_text_groups") or ())):
+        return "logged_in", None
     if state in set(cfg.get("landing_states") or ()):
         return "landing_tab", None
     return "unknown", None
@@ -528,11 +529,14 @@ class CapabilityRuntime:
             "steps": self.steps,
             **(extra or {}),
         }
+        ev_fields = dict(event_fields if event_fields is not None else (fields or {}))
+        if reason:
+            ev_fields["reason"] = reason
         self.store.event(
             "capability_end",
             capability=self.capability,
             status=status,
-            **(event_fields if event_fields is not None else (fields or {})),
+            **ev_fields,
             actions=used,
             **unlock_meta,
             elapsed_s=elapsed,

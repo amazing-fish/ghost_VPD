@@ -28,6 +28,7 @@ from .capability_runtime import (
 )
 from .login import _classify_screen, login_app
 from .observe import RunStore
+from .outcomes import error_attribution
 from .workspace import RunContext
 
 
@@ -60,11 +61,44 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
     car_select_target = nav["car_select_target"]
     tab_car_target = nav["tab_car_target"]
     deadline = time.monotonic() + min(timeout_s, 10.0)
+
+    def _halt_out_of_app(cur_obs: dict) -> dict:
+        fg = cur_obs.get("foreground")
+        if not isinstance(fg, str) or not fg.strip():
+            fg_err = cur_obs.get("foreground_error")
+            fg_detail = cur_obs.get("foreground_error_detail")
+            err_cls = fg_err or "foreground_unknown"
+            extra: dict = {"error_class": err_cls, "trigger_status": "state_indeterminate"}
+            if fg_err or fg_detail:
+                detail_dict = fg_detail if isinstance(fg_detail, dict) else {}
+                extra["execution_error"] = {
+                    "stage": f"{rt.prefix}_car_nav_foreground",
+                    "error_class": err_cls,
+                    "error": detail_dict.get("error") if detail_dict else (str(fg_detail) if fg_detail else None),
+                    "attribution": error_attribution(err_cls),
+                    **({"evidence": {"query": "foreground", "detail": fg_detail}} if fg_detail is not None else {}),
+                }
+            return rt.finish(
+                "indeterminate",
+                reason="返回爱车页过程中查询不到前台应用状态，未继续返回",
+                action_required=True,
+                final_shot=True,
+                extra=extra,
+            )
+        return rt.finish(
+            "blocked",
+            reason="返回爱车页过程中已退至被测应用外（可能处于未登录或无爱车入口形态），未继续返回",
+            action_required=False,
+            final_shot=True,
+        )
+
     for hop in range(5):
         halted = rt.check_challenge(obs, tree, check_logged_out=True, logged_out_reason="当前处于未登录状态，需要登录后再继续")
         if halted is not None:
             return obs, tree, halted
         kind, detail = rt.classify(app, obs, tree)
+        if kind == "out_of_app":
+            return obs, tree, _halt_out_of_app(obs)
         if kind == "benign_dialog" and detail:
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
@@ -93,6 +127,9 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
         halted = rt.check_challenge(obs, tree, check_logged_out=True, logged_out_reason="当前处于未登录状态,需要登录后再继续")
         if halted is not None:
             return obs, tree, halted
+        post_kind, _ = rt.classify(app, obs, tree)
+        if post_kind == "out_of_app":
+            return obs, tree, _halt_out_of_app(obs)
         page = obs.get("page") or {}
         if app.states.is_state(page, car_tab_state):
             return obs, tree, None

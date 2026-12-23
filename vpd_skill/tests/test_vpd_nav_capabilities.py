@@ -390,12 +390,14 @@ def test_enter_vpd_already_ready_zero_actions_and_replay_launch_cap(ws, tmp_path
     assert res["status"] == "ready" and res["method"] == "already" and res["actions"] == 0
     assert res["park_name"] == "金桥出口加工区"
 
-    # Replay launch polling on unclassified screen must stop quickly (not 8 real seconds)
+    # Replay launch polling on unclassified screen must stop quickly (not 8 real seconds);
+    # single-screen stack exits to launcher on back_to_car_1 and stops cleanly without blind back_to_car_2.
     t0 = time.monotonic()
     spec_unk = _nav_world(tmp_path, start="unclassified")
     res_unk = enter_vpd_app(ws, app, ws.device(spec_unk))
     assert time.monotonic() - t0 < 2.0
-    assert res_unk["action_required"] is True
+    assert res_unk["status"] == "blocked" and res_unk["action_required"] is False
+    assert [s["step"] for s in res_unk["steps"] if s.get("action") == "back"] == ["back_to_car_1"]
 
 
 def test_enter_vpd_works_on_non_whitelist_three_anchor_home(ws, tmp_path):
