@@ -463,3 +463,39 @@ def test_wave1_floor_selected_btn_background_color_fallback_and_fail_closed():
         same_loc = resolve("qk_home_floor_selected_btn", target, _floor_tree(same_bg, same_bg), None, app.dir)
         assert same_loc["status"] == "not_found", (same_bg, same_loc)
 
+
+def test_tc_qk_250_accepts_overview_btn_both_toggle_states_and_fails_when_absent(tmp_path):
+    ws = _temp_prod_workspace(tmp_path)
+
+    for label, expect_verdict in (("全览", "passed"), ("回自车", "passed"), (None, "failed")):
+        case_tmp = tmp_path / (label or "absent")
+        world_path = _make_wave1_world(case_tmp)
+        world = read_json(world_path)
+        for screen_key in ("vpd_home_l1", "vpd_home_b1", "vpd_home_scrolled"):
+            children = world["screens"][screen_key]["root"]["children"]
+            # Replace the bare "回自车" Button with real 2.0.5.200 right_icon_btn/overview_btn structure
+            new_children = [c for c in children if c.get("text") != "回自车"]
+            if label is not None:
+                new_children.append({
+                    "t": "Column", "id": "right_icon_btn", "b": [1080, 760, 1280, 960],
+                    "children": [{
+                        "t": "Column", "id": "overview_btn", "click": True, "b": [1080, 820, 1280, 920],
+                        "children": [{"t": "Text", "text": label, "b": [1100, 850, 1260, 900]}],
+                    }],
+                })
+            world["screens"][screen_key]["root"]["children"] = new_children
+        write_json(world_path, world)
+
+        run = runner.run_case(
+            ws, "TC-QK-250", device_spec=f"replay:{world_path}",
+            authorize=["vehicle_selection"],
+            runtime_values={"vin_tail": "002685"},
+            propose=False,
+        )
+        assert run["verdict"]["verdict"] == expect_verdict, (label, run["verdict"])
+        a5 = next(a for a in run["assertions"] if a["id"] == "A5")
+        if expect_verdict == "passed":
+            assert run["verdict"]["product_failed"] is False
+            assert a5["result"] == "pass"
+        else:
+            assert a5["result"] == "fail"

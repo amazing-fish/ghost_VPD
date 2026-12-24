@@ -3345,11 +3345,14 @@
       "id": "K-QK-TC-004",
       "kind": "requirement",
       "subject": "qiankun_hm.vpd.map_entry_elements",
-      "statement": "从爱车页点 ADS 进入 VPD 且园区图已加载时，界面应呈现「泊车代驾」标签、「回自车」控件以及搜索入口。",
+      "statement": "从爱车页点 ADS 进入 VPD 且园区图已加载时，界面应呈现「泊车代驾」标签、地图视图切换控件（「回自车」或「全览」，二者为同一按钮的切换态，进入地图预期保持上次退出状态）以及搜索入口。",
       "expected": {
         "required_texts": [
-          "泊车代驾",
-          "回自车"
+          "泊车代驾"
+        ],
+        "map_view_toggle_any": [
+          "回自车",
+          "全览"
         ],
         "home_target": "qk_search_entry"
       },
@@ -3360,7 +3363,7 @@
         "type": "text_case",
         "ref": "Issue #135 C01（原表行 5、66：进入 VPD 的地图）及 2026-11-23 维护者审批回执签字"
       },
-      "note": "对应 Issue #135 C01（原历史盘查表中的 K-QK-TC-004，此前未随主干入库），按维护者 2026-11-23 审批回执口径入库并确认；独立于 K-QK-013 的 subject（qiankun_hm.vpd.home_elements），避免产生冲突。",
+      "note": "对应 Issue #135 C01（原历史盘查表中的 K-QK-TC-004，此前未随主干入库），按维护者 2026-11-23 审批回执口径入库并确认；独立于 K-QK-013 的 subject（qiankun_hm.vpd.home_elements），避免产生冲突。2026-12-24 维护者澄清：「回自车」与「全览」为同一按钮切换态，进入地图预期保持上次退出状态；另记实测发现的 APP 缺陷：上次退出为自车态时，重进仍保持自车态但按钮错显「回自车」（预期为「全览」），上次退出为全览无异常。",
       "status": "confirmed",
       "created": "2026-11-23T10:35:40.226+08:00",
       "history": [
@@ -3375,6 +3378,13 @@
           "to": "confirmed",
           "by": "用户（本对话 / amazing-fish）",
           "basis": "2026-11-23 维护者审批回执（report-for-human@v2.0.0 Mode A / GATE-A05）签字 C01 · K-QK-TC-004：从爱车页点 ADS 进入 VPD 且园区图已加载时，界面应呈现「泊车代驾」标签、「回自车」控件以及搜索入口。"
+        },
+        {
+          "ts": "2026-12-24T11:55:00Z",
+          "from": "confirmed",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "2026-12-24 维护者澄清：回自车与全览为同一按钮切换态，进入地图预期保持上次退出状态"
         }
       ],
       "confirmed_by": "用户（本对话 / amazing-fish）",

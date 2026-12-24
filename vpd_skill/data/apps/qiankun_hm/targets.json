@@ -558,6 +558,23 @@
         }
       ]
     },
+    "qk_map_view_toggle": {
+      "desc": "地图视图切换按钮（「回自车」/「全览」统一按钮，随上次退出态切换）",
+      "side_effect": "navigation",
+      "status": "calibrated_on_device",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"overview_btn\"]//Text[@text=\"回自车\" or @text=\"全览\"]",
+          "source": "2026-12-24 HOP-AL00 qiankun_hm 2.0.5.200 (run-20261224-180040-9bf8 / run-20261224-181204-104d): right_icon_btn/overview_btn toggles 回自车 <-> 全览"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[@text=\"回自车\" or @text=\"全览\"]",
+          "source": "fallback for VPD home map view toggle across builds without overview_btn id"
+        }
+      ]
+    },
     "qk_map": {
       "desc": "VPD 首页地图区域（在其中按比例取点选车位）",
       "side_effect": "route_planning",
