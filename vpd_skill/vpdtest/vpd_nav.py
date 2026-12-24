@@ -746,7 +746,12 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             continue
         if kind in LOGGED_OUT_KINDS:
             if not auto_login or "account_state" not in rt.ctx.authorized:
-                return finish("login_required", reason="当前处于未登录状态，需先登录（或传入 --authorize account_state）",
+                why_login = (
+                    "当前处于未登录状态，且本次显式禁用了自动登录，需先登录"
+                    if not auto_login
+                    else "当前处于未登录状态，需先登录（或传入 --authorize account_state）"
+                )
+                return finish("login_required", reason=why_login,
                               action_required=True, final_shot=True)
             login_res = login_app(
                 ws, app, device, authorize=rt.ctx.authorized,

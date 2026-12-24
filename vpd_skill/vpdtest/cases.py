@@ -197,9 +197,11 @@ def _requested_gated_effects(case: dict, app=None, policy=None) -> list[str]:
         raw.update(case_capability_authorizations(case, app))
     else:
         raw.update(case_capability_authorizations(case))
+    task_effects = getattr(policy, "task_side_effects", None)
+    basic_effects = getattr(policy, "basic_side_effects", None)
     auto_effects = (
-        set(getattr(policy, "task_side_effects", None) or ("vpd_entry", "route_planning"))
-        | set(getattr(policy, "basic_side_effects", None) or ("account_state",))
+        set(("vpd_entry", "route_planning") if task_effects is None else task_effects)
+        | set(("account_state",) if basic_effects is None else basic_effects)
     )
     return sorted(e for e in raw if isinstance(e, str) and e not in auto_effects)
 

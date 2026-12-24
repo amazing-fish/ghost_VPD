@@ -484,6 +484,8 @@ def test_enter_vpd_stops_for_login_when_logged_out_without_account_state(ws, tmp
     res_optout = enter_vpd_app(ws, app, ws.device(spec_optout), auto_login=False)
     assert res_optout["status"] == "login_required" and res_optout["action_required"] is True
     assert not any(s.get("step") == "login" for s in res_optout.get("steps") or [])
+    assert "显式禁用了自动登录" in res_optout["reason"]
+    assert "--authorize account_state" not in res_optout["reason"]
 
 
 def test_enter_vpd_terminal_states_pre_and_post_tap(ws, tmp_path, monkeypatch):

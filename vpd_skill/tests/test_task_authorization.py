@@ -136,6 +136,13 @@ def test_basic_account_state_allowed_without_authorize_while_destructive_denied(
                                   {"side_effect": "account_state"}, authorized={"account_state"})
         assert denied["allowed"] is False and denied["deny"]["class"] == "account_destructive"
 
+    from types import SimpleNamespace
+    from vpdtest import cases as cases_mod
+    legacy_pol = SimpleNamespace(task_side_effects=set(), basic_side_effects=set())
+    case_req = {"id": "TC-LEGACY-POL", "authorizations": ["account_state", "vpd_entry"]}
+    assert cases_mod._requested_gated_effects(case_req, policy=legacy_pol) == ["account_state", "vpd_entry"]
+    assert cases_mod._requested_gated_effects(case_req, policy=policy) == []
+
 
 def test_planning_label_cannot_grant_motion_or_unknown_confirmation(ws):
     policy = ws.policy()
