@@ -443,7 +443,7 @@ def test_enter_vpd_and_switch_vehicle_detect_logged_out_welcome_screen_with_zero
     assert res_sw["status"] == "login_required" and res_sw["action_required"] is True
     assert not any(s.get("action") == "back" for s in res_sw["steps"])
 
-    res_ev = enter_vpd_app(ws, app, ws.device(spec))
+    res_ev = enter_vpd_app(ws, app, ws.device(spec), auto_login=False)
     assert res_ev["status"] == "login_required" and res_ev["action_required"] is True
     assert not any(s.get("action") == "back" for s in res_ev["steps"])
 
@@ -554,7 +554,7 @@ def test_ensure_car_tab_preserves_multihop_back_benign_dialog_and_post_back_chal
     dev_dlg.state["stack"] = ["sub_with_dlg"]
     res_dlg = switch_vehicle_app(ws, app, dev_dlg, vin_tail="000228", authorize=["vehicle_selection"])
     assert res_dlg["status"] == "switched", res_dlg
-    assert any(s["step"].startswith("dismiss_") for s in res_dlg["steps"])
+    assert any("dismiss_" in s["step"] for s in res_dlg["steps"]), res_dlg["steps"]
 
     # 3) Back revealing logged-out welcome screen -> login_required (action_required=True)
     dev_lo = ws.device(spec)
@@ -569,3 +569,87 @@ def test_ensure_car_tab_preserves_multihop_back_benign_dialog_and_post_back_chal
     dev_sms.state["stack"] = ["sms_verify", "sub_1"]
     res_sms = switch_vehicle_app(ws, app, dev_sms, vin_tail="000228", authorize=["vehicle_selection"])
     assert res_sms["status"] == "sms_required" and res_sms["action_required"] is True, res_sms
+
+
+def _add_car_tab_digital_key_overlay(world_path: Path) -> None:
+    w = read_json(world_path)
+    car_children = w["screens"]["car_tab"]["root"]["children"]
+    overlay_root = {
+        "t": "Column", "b": [0, 0, 1320, 2848],
+        "children": [
+            *car_children,
+            {"t": "Dialog", "click": True, "b": [0, 107, 1320, 2848], "children": [
+                {"t": "Column", "b": [260, 1000, 1060, 1500], "children": [
+                    {"t": "Text", "text": "数字钥匙开通邀请", "b": [340, 1080, 980, 1140]},
+                    {"t": "Button", "text": "取消", "click": True, "go": "car_tab", "b": [360, 1340, 600, 1440]},
+                    {"t": "Button", "text": "开通", "click": True, "go": "veh_list", "b": [720, 1340, 960, 1440]},
+                ]},
+            ]},
+        ],
+    }
+    w["screens"]["car_tab_with_dk_invite"] = {"root": overlay_root}
+    w["screens"]["sub_to_dk_car"] = {
+        "root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+            {"t": "Text", "text": "爱车", "click": True, "go": "car_tab_with_dk_invite", "b": [550, 2620, 720, 2720]},
+        ]}
+    }
+    write_json(world_path, w)
+
+
+def test_switch_vehicle_dismisses_digital_key_invite_overlay_on_car_tab_arrival(ws, tmp_path):
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="sub_to_dk_car", post_vin_screen="car_tab_k89")
+    world_path = Path(spec.split("replay:", 1)[1])
+    _add_car_tab_digital_key_overlay(world_path)
+
+    dev = ws.device(spec)
+    taps = []
+    orig_tap = dev.tap
+    dev.tap = lambda x, y: (taps.append((x, y)), orig_tap(x, y))[1]
+    dev.launch(app.bundle, app.ability)
+    res = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"], sleep=lambda _: None)
+    assert res["status"] == "switched", res
+    assert any(s["step"] == "dismiss_qk_digital_key_invite" for s in res["steps"]), res["steps"]
+    # Ensure tap hit 取消 [360..600], never 开通 [720..960]
+    modal_taps = [(x, y) for x, y in taps if 1340 <= y <= 1440]
+    assert len(modal_taps) == 1 and 360 <= modal_taps[0][0] <= 600, modal_taps
+
+
+def test_switch_vehicle_retries_open_vehicle_list_once_when_blocked_unsent_by_async_benign_dialog(
+    ws, tmp_path, monkeypatch
+):
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="car_tab", post_vin_screen="car_tab_k89")
+    world_path = Path(spec.split("replay:", 1)[1])
+    _add_car_tab_digital_key_overlay(world_path)
+
+    dev = ws.device(spec)
+    taps = []
+    orig_tap = dev.tap
+    dev.tap = lambda x, y: (taps.append((x, y)), orig_tap(x, y))[1]
+    dev.launch(app.bundle, app.ability)
+
+    orig_send_tap = CapabilityRuntime.send_tap
+    triggered = {"done": False}
+
+    def fake_send_tap(self, step_name, target_ref, tree, obs, **kwargs):
+        if step_name == "open_vehicle_list" and not triggered["done"]:
+            triggered["done"] = True
+            # Simulate an async digital-key invite overlay popping up right before tap dispatch.
+            dev.state["stack"] = ["car_tab_with_dk_invite"]
+            rec = {"step": step_name, "target": str(target_ref), "status": "target_obscured",
+                   "sent": False, "action_required": False}
+            self.steps.append(rec)
+            return False, rec
+        return orig_send_tap(self, step_name, target_ref, tree, obs, **kwargs)
+
+    monkeypatch.setattr(CapabilityRuntime, "send_tap", fake_send_tap)
+    res = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"], sleep=lambda _: None)
+    assert res["status"] == "switched", res
+    names = [s["step"] for s in res["steps"]]
+    assert "open_vehicle_list" in names
+    assert "open_dismiss_qk_digital_key_invite" in names
+    assert names.count("open_vehicle_list_retry") == 1
+    modal_taps = [(x, y) for x, y in taps if 1340 <= y <= 1440]
+    assert len(modal_taps) == 1 and 360 <= modal_taps[0][0] <= 600, modal_taps
+

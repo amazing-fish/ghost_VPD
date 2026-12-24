@@ -1063,8 +1063,14 @@ class Executor:
                 if spec.get("dismiss_target"):
                     tid, target = ctx.app.target(spec["dismiss_target"])
                 else:
+                    dt = spec["dismiss_text"]
+                    strategies = (
+                        [{"kind": "xpath", "value": f'//Dialog//*[@text="{dt}"]'}]
+                        if '"' not in dt
+                        else []
+                    ) + [{"kind": "text", "value": dt}]
                     tid, target = f"dismiss:{iid}", {"desc": f"关闭 {iid}", "side_effect": "dismiss_dialog",
-                                                     "strategies": [{"kind": "text", "value": spec["dismiss_text"]}]}
+                                                     "strategies": strategies}
             else:
                 # 没登记的弹窗（文案变体、新弹窗）：按结构认出 Dialog，里面有"推迟/拒绝"语义的按钮就点掉，
                 # 弹窗文字和截图留在事件里，事后补登记；没有这类按钮的弹窗（例如被测的编辑框）不动
