@@ -1508,8 +1508,18 @@
         },
         {
           "kind": "xpath",
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text[@text=\"${param:target_floor}\"] and ((@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\" and ../Row[not(Text[@text=\"${param:target_floor}\"])][@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\"]) or (Text[@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\"] and ../Row[not(Text[@text=\"${param:target_floor}\"])]/Text[@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\"]))][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：兼容 2.0.5.200 树无 selected=true 时以楼层按钮 backgroundColor 高亮对比识别选中态（如 #FFE3EAF7 vs #CCFFFFFF）"
+        },
+        {
+          "kind": "xpath",
           "value": "//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[(@selected=\"true\" or Text[@selected=\"true\"]) and Text[@text=\"${param:target_floor}\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
           "source": "Wave 1 (OCT-UI-20)：无 VPD_HOME_VIEW 包装时兼容选中态校验"
+        },
+        {
+          "kind": "xpath",
+          "value": "//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text[@text=\"${param:target_floor}\"] and ((@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\" and ../Row[not(Text[@text=\"${param:target_floor}\"])][@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\"]) or (Text[@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\"] and ../Row[not(Text[@text=\"${param:target_floor}\"])]/Text[@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\"]))][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-20)：无 VPD_HOME_VIEW 包装时兼容 2.0.5.200 backgroundColor 高亮对比选中态校验"
         }
       ]
     },
@@ -1521,13 +1531,13 @@
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[self::Column or self::Row][./Text[@text=\"停泊位置\"] or ./Row/Text[@text=\"停泊位置\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
-          "source": "Wave 1 (OCT-UI-38)：基于 2.0.4.106 首页「停泊位置」三锚点实测容器，待真机上滑首跑校准"
+          "value": "//*[@id=\"VPD_HOME_VIEW\"]//*[self::Column or self::Row][./Text[@text=\"停泊位置\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-38)：收紧为直接子节点 ./Text[@text=\"停泊位置\"]，避免 2.0.5.200 外层 Column 与内层 Row 同时命中造成 target_ambiguous"
         },
         {
           "kind": "xpath",
-          "value": "//*[self::Column or self::Row][./Text[@text=\"停泊位置\"] or ./Row/Text[@text=\"停泊位置\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
-          "source": "Wave 1 (OCT-UI-38)：无 VPD_HOME_VIEW 包装时兼容「停泊位置」局部容器"
+          "value": "//*[self::Column or self::Row][./Text[@text=\"停泊位置\"]][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "Wave 1 (OCT-UI-38)：无 VPD_HOME_VIEW 包装时兼容「停泊位置」局部容器（仅匹配直系父容器）"
         }
       ]
     },
