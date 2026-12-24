@@ -653,3 +653,88 @@ def test_switch_vehicle_retries_open_vehicle_list_once_when_blocked_unsent_by_as
     modal_taps = [(x, y) for x, y in taps if 1340 <= y <= 1440]
     assert len(modal_taps) == 1 and 360 <= modal_taps[0][0] <= 600, modal_taps
 
+
+def test_clear_benign_dialogs_respects_interrupt_settle_s(ws, tmp_path):
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="car_tab", post_vin_screen="car_tab_k89")
+    world_path = Path(spec.split("replay:", 1)[1])
+    _add_car_tab_digital_key_overlay(world_path)
+    w = read_json(world_path)
+    w["launch_screen"] = "car_tab_with_dk_invite"
+    write_json(world_path, w)
+
+    sleeps: list[float] = []
+    dev = ws.device(spec)
+    dev.launch(app.bundle, app.ability)
+    res = switch_vehicle_app(
+        ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"],
+        sleep=sleeps.append,
+    )
+    assert res["status"] == "switched", res
+    assert any(s["step"] == "pre_dismiss_qk_digital_key_invite" for s in res["steps"]), res["steps"]
+    assert 1.0 in sleeps, sleeps
+
+
+def test_enter_vpd_dismisses_async_benign_dialog_on_scroll_ads_and_tap_ads_retry(ws, tmp_path, monkeypatch):
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path, start="car_tab", ads_scrolled=True)
+    world_path = Path(spec.split("replay:", 1)[1])
+    _add_car_tab_digital_key_overlay(world_path)
+    w = read_json(world_path)
+    w["screens"]["car_tab"]["on_swipe_up"] = "car_tab_ads_with_dk"
+    w["screens"]["car_tab_ads_with_dk"] = {
+        "root": {
+            "t": "Column", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "Text", "text": "爱车", "sel": True, "click": True, "b": [550, 2620, 720, 2720]},
+                {"t": "Text", "text": "ADS", "click": True, "go": "vpd_home", "b": [320, 2620, 460, 2720]},
+                {"t": "Dialog", "click": True, "b": [0, 107, 1320, 2848], "children": [
+                    {"t": "Column", "b": [260, 1000, 1060, 1500], "children": [
+                        {"t": "Text", "text": "数字钥匙开通邀请", "b": [340, 1080, 980, 1140]},
+                        {"t": "Button", "text": "取消", "click": True, "go": "car_tab_ads_ready", "b": [360, 1340, 600, 1440]},
+                        {"t": "Button", "text": "开通", "click": True, "go": "veh_list", "b": [720, 1340, 960, 1440]},
+                    ]},
+                ]},
+            ],
+        }
+    }
+    w["screens"]["car_tab_ads_ready"] = {
+        "root": {
+            "t": "Column", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "Text", "text": "爱车", "sel": True, "click": True, "b": [550, 2620, 720, 2720]},
+                {"t": "Text", "text": "ADS", "click": True, "go": "vpd_home", "b": [320, 2620, 460, 2720]},
+            ],
+        }
+    }
+    write_json(world_path, w)
+
+    dev = ws.device(spec)
+    taps: list[tuple[int, int]] = []
+    orig_tap = dev.tap
+    dev.tap = lambda x, y: (taps.append((x, y)), orig_tap(x, y))[1]
+    dev.launch(app.bundle, app.ability)
+
+    orig_send_tap = CapabilityRuntime.send_tap
+    triggered = {"done": False}
+
+    def fake_send_tap(self, step_name, target_ref, tree, obs, **kwargs):
+        if step_name == "tap_ads" and not triggered["done"]:
+            triggered["done"] = True
+            dev.state["stack"] = ["car_tab_ads_with_dk"]
+            rec = {"step": step_name, "target": str(target_ref), "status": "target_obscured",
+                   "sent": False, "action_required": False}
+            self.steps.append(rec)
+            return False, rec
+        return orig_send_tap(self, step_name, target_ref, tree, obs, **kwargs)
+
+    monkeypatch.setattr(CapabilityRuntime, "send_tap", fake_send_tap)
+    res = enter_vpd_app(ws, app, dev, sleep=lambda _: None)
+    assert res["status"] == "ready", res
+    names = [s["step"] for s in res["steps"]]
+    assert "ads_dismiss_qk_digital_key_invite" in names, names
+    assert "tap_ads" in names and "tap_ads_dismiss_qk_digital_key_invite" in names, names
+    assert names.count("tap_ads_retry") == 1, names
+    modal_taps = [(x, y) for x, y in taps if 1340 <= y <= 1440]
+    assert len(modal_taps) == 2 and all(360 <= x <= 600 for x, _ in modal_taps), modal_taps
+

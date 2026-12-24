@@ -674,7 +674,16 @@ class CapabilityRuntime:
                     action_required=needs_human(rec_d), final_shot=True, extra=handoff_extra(rec_d),
                 )
             dismissed = True
-            self.sleep(settle_s)
+            spec = self.app.states.interrupts.get(detail["name"]) or {}
+            raw_settle = detail.get("settle_s")
+            if not isinstance(raw_settle, (int, float)) or isinstance(raw_settle, bool):
+                raw_settle = spec.get("settle_s")
+            spec_settle = (
+                float(raw_settle)
+                if isinstance(raw_settle, (int, float)) and not isinstance(raw_settle, bool)
+                else 0.0
+            )
+            self.sleep(max(float(settle_s), spec_settle))
             obs, tree = self.observe_fast(f"{self.prefix}_after_{prefix}")
         if dismissed:
             halted = self.check_challenge(
