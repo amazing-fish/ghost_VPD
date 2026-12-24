@@ -468,6 +468,33 @@ def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
         )
         nav_items.append((sec_id, nav_label, badge_txt, badge_tone))
 
+    # 0. case_spec (human review card: preconditions / steps / expected)
+    if m.section_presence["case_spec"] and m.case_spec:
+        spec = m.case_spec
+        cs_parts: list[str] = []
+        if spec.get("goal"):
+            cs_parts.append(f'<p><strong>目标：</strong>{_h(spec["goal"])}</p>')
+        if spec.get("preconditions"):
+            pre_li = "".join(f'<li>{_h(p)}</li>' for p in spec["preconditions"])
+            cs_parts.append(f'<div><strong>前置条件</strong><ul>{pre_li}</ul></div>')
+        if spec.get("steps"):
+            st_li = "".join(
+                f'<li><code>{_h(s["id"])}</code> [<code>{_h(s["action"])}</code>]：{_h(s["desc"])}</li>'
+                for s in spec["steps"]
+            )
+            cs_parts.append(f'<div><strong>步骤</strong><ul>{st_li}</ul></div>')
+        if spec.get("expected"):
+            ex_li = "".join(
+                f'<li><code>{_h(a["id"])}</code> @<code>{_h(a["at"])}</code>：{_h(a["desc"])}</li>'
+                for a in spec["expected"]
+            )
+            cs_parts.append(f'<div><strong>预期断言</strong><ul>{ex_li}</ul></div>')
+        add_section(
+            "case_spec", "用例卡", "用例审阅卡（前提 / 步骤 / 预期）",
+            "".join(cs_parts),
+            collapsible=True, open_by_default=True,
+        )
+
     # 1. verdict_evidence
     if m.section_presence["verdict_evidence"]:
         add_section(

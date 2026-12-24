@@ -49,6 +49,7 @@ CONDITION: dict[str, str] = {
 }
 
 RUN_SECTION_ORDER: tuple[str, ...] = (
+    "case_spec",
     "verdict_evidence",
     "findings",
     "not_verified",
@@ -187,6 +188,7 @@ class RunReportModel:
     header: dict[str, Any]
     banners: list[Banner]
     meta: list[dict[str, Any]]
+    case_spec: Optional[dict[str, Any]]
     evidence: list[EvidenceItem]
     findings: list[dict[str, Any]]
     not_verified: list[dict[str, Any]]
@@ -648,6 +650,27 @@ def build_run_model(run: dict[str, Any]) -> RunReportModel:
             "code": False,
         })
 
+    raw_spec = c.get("spec") if isinstance(c.get("spec"), dict) else None
+    case_spec: Optional[dict[str, Any]] = None
+    if raw_spec is not None:
+        norm_goal = clean_str(raw_spec.get("goal"))
+        norm_pre = [clean_str(p) for p in (raw_spec.get("preconditions") or []) if clean_str(p)]
+        norm_steps = [
+            {"id": clean_str(s.get("id")), "action": clean_str(s.get("action")), "desc": clean_str(s.get("desc"))}
+            for s in (raw_spec.get("steps") or []) if isinstance(s, dict)
+        ]
+        norm_expected = [
+            {"id": clean_str(a.get("id")), "at": clean_str(a.get("at")), "desc": clean_str(a.get("desc"))}
+            for a in (raw_spec.get("expected") or []) if isinstance(a, dict)
+        ]
+        if norm_goal or norm_pre or norm_steps or norm_expected:
+            case_spec = {
+                "goal": norm_goal,
+                "preconditions": norm_pre,
+                "steps": norm_steps,
+                "expected": norm_expected,
+            }
+
     evidence = _normalize_evidence(run.get("verdict_evidence"))
 
     findings: list[dict[str, Any]] = []
@@ -1085,6 +1108,7 @@ def build_run_model(run: dict[str, Any]) -> RunReportModel:
     ]
 
     section_presence: dict[str, bool] = {
+        "case_spec": case_spec is not None,
         "verdict_evidence": bool(evidence),
         "findings": True,
         "not_verified": bool(not_verified),
@@ -1116,6 +1140,7 @@ def build_run_model(run: dict[str, Any]) -> RunReportModel:
         header=header,
         banners=banners,
         meta=meta,
+        case_spec=case_spec,
         evidence=evidence,
         findings=findings,
         not_verified=not_verified,

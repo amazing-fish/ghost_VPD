@@ -1163,7 +1163,11 @@ def cmd_case(ws: Workspace, a) -> dict:
                 "issues": case_mod.lint(case, ws.app(case["app"]), kn, ws.policy(), runs_dir=ws.runs_dir),
                 "next": "补齐 purpose / preconditions / assertions（oracle_refs 须独立于本会话）/ cleanup / knowledge_used 后 case lint"}
     if a.case_cmd == "promote":
-        case = case_mod.promote(ws, a.case, a.to, kn, a.reviewer, a.allow_offline, a.known_issue)
+        case = case_mod.promote(
+            ws, a.case, a.to, kn, a.reviewer, a.allow_offline, a.known_issue,
+            human_verified=bool(getattr(a, "human_verified", False)),
+            basis=getattr(a, "basis", None),
+        )
         return {"case": a.case, "status": case["status"], "product_status": case.get("product_status"),
                 "history": case["history"][-1]}
     if a.case_cmd == "recover-known-failure":
