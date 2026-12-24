@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import secrets
 import threading
 import time
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
+from .. import human_handoff
 from ..keep_awake import ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
 from . import progress
 from .control import Control
@@ -26,6 +28,7 @@ MAX_BODY = 4096
 BOUNDARY = "vpdframe"
 INPUT_MAX_FRAME_AGE = 2.0  # 坐标操作要求画面不超过此秒数：帧流 ~12fps、snapshot ~1.6fps，正常都远小于此
 GEOMETRY_SETTLE_S = 3.0    # 画面尺寸变了、显示参数没变：持续这么久才认定是帧源自己改了缩放比，而不是显示参数滞后
+_HANDOFF_ACTION_RE = re.compile(r"^/api/handoffs/([^/]+)/(claim|resolve)$")
 
 
 ALLOWED_HOSTS = ("127.0.0.1", "localhost")
@@ -246,6 +249,29 @@ def make_handler(console: Console, token: str, port_ref: dict):
                 return True  # 非浏览器客户端（curl 等）不带 Origin；token 请求头仍是必需的
             return origin in {f"http://{h}:{port_ref['port']}" for h in ALLOWED_HOSTS}
 
+        def _sec_fetch_ok(self) -> bool:
+            sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            return not sfs or sfs == "same-origin"
+
+        def _read_json_object(self, *, allow_empty: bool = False) -> tuple[Optional[dict], Optional[tuple[int, str]]]:
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return None, (415, "需要 application/json")
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return None, (400, "Content-Length 必须为整数")
+            if n == 0 and allow_empty:
+                return {}, None
+            if n <= 0 or n > MAX_BODY:
+                return None, (413, "请求体为空或过大")
+            try:
+                obj = json.loads(self.rfile.read(n).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return None, (400, "请求体不是 JSON")
+            if not isinstance(obj, dict):
+                return None, (400, "请求体须为对象")
+            return obj, None
+
         @staticmethod
         def _single_query(qs: dict, name: str, allowed: tuple[str, ...], default: str):
             values = qs.get(name, [default])
@@ -362,26 +388,57 @@ def make_handler(console: Console, token: str, port_ref: dict):
         def do_POST(self):
             if not self._host_ok():
                 return self._deny(421, "Host 不被允许")
-            if not self._token_ok(allow_query=False) or not self._origin_ok():
+            if not self._token_ok(allow_query=False) or not self._origin_ok() or not self._sec_fetch_ok():
                 return self._deny(403, "POST 需要 X-VPD-Token 请求头且同源")
-            if urlparse(self.path).path != "/api/input":
+            path = urlparse(self.path).path
+            m = _HANDOFF_ACTION_RE.match(path)
+            if m is not None:
+                event_id, action = m.group(1), m.group(2)
+                if action == "claim":
+                    _, err = self._read_json_object(allow_empty=True)
+                    if err is not None:
+                        return self._deny(*err)
+                    try:
+                        res = human_handoff.claim_handoff(console.runs_dir, event_id)
+                    except FileNotFoundError:
+                        return self._deny(404, "没有这个人工交接事件")
+                    except ValueError as e:
+                        return self._deny(400, str(e))
+                    except OSError:
+                        return self._deny(500, "人工交接领取失败")
+                    console.store.event("handoff_claim", event_id=event_id, claim=res["claim"])
+                    return self._json(200, {"ok": True, **res})
+                body, err = self._read_json_object(allow_empty=False)
+                if err is not None:
+                    return self._deny(*err)
+                resolution = body.get("resolution")
+                resolved_by = body.get("resolved_by") if body.get("resolved_by") is not None else "console"
+                note = body.get("note") if body.get("note") is not None else ""
+                try:
+                    res = human_handoff.resolve_handoff(
+                        console.runs_dir, event_id,
+                        resolved_by=resolved_by, resolution=resolution, note=note,
+                    )
+                except FileNotFoundError:
+                    return self._deny(404, "没有这个人工交接事件")
+                except ValueError as e:
+                    return self._deny(400, str(e))
+                except OSError:
+                    return self._deny(500, "人工交接标记失败")
+                console.store.event(
+                    "handoff_resolve",
+                    event_id=event_id,
+                    resolution=res["resolved"]["resolution"],
+                    has_note=bool(res["resolved"]["note"]),
+                )
+                return self._json(200, {"ok": True, **res})
+            if path != "/api/input":
                 return self._deny(404, "未知路径")
             if not console.allow_input:
                 return self._deny(403, "控制台以只看模式启动（--view-only）或未连接设备")
-            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-                return self._deny(415, "需要 application/json")
-            try:
-                n = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                return self._deny(400, "Content-Length 必须为整数")
-            if n <= 0 or n > MAX_BODY:
-                return self._deny(413, "请求体为空或过大")
-            try:
-                cmd = json.loads(self.rfile.read(n).decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
-                return self._deny(400, "请求体不是 JSON")
-            if not isinstance(cmd, dict):
-                return self._deny(400, "请求体须为对象")
+            cmd, err = self._read_json_object(allow_empty=False)
+            if err is not None:
+                return self._deny(*err)
             res = console.input(cmd)
             code = 200 if res.get("ok") else {"bad_request": 400, "display_mismatch": 409}.get(res.get("error_class"), 502)
             return self._json(code, res)

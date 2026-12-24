@@ -80,10 +80,19 @@ input[type=text] { flex: 1; min-width: 120px; }
 .pill-btn { background: var(--bg); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 2px 10px; min-height: 26px; }
 .pill-btn[data-pending="true"] { border-color: var(--warn); color: var(--warn); }
 .tray { margin: 12px 16px 0; }
+.handoff-banner { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between;
+  margin: 10px 16px 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 8px;
+  background: var(--panel); color: var(--warn); font-size: 13px; font-weight: 600; }
+.handoff-banner[hidden] { display: none; }
 .handoff-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .handoff-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12px; overflow-wrap: anywhere; }
 .handoff-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .handoff-msg { margin-top: 4px; color: var(--text); }
+.handoff-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 6px; }
+.handoff-actions select, .handoff-actions input { font: inherit; font-size: 12px; min-height: 28px; padding: 2px 6px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+.handoff-actions button { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.handoff-err { color: var(--bad); font-size: 12px; margin-top: 4px; }
 #workbench { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere; }
 .wb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .btn-link { display: inline-flex; align-items: center; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line);
@@ -128,9 +137,13 @@ input[type=text] { flex: 1; min-width: 120px; }
   <span class="pill">操作 <b id="p-input">—</b></span>
   <button id="p-handoffs" class="pill pill-btn" type="button" aria-expanded="false" aria-controls="handoffs-tray">待人工交接 <b id="p-handoff-count">—</b></button>
 </header>
+<div id="handoff-banner" class="handoff-banner" role="alert" hidden>
+  <span id="handoff-banner-text"></span>
+  <button id="handoff-banner-open" type="button">查看并处理交接队列</button>
+</div>
 <section id="handoffs-tray" class="tray" aria-label="人工交接队列" hidden>
   <div class="wb-bar">
-    <h2 id="h-handoffs">人工交接队列（只读）</h2>
+    <h2 id="h-handoffs">人工交接队列</h2>
     <button id="handoffs-refresh" type="button">刷新交接队列</button>
     <span class="hint" id="handoffs-dir"></span>
   </div>
@@ -887,14 +900,129 @@ input[type=text] { flex: 1; min-width: 120px; }
     });
   }
 
-  async function pollHandoffs() {
-    if (handoffsPending) return;
+  async function wbPost(path, payload) {
+    const r = await fetch(path, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-VPD-Token": TOKEN },
+      body: JSON.stringify(payload || {}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d && d.error) || ("HTTP " + r.status));
+    return d;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => {});
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+    return Promise.resolve();
+  }
+  let handoffsSignature = null, handoffsForceQueued = false;
+  function handoffsFormBusy() {
+    const list = $("handoffs-list");
+    if (!list) return false;
+    const ae = document.activeElement;
+    if (ae && list.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName || "")) return true;
+    return !!list.querySelector('[data-dirty="true"]');
+  }
+  function buildHandoffItem(it) {
+    const rec = (it.source && it.source.record) || "—";
+    const fullId = String(it.event_id || "");
+    const claimTxt = it.claim === "claimed" ? "已领取" : (it.claim === "invalid" ? "领取标记异常" : "未领取");
+    const resObj = it.resolved && typeof it.resolved === "object" ? it.resolved : null;
+    const resTxt = resObj && resObj.resolution
+      ? " · 已处理：" + resObj.resolution + (resObj.resolved_by ? "（" + resObj.resolved_by + "）" : "")
+      : "";
+    const errBox = el("div", { class: "handoff-err", role: "alert" });
+    const copyBtn = el("button", { type: "button" }, "复制 ID");
+    copyBtn.addEventListener("click", () => {
+      copyText(fullId).then(() => { copyBtn.textContent = "已复制"; setTimeout(() => { copyBtn.textContent = "复制 ID"; }, 1200); });
+    });
+    const kids = [
+      el("div", { class: "handoff-head" },
+        el("code", { title: fullId }, fullId.slice(0, 12)),
+        copyBtn,
+        el("span", { class: "chip" }, claimTxt + resTxt),
+        it.title ? el("span", { class: "muted" }, it.title) : null,
+        el("span", { class: "muted" }, "源记录：" + rec)),
+      el("div", { class: "handoff-msg" }, it.display_message || "源记录已缺失，请核对运行目录"),
+    ];
+    if (resObj && resObj.note) {
+      kids.push(el("div", { class: "muted" }, "备注：" + resObj.note));
+    }
+    if (!resObj && it.claim !== "invalid" && fullId) {
+      const bar = el("div", { class: "handoff-actions" });
+      if (it.claim === "unclaimed") {
+        const claimBtn = el("button", { type: "button" }, "领取");
+        claimBtn.addEventListener("click", async () => {
+          claimBtn.disabled = true;
+          errBox.textContent = "";
+          try {
+            await wbPost("/api/handoffs/" + encodeURIComponent(fullId) + "/claim", {});
+            await pollHandoffs(true);
+          } catch (e) {
+            errBox.textContent = "领取失败：" + e.message;
+            claimBtn.disabled = false;
+          }
+        });
+        bar.append(claimBtn);
+      }
+      const sel = el("select", { "aria-label": "处理结果" },
+        el("option", { value: "manual_fixed" }, "已人工处理"),
+        el("option", { value: "resumed" }, "已恢复现场"),
+        el("option", { value: "aborted" }, "已终止"),
+        el("option", { value: "ignored" }, "忽略"));
+      const byInput = el("input", { type: "text", maxlength: "64", placeholder: "处理人", value: "console", "aria-label": "处理人" });
+      const noteInput = el("input", { type: "text", maxlength: "200", placeholder: "备注（可选，勿填密码/令牌）", "aria-label": "处理备注" });
+      const markDirty = () => { bar.setAttribute("data-dirty", "true"); };
+      sel.addEventListener("change", markDirty);
+      byInput.addEventListener("input", markDirty);
+      noteInput.addEventListener("input", markDirty);
+      const resBtn = el("button", { type: "button" }, "标记已处理");
+      resBtn.addEventListener("click", async () => {
+        resBtn.disabled = true;
+        errBox.textContent = "";
+        try {
+          await wbPost("/api/handoffs/" + encodeURIComponent(fullId) + "/resolve", {
+            resolution: sel.value,
+            resolved_by: (byInput.value || "").trim() || "console",
+            note: (noteInput.value || "").trim(),
+          });
+          await pollHandoffs(true);
+        } catch (e) {
+          errBox.textContent = "标记失败：" + e.message;
+          resBtn.disabled = false;
+        }
+      });
+      bar.append(sel, byInput, noteInput, resBtn);
+      kids.push(bar, errBox);
+    }
+    return el("div", { class: "handoff-item" }, ...kids);
+  }
+  async function pollHandoffs(force = false) {
+    if (handoffsPending) {
+      if (force) handoffsForceQueued = true;
+      return;
+    }
     handoffsPending = true;
     try {
       const d = await wbApi("/api/handoffs");
       const count = Number(d.pending_count || 0);
       if ($("p-handoff-count")) $("p-handoff-count").textContent = String(count);
       if ($("p-handoffs")) $("p-handoffs").setAttribute("data-pending", String(count > 0));
+      if ($("handoff-banner")) {
+        $("handoff-banner").hidden = count <= 0;
+        if (count > 0 && $("handoff-banner-text")) {
+          $("handoff-banner-text").textContent = `有 ${count} 条待人工交接事件需要现场核对处理（不会自动恢复设备执行）`;
+        }
+      }
       if ($("handoffs-dir")) $("handoffs-dir").textContent = d.runs_dir ? "runs_dir: " + d.runs_dir : "";
       const items = Array.isArray(d.handoffs) ? d.handoffs : [];
       const errs = Array.isArray(d.read_errors) ? d.read_errors : [];
@@ -903,29 +1031,42 @@ input[type=text] { flex: 1; min-width: 120px; }
         : "";
       if ($("handoffs-status")) {
         const base = items.length
-          ? `共 ${items.length} 条记录，其中 ${count} 条待处理（只读视图，claim/resolve 操作将在后续版本提供）。`
+          ? `共 ${items.length} 条记录，其中 ${count} 条待领取处理（领取/标记仅记录工作区状态，不会自动恢复设备执行）。`
           : "当前无人工交接记录。";
         $("handoffs-status").textContent = base + errNote;
       }
       if ($("handoffs-list")) {
-        $("handoffs-list").replaceChildren(...items.map((it) => {
-          const rec = (it.source && it.source.record) || "—";
-          const claimTxt = it.claim === "claimed" ? "已领取" : (it.claim === "invalid" ? "领取标记异常" : "未领取");
-          const resTxt = it.resolved && it.resolved.resolution ? " · 已处理：" + it.resolved.resolution : "";
-          return el("div", { class: "handoff-item" },
-            el("div", { class: "handoff-head" },
-              el("code", {}, String(it.event_id || "").slice(0, 12)),
-              el("span", { class: "chip" }, claimTxt + resTxt),
-              el("span", { class: "muted" }, "源记录：" + rec)),
-            el("div", { class: "handoff-msg" }, it.display_message || "源记录已缺失，请核对运行目录"));
-        }));
+        const sig = JSON.stringify(items.map((it) => [
+          it.event_id,
+          it.claim,
+          it.resolved ? [it.resolved.resolution, it.resolved.resolved_by, it.resolved.note, it.resolved.ts] : null,
+          it.display_message,
+          it.title,
+        ]));
+        if (force || (sig !== handoffsSignature && !handoffsFormBusy())) {
+          handoffsSignature = sig;
+          $("handoffs-list").replaceChildren(...items.map(buildHandoffItem));
+        }
       }
     } catch (e) {
       if ($("handoffs-status")) $("handoffs-status").textContent = "人工交接队列读取失败：" + e.message;
     } finally {
       handoffsPending = false;
+      if (handoffsForceQueued) {
+        handoffsForceQueued = false;
+        pollHandoffs(true);
+      }
     }
   }
+  function openHandoffsTray() {
+    const tray = $("handoffs-tray");
+    if (!tray) return;
+    tray.hidden = false;
+    if ($("p-handoffs")) $("p-handoffs").setAttribute("aria-expanded", "true");
+    if (tray.scrollIntoView) tray.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    pollHandoffs();
+  }
+  if ($("handoff-banner-open")) $("handoff-banner-open").addEventListener("click", openHandoffsTray);
   if ($("p-handoffs")) {
     $("p-handoffs").addEventListener("click", () => {
       const tray = $("handoffs-tray");
@@ -935,7 +1076,7 @@ input[type=text] { flex: 1; min-width: 120px; }
       if (!tray.hidden) pollHandoffs();
     });
   }
-  if ($("handoffs-refresh")) $("handoffs-refresh").addEventListener("click", pollHandoffs);
+  if ($("handoffs-refresh")) $("handoffs-refresh").addEventListener("click", () => pollHandoffs(true));
   pollHandoffs();
   setInterval(() => { if (!document.hidden) pollHandoffs(); }, 10000);
 })();
