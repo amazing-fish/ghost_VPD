@@ -9,7 +9,10 @@ import pytest
 
 from vpdtest import cases as C, runner
 from vpdtest.case_readiness import readiness
+from vpdtest.devices.replay import expand
 from vpdtest.knowledge import KnowledgeStore
+from vpdtest.locate import resolve
+from vpdtest.tree import UiTree
 from vpdtest.util import read_json, write_json
 from vpdtest.workspace import Workspace
 
@@ -362,3 +365,89 @@ def test_wave1_new_cases_honestly_pending_before_signoff_and_pass_after_confirma
     )
     assert run_c["verdict"]["verdict"] == "passed", f"{case_id} failed after confirm: {run_c['verdict']}"
     assert run_c["verdict"]["product_failed"] is False
+
+
+def _bind_param(target: dict, key: str, val: str) -> dict:
+    bound = json.loads(json.dumps(target, ensure_ascii=False))
+    for s in bound.get("strategies", []):
+        if isinstance(s.get("value"), str):
+            s["value"] = s["value"].replace(f"${{param:{key}}}", val)
+    return bound
+
+
+def test_wave1_parked_location_card_unique_on_nested_column_row():
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    app = ws.app("qiankun_hm")
+    # Real Qiankun 2.0.5.200 obs-0027 structure: outer Column wraps inner Row containing Text "停泊位置".
+    tree = UiTree(expand({
+        "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1828, 2584],
+        "children": [
+            {
+                "t": "Column", "b": [44, 1322, 1784, 1996],
+                "children": [
+                    {
+                        "t": "Row", "b": [44, 1322, 1784, 1374],
+                        "children": [
+                            {"t": "Text", "text": "停泊位置", "b": [44, 1322, 220, 1374]},
+                            {"t": "Text", "text": "L1层 车位", "b": [242, 1322, 437, 1374]},
+                        ],
+                    },
+                    {"t": "Text", "text": "俯视", "b": [1600, 1450, 1720, 1510]},
+                ],
+            }
+        ],
+    }))
+    loc = resolve(
+        "qk_home_parked_location_card",
+        app.targets["qk_home_parked_location_card"],
+        tree,
+        None,
+        app.dir,
+    )
+    assert loc["status"] == "found", loc
+    assert loc["bounds"] == [44, 1322, 1784, 1374], loc
+
+
+def test_wave1_floor_selected_btn_background_color_fallback_and_fail_closed():
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    app = ws.app("qiankun_hm")
+    target = _bind_param(app.targets["qk_home_floor_selected_btn"], "target_floor", "B1")
+
+    def _floor_tree(l1_bg: str, b1_bg: str) -> UiTree:
+        return UiTree(expand({
+            "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1828, 2584],
+            "children": [
+                {
+                    "t": "Column", "b": [55, 1029, 154, 1238],
+                    "children": [
+                        {
+                            "t": "Row", "click": True, "sel": False,
+                            "attrs": {"backgroundColor": l1_bg},
+                            "b": [55, 1029, 154, 1128],
+                            "children": [{"t": "Text", "text": "L1", "sel": False, "b": [70, 1050, 140, 1105]}],
+                        },
+                        {
+                            "t": "Row", "click": True, "sel": False,
+                            "attrs": {"backgroundColor": b1_bg},
+                            "b": [55, 1139, 154, 1238],
+                            "children": [{"t": "Text", "text": "B1", "sel": False, "b": [70, 1160, 140, 1215]}],
+                        },
+                    ],
+                }
+            ],
+        }))
+
+    # obs-0024 (before tap): L1 highlighted, B1 white -> B1 NOT selected.
+    before_loc = resolve("qk_home_floor_selected_btn", target, _floor_tree("#FFE3EAF7", "#CCFFFFFF"), None, app.dir)
+    assert before_loc["status"] == "not_found", before_loc
+
+    # obs-0026 (after tap): B1 highlighted, L1 white -> B1 found uniquely via backgroundColor contrast.
+    after_loc = resolve("qk_home_floor_selected_btn", target, _floor_tree("#CCFFFFFF", "#FFE3EAF7"), None, app.dir)
+    assert after_loc["status"] == "found", after_loc
+    assert after_loc["bounds"] == [55, 1139, 154, 1238], after_loc
+
+    # Fail-closed controls: identical colors on both buttons must NOT match.
+    for same_bg in ("#FFE3EAF7", "#CCFFFFFF"):
+        same_loc = resolve("qk_home_floor_selected_btn", target, _floor_tree(same_bg, same_bg), None, app.dir)
+        assert same_loc["status"] == "not_found", (same_bg, same_loc)
+
