@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-253",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-35 L0)：VPD 首页快捷算路（沿途找车位，免控车通用态）",
   "goal": "进入 VPD 首页点击快捷算路区域「沿途找车位」发起算路，核验进入算路结果卡片（兼容正常车与故障车），绝不点「开始」控车",
@@ -133,9 +133,9 @@
     },
     {
       "id": "K-QK-W1-UI35",
-      "use": "候选泛化判据（待确认）：将快捷算路结果判定泛化至健康车与故障车",
-      "applicability": "unknown",
-      "rationale": "解绑历史 F03 故障前提，待维护者 Mode A 签字确认后方产生 pass/fail。",
+      "use": "已确认泛化判据：将快捷算路结果判定泛化至健康车与故障车",
+      "applicability": "applies",
+      "rationale": "解绑历史 F03 故障前提，2026-12-24 维护者依据 HOP-AL00 真机 run-20261224-165410-2f82 签字确认。",
       "steps": [
         "S1",
         "S3"
@@ -153,6 +153,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-35（L0）"
+    },
+    {
+      "ts": "2026-12-24T09:50:39.775+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "a16d3bd557b6",
+      "replays": [],
+      "product_status": null
     }
   ]
 }

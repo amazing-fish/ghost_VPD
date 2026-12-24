@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-256",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-03 L2)：搜索页按楼层关键词检索对应楼层车位/路点（参数化）",
   "goal": "进入 VPD 搜索页输入楼层关键词（如 B1/L1）提交检索，核验结果列表展示归属该楼层的车位/路点行及同行路线入口",
@@ -117,9 +117,9 @@
   "knowledge_used": [
     {
       "id": "K-QK-W1-RT03",
-      "use": "候选判据（待确认）：按楼层搜索命中对应楼层车位/路点结果行与路线入口",
-      "applicability": "unknown",
-      "rationale": "对应 OCT-RT-03（L2）与 #136 C08 / #108；未获维护者 confirm 前断言诚实返回 pending。",
+      "use": "已确认判据：按楼层搜索命中对应楼层车位/路点结果行与路线入口",
+      "applicability": "applies",
+      "rationale": "对应 OCT-RT-03（L2）与 #136 C08 / #108；2026-12-24 维护者依据 HOP-AL00 真机 run-20261224-172843-0f8c 签字确认。",
       "steps": [
         "S2",
         "S3",
@@ -138,6 +138,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-03（L2）"
+    },
+    {
+      "ts": "2026-12-24T09:50:39.981+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "afc2d89e5c5e",
+      "replays": [],
+      "product_status": null
     }
   ]
 }

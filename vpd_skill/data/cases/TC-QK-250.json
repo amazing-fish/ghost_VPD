@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-250",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-04 L0)：进入 VPD 地图首页展示核验（参数化）",
   "goal": "参数化选车后进入 VPD 首页，核验「泊车代驾」标题、「回自车」控件、搜索入口可见且无停车场信息加载失败提示",
@@ -134,6 +134,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-04（L0）"
+    },
+    {
+      "ts": "2026-12-24T09:50:39.529+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "0529f00eb59b",
+      "replays": [],
+      "product_status": null
     }
   ]
 }

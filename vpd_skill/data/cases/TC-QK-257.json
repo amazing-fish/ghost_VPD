@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-257",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-05 L0)：点击搜索结果进入车位信息/编辑面板（参数化只读）",
   "goal": "搜索指定车位并点击搜索结果行标题跳转至车位信息面板，核验车位标题、收藏/编辑/标签入口与算路入口可见（不改动数据、不控车）",
@@ -133,9 +133,9 @@
   "knowledge_used": [
     {
       "id": "K-QK-W1-RT05",
-      "use": "候选判据（待确认）：点击搜索结果跳转车位信息面板并展示收藏/编辑与算路入口",
-      "applicability": "unknown",
-      "rationale": "对应 OCT-RT-05（L0）；未获维护者 confirm 前断言诚实返回 pending。",
+      "use": "已确认判据：点击搜索结果跳转车位信息面板并展示收藏/编辑与算路入口",
+      "applicability": "applies",
+      "rationale": "对应 OCT-RT-05（L0）；2026-12-24 维护者依据 HOP-AL00 真机 run-20261224-173223-9797 签字确认。",
       "steps": [
         "S4"
       ]
@@ -152,6 +152,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-05（L0）"
+    },
+    {
+      "ts": "2026-12-24T09:50:40.044+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "eec037261b27",
+      "replays": [],
+      "product_status": null
     }
   ]
 }

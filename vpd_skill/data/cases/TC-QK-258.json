@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-258",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-06 L0)：搜索结果右侧点击「路线/去这里」直接算路（免控车参数化）",
   "goal": "在搜索页搜索指定车位后点击该结果行右侧「路线/去这里」发起直接算路，核验到达含目标车位的算路结果卡片，绝不点击「开始」",
@@ -162,9 +162,9 @@
     },
     {
       "id": "K-QK-W1-RT06",
-      "use": "候选判据（待确认）：搜索结果直接算路到达含目标车位的结果卡片且不控车",
-      "applicability": "unknown",
-      "rationale": "对应 OCT-RT-06（L0）与 #136 A01；未获维护者 confirm 前断言诚实返回 pending。",
+      "use": "已确认判据：搜索结果直接算路到达含目标车位的结果卡片且不控车",
+      "applicability": "applies",
+      "rationale": "对应 OCT-RT-06（L0）与 #136 A01；2026-12-24 维护者依据 HOP-AL00 真机 run-20261224-173355-ea38 按当前算路结果卡片口径签字确认。",
       "steps": [
         "S3",
         "S4",
@@ -183,6 +183,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-06（L0）"
+    },
+    {
+      "ts": "2026-12-24T09:50:40.113+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "ad01b2ebfd48",
+      "replays": [],
+      "product_status": null
     }
   ]
 }

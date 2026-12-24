@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-255",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-01 L1)：搜索页按真实车位号检索并核对同行结果（参数化）",
   "goal": "进入 VPD 搜索页输入本园区真实车位号提交检索，核验结果列表展示匹配该车位号、所属楼层及同行路线入口",
@@ -132,9 +132,9 @@
   "knowledge_used": [
     {
       "id": "K-QK-W1-RT01",
-      "use": "候选判据（待确认）：按真实车位号检索命中同行车位、楼层与路线入口",
-      "applicability": "unknown",
-      "rationale": "对应 OCT-RT-01（L1）；未获维护者 confirm 前断言诚实返回 pending。",
+      "use": "已确认判据：按真实车位号检索命中同行车位、楼层与路线入口",
+      "applicability": "applies",
+      "rationale": "对应 OCT-RT-01（L1）；2026-12-24 维护者依据 HOP-AL00 真机 run-20261224-173044-efee 签字确认。",
       "steps": [
         "S2",
         "S3",
@@ -153,6 +153,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-RT-01（L1）"
+    },
+    {
+      "ts": "2026-12-24T09:50:39.914+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "4e72796df72b",
+      "replays": [],
+      "product_status": null
     }
   ]
 }
