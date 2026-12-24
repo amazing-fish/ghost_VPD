@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-258",
   "version": 1,
-  "status": "candidate",
+  "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-06 L0)：搜索结果右侧点击「路线/去这里」直接算路（免控车参数化）",
   "goal": "在搜索页搜索指定车位后点击该结果行右侧「路线/去这里」发起直接算路，核验到达含目标车位的算路结果卡片，绝不点击「开始」",
@@ -192,6 +192,680 @@
       "hash": "ad01b2ebfd48",
       "replays": [],
       "product_status": null
+    },
+    {
+      "ts": "2026-12-24T11:11:58.638+00:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": "amazing-fish",
+      "hash": "ad01b2ebfd48",
+      "replays": [
+        "run-20261224-181034-c120",
+        "run-20261224-182148-d6f2"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-24T11:11:58.703+00:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "amazing-fish",
+      "hash": "ad01b2ebfd48",
+      "replays": [
+        "run-20261224-181034-c120",
+        "run-20261224-182148-d6f2"
+      ],
+      "product_status": "conforming"
     }
-  ]
+  ],
+  "replays": [
+    {
+      "run_id": "run-20261224-181034-c120",
+      "verdict": "passed",
+      "hash": "ad01b2ebfd48",
+      "deps": "3b3388b7e4c9",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:08.379+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:10:34.947+08:00",
+      "finished": "2026-12-24T18:12:03.679+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A3",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A4",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "92b78fad79faf92b",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "c2d5c6be0db7f4b6",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A3",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "ab9f3fc7c240ce03",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A4",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "809cd7ecb72bd4c7",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3",
+          "A4"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133",
+          "spot_query": "4号车位",
+          "spot_title": "4号车位",
+          "poi_id": "748150354"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261224-182148-d6f2",
+      "verdict": "passed",
+      "hash": "ad01b2ebfd48",
+      "deps": "3b3388b7e4c9",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:08.382+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:21:48.770+08:00",
+      "finished": "2026-12-24T18:23:14.891+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A3",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A4",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT06"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT06",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "92b78fad79faf92b",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "c2d5c6be0db7f4b6",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A3",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "ab9f3fc7c240ce03",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A4",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "809cd7ecb72bd4c7",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT06",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-06 / #136 A01）：在 VPD 搜索页搜索指定车位后，点击该结果行右侧「路线/去这里」发起直接算路（属 route_planning 免控车范围，按 DEC-214 唤醒车辆无需额外授权），应进入算路并呈现含目标车位名称的算路结果卡片（兼容正常车辆出现「开始」与故障车辆出现不可用提示），全程绝不点击「开始」也不激活车辆运动。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-06（直接算路，L0）；Issue #136 A01 / DEC-214",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3",
+          "A4"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133",
+          "spot_query": "4号车位",
+          "spot_title": "4号车位",
+          "poi_id": "748150354"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "ad01b2ebfd48"
+  }
 }

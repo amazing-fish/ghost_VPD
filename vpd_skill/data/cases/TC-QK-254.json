@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-254",
   "version": 1,
-  "status": "candidate",
+  "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-38 L0)：VPD 首页卡片底部车辆停泊位置展示（参数化）",
   "goal": "在车辆停泊下电常态下进入 VPD 首页，上滑底部卡片露出「停泊位置」区域并核验楼层与车位号（若有）可读",
@@ -119,6 +119,402 @@
       "hash": "8f597399ed4e",
       "replays": [],
       "product_status": null
+    },
+    {
+      "ts": "2026-12-24T11:11:58.115+00:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": "amazing-fish",
+      "hash": "8f597399ed4e",
+      "replays": [
+        "run-20261224-180408-a1be",
+        "run-20261224-181525-ae7e"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-24T11:11:58.156+00:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "amazing-fish",
+      "hash": "8f597399ed4e",
+      "replays": [
+        "run-20261224-180408-a1be",
+        "run-20261224-181525-ae7e"
+      ],
+      "product_status": "conforming"
     }
-  ]
+  ],
+  "replays": [
+    {
+      "run_id": "run-20261224-180408-a1be",
+      "verdict": "passed",
+      "hash": "8f597399ed4e",
+      "deps": "44a9c83b6368",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:08.115+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:04:08.278+08:00",
+      "finished": "2026-12-24T18:05:14.353+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI38"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI38",
+                "status": "confirmed",
+                "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI38"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI38",
+                "status": "confirmed",
+                "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "fcd64b60f6a93e76",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI38",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "f2c62fc65bc3150a",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI38",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261224-181525-ae7e",
+      "verdict": "passed",
+      "hash": "8f597399ed4e",
+      "deps": "44a9c83b6368",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:08.118+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:15:25.067+08:00",
+      "finished": "2026-12-24T18:16:32.607+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI38"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI38",
+                "status": "confirmed",
+                "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI38"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI38",
+                "status": "confirmed",
+                "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "fcd64b60f6a93e76",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI38",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "f2c62fc65bc3150a",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI38",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选子范围（OCT-UI-38 / #136 C21）：在车辆停泊且下电常态下，进入 VPD 首页上滑底部卡片至可见「停泊位置」区域，应展示车辆停泊楼层信息及车位号（有车位号时展示楼层与车位号，无车位号时至少展示停泊楼层或有效位置文本）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-38（车辆停泊位置，L0）；Issue #136 判据提案 C21",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "8f597399ed4e"
+  }
 }

@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-256",
   "version": 1,
-  "status": "candidate",
+  "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-03 L2)：搜索页按楼层关键词检索对应楼层车位/路点（参数化）",
   "goal": "进入 VPD 搜索页输入楼层关键词（如 B1/L1）提交检索，核验结果列表展示归属该楼层的车位/路点行及同行路线入口",
@@ -147,6 +147,540 @@
       "hash": "afc2d89e5c5e",
       "replays": [],
       "product_status": null
+    },
+    {
+      "ts": "2026-12-24T11:11:58.378+00:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": "amazing-fish",
+      "hash": "afc2d89e5c5e",
+      "replays": [
+        "run-20261224-180621-c266",
+        "run-20261224-181737-36e2"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-24T11:11:58.432+00:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "amazing-fish",
+      "hash": "afc2d89e5c5e",
+      "replays": [
+        "run-20261224-180621-c266",
+        "run-20261224-181737-36e2"
+      ],
+      "product_status": "conforming"
     }
-  ]
+  ],
+  "replays": [
+    {
+      "run_id": "run-20261224-180621-c266",
+      "verdict": "passed",
+      "hash": "afc2d89e5c5e",
+      "deps": "2ac1b4924845",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:08.215+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:06:21.244+08:00",
+      "finished": "2026-12-24T18:07:42.276+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT03"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT03",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT03"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT03",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A3",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT03"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT03",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "5cc2478f0c3d0536",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT03",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "1469952cf88dc2d1",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT03",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A3",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "20f61adc87c3143e",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT03",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133",
+          "floor_query": "L1"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261224-181737-36e2",
+      "verdict": "passed",
+      "hash": "afc2d89e5c5e",
+      "deps": "2ac1b4924845",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:08.217+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:17:37.052+08:00",
+      "finished": "2026-12-24T18:18:57.792+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT03"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT03",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT03"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT03",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A3",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-RT03"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-RT03",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "5cc2478f0c3d0536",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT03",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "1469952cf88dc2d1",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT03",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A3",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "20f61adc87c3143e",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-RT03",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-RT-03 / #136 C08）：在 VPD 搜索页输入本园区存在的楼层关键词（如 B1/L1，经 --data 参数注入）提交检索后，搜索结果列表应呈现至少一条归属该楼层的可见车位/路点结果行及同行「路线/去这里」入口（沿用 #108 口径不强制要求路点行带独立编号）。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-RT-03（搜索楼层，L2）；Issue #136 C08 / Issue #108",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133",
+          "floor_query": "L1"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "afc2d89e5c5e"
+  }
 }
