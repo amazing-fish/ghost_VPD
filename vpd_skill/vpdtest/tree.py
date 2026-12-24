@@ -100,6 +100,7 @@ class UiTree:
         self.nodes: list = []
         self._xml = None
         self._vis = None
+        self._clip = None
         self._flatten(self.raw, None, 0)
 
     def _flatten(self, raw: dict, parent: Optional[int], depth: int) -> None:
@@ -385,28 +386,6 @@ class UiTree:
         eff_win = win if win is not None else self.window_rect()
         kb_cache = {} if ime_kb_cache is None else ime_kb_cache
 
-        def _ime_kb(x: Node) -> Optional[tuple]:
-            if x.idx not in kb_cache:
-                kb_cache[x.idx] = self._raw_ime_keyboard_box(x, eff_win)
-            return kb_cache[x.idx]
-
-        def _blocks_strip(root_idx: int, strip: tuple, check_ime_kb: bool) -> bool:
-            pending = [root_idx]
-            while pending:
-                x = self.nodes[pending.pop()]
-                if str(x.attrs.get("visible", "")).strip().lower() in ("false", "0"):
-                    continue
-                if check_ime_kb and _is_ime_bundle(x.attrs.get("bundleName", "")):
-                    kb = _ime_kb(x)
-                    if kb is not None and intersect(kb, strip) is not None:
-                        return True
-                    continue
-                if x.visible and x.bounds and intersect(x.bounds, strip) is not None:
-                    return True
-                if x.type not in CLIP_TYPES and not x.scrollable:
-                    pending.extend(x.children)
-            return False
-
         def _side_overlay_rects(sib_idx: int, side: str, strip: tuple) -> Optional[list]:
             if side not in ("top", "bottom") or node.parent is None or sib_idx <= node.idx:
                 return None
@@ -449,7 +428,7 @@ class UiTree:
             excluded_rects: list = []
             if node.parent is not None:
                 for sib_idx in self.nodes[node.parent].children:
-                    if sib_idx != node.idx and _blocks_strip(sib_idx, strip, False):
+                    if sib_idx != node.idx and self._blocks_strip(sib_idx, strip, False, eff_win, kb_cache):
                         side_rects = _side_overlay_rects(sib_idx, side, strip)
                         if side_rects is None:
                             return None
@@ -459,7 +438,7 @@ class UiTree:
                     for other_idx in reversed(self.nodes[cur_anc.parent].children):
                         if other_idx <= cur_anc.idx:
                             break
-                        if _blocks_strip(other_idx, strip, skip_ime):
+                        if self._blocks_strip(other_idx, strip, skip_ime, eff_win, kb_cache):
                             return None
                     cur_anc = self.nodes[cur_anc.parent]
             return excluded_rects
@@ -549,8 +528,96 @@ class UiTree:
                     if r and n.idx not in anc and box[0] <= (r[0] + r[2]) // 2 < box[2] \
                             and box[1] <= (r[1] + r[3]) // 2 < box[3]:
                         vis[n.idx] = None  # 被模态层盖住：不算可见、不可定位、状态签名也看不到
+            self._clip = clip
             self._vis = vis
         return self._vis
+
+    def _blocks_strip(
+        self,
+        root_idx: int,
+        strip: tuple,
+        check_ime_kb: bool,
+        eff_win: Optional[tuple],
+        kb_cache: dict,
+    ) -> bool:
+        pending = [root_idx]
+        while pending:
+            x = self.nodes[pending.pop()]
+            if str(x.attrs.get("visible", "")).strip().lower() in ("false", "0"):
+                continue
+            if check_ime_kb and _is_ime_bundle(x.attrs.get("bundleName", "")):
+                if x.idx not in kb_cache:
+                    kb_cache[x.idx] = self._raw_ime_keyboard_box(x, eff_win)
+                kb = kb_cache[x.idx]
+                if kb is not None and intersect(kb, strip) is not None:
+                    return True
+                continue
+            if x.visible and x.bounds and intersect(x.bounds, strip) is not None:
+                return True
+            if x.type not in CLIP_TYPES and not x.scrollable:
+                pending.extend(x.children)
+        return False
+
+    def scope_bounds(self, node: Node) -> Optional[tuple]:
+        """严格可见文本断言使用的 fail-closed 容器几何边界。
+
+        仅当非裁剪、非滚动容器本身完整可见（``visible_rect == bounds``、``visible_lineage`` 为真），
+        其合法 ``origBounds`` 严格包含 ``bounds`` 且完全落入父裁剪区/窗口内，并且 ``origBounds \\ bounds``
+        的四条轴对齐扩展条带未被任何可见直接兄弟或祖先可见后序兄弟（含 IME 真实键盘矩形）覆盖时，
+        才返回 ``origBounds``；否则保守返回 ``node.bounds``。
+        """
+        self._visibility()
+        b = node.bounds
+        if (b is None or node.type in CLIP_TYPES or node.scrollable
+                or self.visible_rect(node) != b or not self.visible_lineage(node)):
+            return b
+        inherited = self.window_rect() if node.parent is None else self._clip[node.parent]
+        if inherited is None:
+            return b
+        raw_orig = str(node.attrs.get("origBounds", "")).strip()
+        if not raw_orig or raw_orig == str(node.attrs.get("bounds", "")).strip():
+            return b
+        m = _BOUNDS_RE.fullmatch(raw_orig)
+        if not m:
+            return b
+        orig = tuple(int(g) for g in m.groups())
+        if (orig == b or orig[2] <= orig[0] or orig[3] <= orig[1]
+                or not (orig[0] <= b[0] and orig[1] <= b[1] and orig[2] >= b[2] and orig[3] >= b[3])):
+            return b
+        if intersect(orig, inherited) != orig:
+            return b
+        ox1, oy1, ox2, oy2 = orig
+        bx1, by1, bx2, by2 = b
+        strips = []
+        if oy1 < by1:
+            strips.append((ox1, oy1, ox2, by1))
+        if by2 < oy2:
+            strips.append((ox1, by2, ox2, oy2))
+        if ox1 < bx1:
+            strips.append((ox1, by1, bx1, by2))
+        if bx2 < ox2:
+            strips.append((bx2, by1, ox2, by2))
+        if not strips:
+            return b
+        lineage = [node, *self.ancestors(node)]
+        skip_ime = not any(_is_ime_bundle(a.attrs.get("bundleName", "")) for a in lineage)
+        eff_win = self.window_rect()
+        kb_cache: dict = {}
+        if node.parent is not None:
+            for sib_idx in self.nodes[node.parent].children:
+                if sib_idx != node.idx and any(
+                    self._blocks_strip(sib_idx, strip, False, eff_win, kb_cache) for strip in strips
+                ):
+                    return b
+            cur_anc = self.nodes[node.parent]
+            while cur_anc.parent is not None:
+                for other_idx in reversed(self.nodes[cur_anc.parent].children):
+                    if other_idx <= cur_anc.idx:
+                        break
+                    if any(self._blocks_strip(other_idx, strip, skip_ime, eff_win, kb_cache) for strip in strips):
+                        return b
+                cur_anc = self.nodes[cur_anc.parent]
+        return orig
 
     def _ancestor_idx(self, node: Node) -> list:
         out, cur = [], node.parent

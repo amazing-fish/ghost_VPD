@@ -193,7 +193,7 @@ def _check(a: dict, obs: dict, tree: UiTree, app) -> tuple:
         # Compare exact geometry, not the locator's rounded visible fraction.
         strict_nodes = [node for node in tree.nodes if tree.in_scope(node, scope) and node.text.strip()]
         invalid = []
-        left, top, right, bottom = scope[0].bounds
+        left, top, right, bottom = tree.scope_bounds(scope[0]) or scope[0].bounds
         for node in strict_nodes:
             bounds = node.bounds
             contained = bool(bounds and left <= bounds[0] < bounds[2] <= right
