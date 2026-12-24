@@ -1,0 +1,518 @@
+"""#402: Generalized per-side fail-closed effective clip for scrollable List/CLIP_TYPES containers.
+
+Reconstructs real-device HOP-AL00 (OpenHarmony 7.0.0.130, unfolded 1828x2584) trees from:
+- `TC-QK-230-SPOT-NAME` (`run-20261224-094131-1abd`, `obs-0029`, `SearchPoiPage`)
+- `TC-QK-245` (`run-20261224-093631-fbe2`, `obs-0026`, `CitySelectPage`)
+
+Verifies per-side `origBounds` recovery unblocks both regressions cleanly while preserving all
+fail-closed safety invariants (normal scrolled lists with `origBounds == bounds`, overflow above
+`origBounds.y1`, nested clipping containers, key-less opaque IME, non-`CLIP_TYPES` scrollable nodes,
+and single-side covering siblings).
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+from vpdtest.locate import resolve
+from vpdtest.tree import UiTree
+
+BUNDLE = "com.yinwang.qiankunapp.hm"
+IME_BUNDLE = "com.huawei.hmos.inputmethod"
+
+
+def _node(
+    node_type: str,
+    bounds: tuple[int, int, int, int],
+    *,
+    node_id: str = "",
+    orig_bounds: Optional[tuple[int, int, int, int]] = None,
+    text: str = "",
+    clickable: bool = False,
+    scrollable: bool = False,
+    visible: bool = True,
+    clip: Optional[bool] = None,
+    bundle: str = BUNDLE,
+    children: Optional[list] = None,
+) -> dict:
+    attrs = {
+        "type": node_type,
+        "id": node_id,
+        "text": text,
+        "description": "",
+        "bounds": f"[{bounds[0]},{bounds[1]}][{bounds[2]},{bounds[3]}]",
+        "clickable": "true" if clickable else "false",
+        "enabled": "true",
+        "selected": "false",
+        "scrollable": "true" if scrollable else "false",
+        "visible": "true" if visible else "false",
+    }
+    if bundle:
+        attrs["bundleName"] = bundle
+    if orig_bounds is not None:
+        attrs["origBounds"] = (
+            f"[{orig_bounds[0]},{orig_bounds[1]}][{orig_bounds[2]},{orig_bounds[3]}]"
+        )
+    if clip is not None:
+        attrs["clip"] = "true" if clip else "false"
+    return {"attributes": attrs, "children": list(children or [])}
+
+
+def _build_search_poi_obs0029_tree(
+    *,
+    include_ime: bool,
+    ime_keys: bool = True,
+    list_orig_bounds: Optional[tuple[int, int, int, int]] = (0, 415, 1828, 2357),
+    extra_overflow_only: bool = False,
+    nested_list_child: bool = False,
+    top_blocking_sibling: Optional[tuple[int, int, int, int]] = None,
+    root_bounds: tuple[int, int, int, int] = (0, 0, 1828, 2584),
+    app_page_height: int = 1745,
+) -> dict:
+    """Reconstruct `obs-0029` (`SearchPoiPage`) geometry on HOP-AL00."""
+    park_group_header = _node(
+        "Column",
+        (135, 415, 1509, 610),
+        orig_bounds=(135, 415, 1784, 610),
+        children=[
+            _node(
+                "Row",
+                (135, 448, 1509, 610),
+                orig_bounds=(135, 448, 1784, 610),
+                clickable=True,
+                children=[
+                    _node(
+                        "Column",
+                        (135, 448, 1509, 610),
+                        orig_bounds=(135, 448, 1691, 610),
+                        children=[
+                            _node(
+                                "__Common__",
+                                (135, 448, 1691, 500),
+                                children=[
+                                    _node("Text", (135, 448, 443, 500), text="金桥出口加工区"),
+                                ],
+                            ),
+                            _node(
+                                "Row",
+                                (135, 511, 1691, 550),
+                                children=[_node("Text", (135, 511, 225, 550), text="145米")],
+                            ),
+                            _node(
+                                "Row",
+                                (135, 561, 277, 610),
+                                children=[_node("Text", (135, 561, 277, 610), text="当前园区")],
+                            ),
+                        ],
+                    ),
+                ],
+            )
+        ],
+    )
+
+    spot_row = _node(
+        "__Common__",
+        (135, 610, 1509, 796),
+        node_id="searchPoiSpot_748150354",
+        orig_bounds=(135, 610, 1784, 796),
+        clickable=True,
+        children=[
+            _node(
+                "Row",
+                (135, 610, 1509, 796),
+                orig_bounds=(135, 610, 1784, 796),
+                children=[
+                    _node("Image", (135, 680, 179, 724)),
+                    _node(
+                        "Column",
+                        (218, 610, 1509, 795),
+                        orig_bounds=(218, 610, 1680, 795),
+                        children=[
+                            _node(
+                                "__Common__",
+                                (218, 654, 1680, 699),
+                                children=[_node("Text", (218, 654, 356, 699), text="4号车位")],
+                            ),
+                            _node(
+                                "Row",
+                                (218, 705, 398, 751),
+                                children=[
+                                    _node("Text", (218, 706, 294, 750), text="默认"),
+                                    _node(
+                                        "Row",
+                                        (305, 705, 398, 751),
+                                        children=[_node("Text", (316, 710, 387, 749), text="L1层")],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    _node(
+                        "Column",
+                        (1718, 642, 1784, 794),
+                        orig_bounds=(1718, 612, 1784, 794),
+                        clickable=True,
+                        children=[
+                            _node("Stack", (1718, 645, 1784, 711)),
+                            _node("Text", (1718, 717, 1784, 761), text="路线"),
+                        ],
+                    ),
+                ],
+            )
+        ],
+    )
+
+    hidden_behind_ime = _node(
+        "__Common__",
+        (135, 1800, 1509, 1980),
+        clickable=True,
+        children=[_node("Text", (218, 1840, 600, 1890), text="键盘遮挡隐藏项")],
+    )
+
+    if extra_overflow_only:
+        list_children = [
+            _node("Text", (135, 250, 443, 450), text="越界项"),
+            _node("Text", (135, 700, 443, 760), text="可视项"),
+        ]
+    elif nested_list_child:
+        list_children = [
+            _node(
+                "List",
+                (0, 642, 1509, 1200),
+                orig_bounds=(0, 415, 1509, 1200),
+                scrollable=True,
+                clip=True,
+                children=[
+                    _node("Text", (135, 448, 443, 500), text="嵌套列表顶项"),
+                ],
+            )
+        ]
+    else:
+        list_children = [
+            _node(
+                "__Common__",
+                (0, 415, 1509, 831),
+                orig_bounds=(0, 415, 1828, 831),
+                children=[
+                    _node(
+                        "Row",
+                        (44, 415, 1509, 831),
+                        orig_bounds=(44, 415, 1784, 831),
+                        children=[
+                            _node("Image", (44, 472, 110, 538)),
+                            _node(
+                                "Column",
+                                (124, 415, 1509, 831),
+                                orig_bounds=(124, 415, 1784, 831),
+                                children=[
+                                    _node(
+                                        "Stack",
+                                        (124, 415, 1509, 796),
+                                        orig_bounds=(124, 415, 1784, 796),
+                                        children=[
+                                            _node(
+                                                "Column",
+                                                (135, 415, 1509, 796),
+                                                orig_bounds=(135, 415, 1784, 796),
+                                                children=[park_group_header, spot_row],
+                                            )
+                                        ],
+                                    )
+                                ],
+                            ),
+                        ],
+                    )
+                ],
+            ),
+            hidden_behind_ime,
+        ]
+
+    search_list_children = []
+    if top_blocking_sibling is not None:
+        search_list_children.append(_node("Row", top_blocking_sibling, text="遮挡条"))
+    search_list_children.append(
+        _node(
+            "List",
+            (0, 642, 1828, 1745),
+            orig_bounds=list_orig_bounds,
+            scrollable=True,
+            clip=True,
+            children=list_children,
+        )
+    )
+
+    app_page = _node(
+        "RelativeContainer",
+        (0, 107, 1509, app_page_height),
+        node_id="SearchPoiPage",
+        orig_bounds=(0, 0, 1828, 2357),
+        children=[
+            _node(
+                "Search",
+                (44, 150, 1509, 260),
+                node_id="search_input",
+                children=[
+                    _node(
+                        "SearchField",
+                        (44, 150, 1509, 260),
+                        node_id="__SearchField__search_input",
+                        text="4号车位",
+                        clickable=True,
+                    )
+                ],
+            ),
+            _node(
+                "Column",
+                (0, 642, 1828, 1745),
+                node_id="search_list",
+                orig_bounds=(0, 415, 1828, 2357),
+                children=search_list_children,
+            ),
+        ],
+    )
+
+    root_children = [app_page]
+    if include_ime:
+        ime_children = (
+            [
+                _node(
+                    "Column",
+                    (0, 1745, 1828, 2584),
+                    bundle=IME_BUNDLE,
+                    children=[
+                        _node("Button", (80, 1820, 260, 1960), text="q", clickable=True, bundle=IME_BUNDLE),
+                        _node("Button", (1560, 2400, 1760, 2560), text="完成", clickable=True, bundle=IME_BUNDLE),
+                    ],
+                )
+            ]
+            if ime_keys
+            else []
+        )
+        root_children.append(
+            _node(
+                "root",
+                (0, 107, 1828, 2584),
+                bundle=IME_BUNDLE,
+                clickable=True,
+                children=ime_children,
+            )
+        )
+
+    return _node("root", root_bounds, children=root_children)
+
+
+def _build_city_select_obs0026_tree(
+    *,
+    list_orig_bounds: Optional[tuple[int, int, int, int]] = (44, 250, 1828, 2496),
+) -> dict:
+    """Reconstruct `obs-0026` (`CitySelectPage`) geometry on HOP-AL00."""
+    return _node(
+        "root",
+        (0, 0, 1828, 2584),
+        children=[
+            _node(
+                "RelativeContainer",
+                (0, 107, 1828, 2584),
+                node_id="CitySelectPage",
+                children=[
+                    _node(
+                        "Stack",
+                        (0, 250, 1509, 2496),
+                        children=[
+                            _node(
+                                "List",
+                                (44, 642, 1828, 2496),
+                                orig_bounds=list_orig_bounds,
+                                scrollable=True,
+                                clip=True,
+                                children=[
+                                    _node(
+                                        "ListItemGroup",
+                                        (44, 250, 1828, 494),
+                                        children=[
+                                            _node(
+                                                "Text",
+                                                (44, 310, 220, 362),
+                                                node_id="current_city",
+                                                text="当前城市",
+                                            ),
+                                            _node(
+                                                "ListItem",
+                                                (44, 362, 1828, 494),
+                                                clickable=True,
+                                                children=[
+                                                    _node(
+                                                        "Button",
+                                                        (44, 392, 264, 491),
+                                                        clickable=True,
+                                                        children=[
+                                                            _node(
+                                                                "Row",
+                                                                (44, 414, 264, 469),
+                                                                children=[
+                                                                    _node(
+                                                                        "Text",
+                                                                        (148, 419, 226, 464),
+                                                                        text="上海",
+                                                                    )
+                                                                ],
+                                                            )
+                                                        ],
+                                                    )
+                                                ],
+                                            ),
+                                        ],
+                                    ),
+                                    _node("Text", (44, 700, 320, 760), text="阿坝藏族羌族自治州"),
+                                ],
+                            ),
+                            _node("AlphabetIndexer", (1750, 680, 1828, 2060), text="A-Z"),
+                        ],
+                    )
+                ],
+            )
+        ],
+    )
+
+
+def test_obs0029_search_poi_list_recovers_top_and_keeps_bottom_capped(ws):
+    app = ws.app("qiankun_hm")
+    for include_ime in (True, False):
+        tree = UiTree(_build_search_poi_obs0029_tree(include_ime=include_ime))
+
+        header = resolve(
+            "qk_search_same_park_result_header",
+            app.targets["qk_search_same_park_result_header"],
+            tree,
+            None,
+            app.dir,
+            layout={"pane_count": 1},
+        )
+        assert header["status"] == "found", (include_ime, header)
+        assert header["visible_fraction"] == 1.0, (include_ime, header)
+        assert header["bounds"] == [135, 448, 443, 500], header
+
+        row = resolve(
+            "qk_search_name_result_row",
+            app.targets["qk_search_name_result_row"],
+            tree,
+            None,
+            app.dir,
+            layout={"pane_count": 1},
+        )
+        assert row["status"] == "found", (include_ime, row)
+        assert row["visible_fraction"] == 1.0, (include_ime, row)
+
+        hidden_nodes = [n for n in tree.nodes if n.text == "键盘遮挡隐藏项"]
+        assert len(hidden_nodes) == 1
+        assert tree.visible_rect(hidden_nodes[0]) is None
+        assert "键盘遮挡隐藏项" not in tree.visible_texts()
+
+
+def test_obs0026_city_select_list_exposes_current_city_and_shanghai(ws):
+    tree = UiTree(_build_city_select_obs0026_tree())
+    texts = tree.visible_texts()
+    assert "当前城市" in texts, texts
+    assert "上海" in texts, texts
+    city_hdr = [n for n in tree.nodes if n.text == "当前城市"][0]
+    city_val = [n for n in tree.nodes if n.text == "上海"][0]
+    assert tree.visibility(city_hdr)["fraction"] == 1.0
+    assert tree.visibility(city_val)["fraction"] == 1.0
+
+    # Normal scrolled List (origBounds == bounds) stays strictly clipped.
+    clipped_tree = UiTree(_build_city_select_obs0026_tree(list_orig_bounds=(44, 642, 1828, 2496)))
+    assert "当前城市" not in clipped_tree.visible_texts()
+    assert "上海" not in clipped_tree.visible_texts()
+
+
+def test_scrollable_list_fail_closed_controls(ws):
+    app = ws.app("qiankun_hm")
+
+    # 1. Normal scrolled List (origBounds == bounds) keeps off-viewport items clipped.
+    normal_tree = UiTree(_build_search_poi_obs0029_tree(include_ime=False, list_orig_bounds=(0, 642, 1828, 1745)))
+    park_text = [n for n in normal_tree.nodes if n.text == "金桥出口加工区"][0]
+    assert normal_tree.visible_rect(park_text) is None
+    assert normal_tree.visibility([n for n in normal_tree.nodes if n.id == "searchPoiSpot_748150354"][0])["fraction"] < 1.0
+
+    # 2. Only descendant in expanded top strip overflows above origBounds.y1 -> stays clipped at 642.
+    overflow_tree = UiTree(_build_search_poi_obs0029_tree(include_ime=False, extra_overflow_only=True))
+    overflow_node = [n for n in overflow_tree.nodes if n.text == "越界项"][0]
+    assert overflow_tree.visible_rect(overflow_node) is None
+
+    # 3. Nested List inside outer List never escapes outer clip or proves outer consistency.
+    nested_tree = UiTree(_build_search_poi_obs0029_tree(include_ime=False, nested_list_child=True))
+    nested_item = [n for n in nested_tree.nodes if n.text == "嵌套列表顶项"][0]
+    assert nested_tree.visible_rect(nested_item) is None
+
+    # 4. Opaque key-less full-screen IME over a non-resized app window blocks all expanded strips.
+    opaque_ime_tree = UiTree(
+        _build_search_poi_obs0029_tree(
+            include_ime=True,
+            ime_keys=False,
+            root_bounds=(0, 107, 1509, 2584),
+            app_page_height=2584,
+        )
+    )
+    row = resolve(
+        "qk_search_name_result_row",
+        app.targets["qk_search_name_result_row"],
+        opaque_ime_tree,
+        None,
+        app.dir,
+        layout={"pane_count": 1},
+    )
+    assert row["status"] == "partially_visible", row
+
+    # 5. Non-CLIP_TYPES scrollable TextInput never expands its own clip.
+    ti_tree = UiTree(
+        _node(
+            "root",
+            (0, 0, 1000, 2000),
+            children=[
+                _node(
+                    "TextInput",
+                    (100, 500, 900, 700),
+                    orig_bounds=(100, 200, 900, 700),
+                    scrollable=True,
+                    children=[_node("Text", (150, 300, 400, 380), text="越界文本")],
+                )
+            ],
+        )
+    )
+    ti_child = [n for n in ti_tree.nodes if n.text == "越界文本"][0]
+    assert ti_tree.visible_rect(ti_child) is None
+
+
+def test_per_side_sibling_blocks_only_blocked_side():
+    # Top strip blocked by sibling; left strip unblocked with consistent descendant -> recovers left ONLY.
+    tree = UiTree(
+        _node(
+            "root",
+            (0, 0, 1000, 1000),
+            children=[
+                _node(
+                    "Column",
+                    (0, 0, 1000, 1000),
+                    children=[
+                        _node("Row", (0, 100, 1000, 300), text="顶部遮挡栏"),
+                        _node(
+                            "List",
+                            (200, 300, 900, 800),
+                            orig_bounds=(50, 100, 900, 800),
+                            scrollable=True,
+                            clip=True,
+                            children=[
+                                _node("Text", (300, 150, 500, 220), text="顶边被挡项"),
+                                _node("Text", (80, 400, 250, 460), text="左边未挡项"),
+                            ],
+                        ),
+                    ],
+                )
+            ],
+        )
+    )
+    list_node = [n for n in tree.nodes if n.type == "List"][0]
+    top_item = [n for n in tree.nodes if n.text == "顶边被挡项"][0]
+    left_item = [n for n in tree.nodes if n.text == "左边未挡项"][0]
+    assert tree.visible_rect(list_node) == (200, 300, 900, 800)
+    assert tree.visible_rect(top_item) is None
+    assert tree.visible_rect(left_item) == (80, 400, 250, 460)

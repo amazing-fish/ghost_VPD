@@ -1,16 +1,18 @@
-"""#402: Fail-closed effective clip for non-scrollable CLIP_TYPES containers using origBounds.
+"""#402: Fail-closed per-side effective clip for CLIP_TYPES containers using origBounds.
 
 Reconstructs the real-device HOP-AL00 (OpenHarmony 7.0, unfolded 1828x2584) qiankun_hm
 password login UI tree (`login-20261223-163103-f631`) and verifies:
-1. Non-scrollable Scroll (`scrollable=false`) with strictly larger `origBounds`, no covering
-   sibling/later-overlay on expanded strips, and a consistent descendant inside the expanded
-   strip resolves `qk_number_input` (`idx 102`, `visible_fraction == 1.0`, `point == [950, 624]`),
-   passes `touch_target`/`touch_check` (hitting `idx 102`, not prior-page `idx 18 Image`),
-   and unblocks `login_app` end-to-end.
-2. All fail-closed safety invariants hold: scrollable containers (`scrollable=true`),
-   covering siblings or later ancestor-siblings, missing/equal/smaller/malformed `origBounds`,
-   overflow outside `origBounds`, nested `CLIP_TYPES`/`scrollable` containers, hidden lineage,
-   offscreen containers (`vis_rect is None`), and `MODAL_TYPES` (`Dialog`) remain strictly gated.
+1. CLIP_TYPES containers (`Scroll`, `List`, etc.) with strictly larger `origBounds`, no covering
+   sibling/later-overlay/IME keyboard box on an expanded strip, no enclosing-ancestor cap on that
+   side, and a consistent descendant inside that strip recover that side to `origBounds ∩ inherited`,
+   resolving `qk_number_input` (`idx 102`, `visible_fraction == 1.0`, `point == [950, 624]`),
+   passing `touch_target`/`touch_check` (hitting `idx 102`, not prior-page `idx 18 Image`),
+   and unblocking `login_app` end-to-end.
+2. All fail-closed safety invariants hold: normal scrolled containers (`origBounds == bounds`),
+   covering siblings or later ancestor-siblings (including IME keyboard boxes and key-less opaque IME),
+   missing/equal/smaller/malformed `origBounds`, overflow outside `origBounds`, nested
+   `CLIP_TYPES`/`scrollable` containers, hidden lineage, offscreen containers (`vis_rect is None`),
+   and `MODAL_TYPES` (`Dialog`) remain strictly gated.
 """
 from __future__ import annotations
 
@@ -335,13 +337,29 @@ def test_402_hop_al00_unfolded_login_resolves_phone_pwd_and_login_button(ws):
     assert btn_loc["status"] == "found", btn_loc
 
 
-def test_402_scrollable_scroll_never_relaxes_and_stays_partially_visible(ws):
+def test_402_scrollable_scroll_recovers_only_when_unblocked_and_orig_larger(ws):
     app = ws.app("qiankun_hm")
     tree = UiTree(_build_hop_al00_raw_tree(scroll_scrollable=True))
     loc = resolve("qk_number_input", app.targets["qk_number_input"], tree, None, app.dir)
-    assert loc["status"] == "partially_visible", loc
-    assert tree.visible_rect(tree.nodes[102]) == (392, 642, 1509, 668)
-    assert tree.visibility(tree.nodes[102])["fraction"] < 0.5
+    assert loc["status"] == "found", loc
+    assert tree.visibility(tree.nodes[102])["fraction"] == 1.0
+
+    # Equal origBounds (normal scrolled container) stays strictly partially_visible.
+    tree_eq = UiTree(
+        _build_hop_al00_raw_tree(scroll_scrollable=True, scroll_orig_bounds=(0, 642, 1828, 2507))
+    )
+    loc_eq = resolve("qk_number_input", app.targets["qk_number_input"], tree_eq, None, app.dir)
+    assert loc_eq["status"] == "partially_visible", loc_eq
+    assert tree_eq.visible_rect(tree_eq.nodes[102]) == (392, 642, 1509, 668)
+    assert tree_eq.visibility(tree_eq.nodes[102])["fraction"] < 0.5
+
+    # Covering sibling on the expanded top strip also keeps scrollable Scroll partially_visible.
+    tree_cov = UiTree(
+        _build_hop_al00_raw_tree(scroll_scrollable=True, common_bounds=(0, 107, 1828, 642))
+    )
+    loc_cov = resolve("qk_number_input", app.targets["qk_number_input"], tree_cov, None, app.dir)
+    assert loc_cov["status"] == "partially_visible", loc_cov
+    assert tree_cov.visible_rect(tree_cov.nodes[102]) == (392, 642, 1509, 668)
 
 
 @pytest.mark.parametrize("mode", ["preceding_header", "following_sibling"])
@@ -798,9 +816,18 @@ def test_402_modal_dialog_covering_textinput_still_hides_it(ws, dialog_node):
 class _HopAl00LoginDevice(ReplayDevice):
     """ReplayDevice subclass serving the exact HOP-AL00 unfolded login tree for login_app tests."""
 
-    def __init__(self, world_path, *, scroll_scrollable: bool = False):
+    def __init__(
+        self,
+        world_path,
+        *,
+        scroll_scrollable: bool = False,
+        scroll_orig_bounds: Optional[tuple[int, int, int, int]] = (0, 261, 1828, 2507),
+        common_bounds: tuple[int, int, int, int] = (44, 107, 1828, 261),
+    ):
         super().__init__(world_path)
         self._scroll_scrollable = scroll_scrollable
+        self._scroll_orig_bounds = scroll_orig_bounds
+        self._common_bounds = common_bounds
         self._screen = "password"
         self.taps: list[tuple[int, int]] = []
         self.inputs: list[tuple[int, int, str]] = []
@@ -829,6 +856,8 @@ class _HopAl00LoginDevice(ReplayDevice):
             )
         return _build_hop_al00_raw_tree(
             scroll_scrollable=self._scroll_scrollable,
+            scroll_orig_bounds=self._scroll_orig_bounds,
+            common_bounds=self._common_bounds,
             phone_text=self.phone_value,
             pwd_text=self.pwd_value,
         )
@@ -879,27 +908,32 @@ def test_402_login_app_end_to_end_focuses_and_submits_on_hop_al00_tree(ws, tmp_p
     world_path = _write_minimal_hop_world(tmp_path)
     app = ws.app("qiankun_hm")
 
-    # Non-scrollable Scroll (real HOP-AL00 tree): focus_phone succeeds and login completes.
-    dev = _HopAl00LoginDevice(world_path, scroll_scrollable=False)
-    dev.launch(app.bundle, app.ability)
-    res = login_app(ws, app, dev, authorize=["account_state"], sleep=lambda _: None)
-    assert res["status"] == "logged_in", res
-    assert res["method"] == "password"
-    assert dev.phone_value == fake_phone
-    assert dev.pwd_value == fake_pwd
-    assert (950, 624) in dev.taps
-    assert any(s.get("step") == "focus_phone" and s.get("status") == "ok" for s in res["steps"])
-    # Strict secret hygiene.
-    payload_str = json.dumps(res, ensure_ascii=False)
-    events_str = (ws.runs_dir / res["run"] / "events.jsonl").read_text(encoding="utf-8")
-    assert fake_phone not in payload_str and fake_pwd not in payload_str
-    assert fake_phone not in events_str and fake_pwd not in events_str
+    # Both non-scrollable and scrollable Scroll with unblocked larger origBounds log in cleanly.
+    for scroll_scrollable in (False, True):
+        dev = _HopAl00LoginDevice(world_path, scroll_scrollable=scroll_scrollable)
+        dev.launch(app.bundle, app.ability)
+        res = login_app(ws, app, dev, authorize=["account_state"], sleep=lambda _: None)
+        assert res["status"] == "logged_in", (scroll_scrollable, res)
+        assert res["method"] == "password"
+        assert dev.phone_value == fake_phone
+        assert dev.pwd_value == fake_pwd
+        assert (950, 624) in dev.taps
+        assert any(s.get("step") == "focus_phone" and s.get("status") == "ok" for s in res["steps"])
+        # Strict secret hygiene.
+        payload_str = json.dumps(res, ensure_ascii=False)
+        events_str = (ws.runs_dir / res["run"] / "events.jsonl").read_text(encoding="utf-8")
+        assert fake_phone not in payload_str and fake_pwd not in payload_str
+        assert fake_phone not in events_str and fake_pwd not in events_str
 
-    # Scrollable Scroll (control): login_app MUST still fail closed at focus_phone: partially_visible.
-    dev_scroll = _HopAl00LoginDevice(world_path, scroll_scrollable=True)
-    dev_scroll.launch(app.bundle, app.ability)
-    res_scroll = login_app(ws, app, dev_scroll, authorize=["account_state"], sleep=lambda _: None)
-    assert res_scroll["status"] == "blocked", res_scroll
-    assert "partially_visible" in (res_scroll.get("reason") or "")
-    assert res_scroll["actions"] == 0
-    assert dev_scroll.taps == [] and dev_scroll.inputs == []
+    # Fail-closed controls: equal origBounds or covering sibling MUST still block at focus_phone.
+    for kwargs in (
+        {"scroll_scrollable": True, "scroll_orig_bounds": (0, 642, 1828, 2507)},
+        {"scroll_scrollable": True, "common_bounds": (0, 107, 1828, 642)},
+    ):
+        dev_blocked = _HopAl00LoginDevice(world_path, **kwargs)
+        dev_blocked.launch(app.bundle, app.ability)
+        res_blocked = login_app(ws, app, dev_blocked, authorize=["account_state"], sleep=lambda _: None)
+        assert res_blocked["status"] == "blocked", (kwargs, res_blocked)
+        assert "partially_visible" in (res_blocked.get("reason") or "")
+        assert res_blocked["actions"] == 0
+        assert dev_blocked.taps == [] and dev_blocked.inputs == []
