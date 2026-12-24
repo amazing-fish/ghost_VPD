@@ -314,18 +314,48 @@ class UiTree:
             return card_rect
         return outer
 
-    def _effective_clip(self, node: Node, vis_rect: Optional[tuple], inherited: Optional[tuple]) -> Optional[tuple]:
-        """非滚动裁剪容器（如 ArkUI 展开态 Scroll）的 fail-closed 有效裁剪区。
+    def _raw_ime_keyboard_box(self, ime_root: Node, win: Optional[tuple]) -> Optional[tuple]:
+        """在完整 _visibility 尚未结束时计算跨窗口 IME 的真实键盘矩形（不污染主缓存）。"""
+        if win is None or not ime_root.visible:
+            return None
+        raw_vis: list = [None] * len(self.nodes)
+        stack = [ime_root.idx]
+        while stack:
+            idx = stack.pop()
+            d = self.nodes[idx]
+            if d.visible:
+                raw_vis[idx] = intersect(d.bounds, win)
+            stack.extend(d.children)
+        if raw_vis[ime_root.idx] is None:
+            return None
+        for p in self.nodes:
+            if p.parent == ime_root.parent and p.idx != ime_root.idx and p.visible:
+                raw_vis[p.idx] = intersect(p.bounds, win)
+        return self._ime_keyboard_box(ime_root, raw_vis)
 
-        仅当以下四项同时满足时才回退到 ``origBounds ∩ inherited``，否则保守返回 ``vis_rect``：
-        1) ``node`` 属于 ``CLIP_TYPES`` 且 ``not node.scrollable``，且 ``vis_rect`` / ``inherited`` 均非空；
-        2) ``origBounds`` 合法、严格包含 ``node.bounds``，且 ``orig_vis = intersect(orig, inherited)`` 严格大于 ``vis_rect``；
-        3) 扩展条带（``orig_vis \\ vis_rect`` 的至多 4 条精确轴对齐条带）不被 ``node`` 的任何可见兄弟分支、
-           或任何祖先的可见后序兄弟分支（排除非 IME 节点视角下的跨窗口 IME；穿过非裁剪零/小框包装节点）覆盖；
-        4) 子树一致性证明：不穿过嵌套 ``CLIP_TYPES`` / ``scrollable`` 容器的可见后代中（先检节点自身再停止下钻，
-           兼容自带 ``scrollable=true`` 的 ``TextInput``），至少存在一个节点落入扩展条带且不越出 ``orig_vis``。
+    def _effective_clip(
+        self,
+        node: Node,
+        vis_rect: Optional[tuple],
+        inherited: Optional[tuple],
+        win: Optional[tuple] = None,
+        ime_kb_cache: Optional[dict] = None,
+    ) -> Optional[tuple]:
+        """裁剪容器（含滚动/非滚动 List、Scroll 等 ArkUI 展开态节点）的逐边 fail-closed 有效裁剪区。
+
+        仅对满足以下条件的单边扩展到 ``origBounds ∩ inherited``，否则该边保守保持 ``vis_rect``：
+        1) ``node`` 属于 ``CLIP_TYPES``，且 ``vis_rect`` / ``inherited`` 均非空（非 ``CLIP_TYPES``
+           的 ``scrollable`` 节点如 ``TextInput`` 不在此放宽）；
+        2) ``origBounds`` 合法、严格包含 ``node.bounds``，且 ``orig_vis = intersect(orig, inherited)``
+           严格大于并包含 ``vis_rect``，祖先链无显式 ``visible=false/0``；
+        3) 该边扩展条带未被包裹祖先视口边界截断（``_ancestor_caps_side``），且不被 ``node`` 的任何可见
+           兄弟分支、或任何祖先的可见后序兄弟分支覆盖（对非 IME 节点视角下的跨窗口 IME 按真实键盘矩形
+           ``_raw_ime_keyboard_box`` 判遮挡，仍拦住键盘区与无键整屏不透明 IME）；
+        4) 子树一致性证明：不穿过嵌套 ``CLIP_TYPES`` / ``scrollable`` 容器的可见后代中（先检节点自身再
+           停止下钻，兼容自带 ``scrollable=true`` 的 ``TextInput``），至少存在一个节点落入该边扩展条带且
+           不越出 ``orig_vis``。
         """
-        if node.type not in CLIP_TYPES or node.scrollable or vis_rect is None or inherited is None or not node.bounds:
+        if node.type not in CLIP_TYPES or vis_rect is None or inherited is None or not node.bounds:
             return vis_rect
         raw_orig = str(node.attrs.get("origBounds", "")).strip()
         if not raw_orig or raw_orig == str(node.attrs.get("bounds", "")).strip():
@@ -343,76 +373,113 @@ class UiTree:
                 or not (orig_vis[0] <= vis_rect[0] and orig_vis[1] <= vis_rect[1]
                         and orig_vis[2] >= vis_rect[2] and orig_vis[3] >= vis_rect[3])):
             return vis_rect
-        lineage = [node, *self.ancestors(node)]
+        ancestors = self.ancestors(node)
+        lineage = [node, *ancestors]
         if any(str(a.attrs.get("visible", "")).strip().lower() in ("false", "0") for a in lineage):
             return vis_rect
 
         ox1, oy1, ox2, oy2 = orig_vis
-        vx1, vy1, vx2, vy2 = vis_rect
-        strips = []
-        if oy1 < vy1:
-            strips.append((ox1, oy1, ox2, vy1))
-        if vy2 < oy2:
-            strips.append((ox1, vy2, ox2, oy2))
-        if ox1 < vx1:
-            strips.append((ox1, vy1, vx1, vy2))
-        if vx2 < ox2:
-            strips.append((vx2, vy1, ox2, vy2))
-        if not strips:
-            return vis_rect
+        skip_ime = not any(_is_ime_bundle(a.attrs.get("bundleName", "")) for a in lineage)
+        eff_win = win if win is not None else self.window_rect()
+        kb_cache = {} if ime_kb_cache is None else ime_kb_cache
 
-        def _blocks_strips(root_idx: int, skip_ime: bool) -> bool:
+        def _ime_kb(x: Node) -> Optional[tuple]:
+            if x.idx not in kb_cache:
+                kb_cache[x.idx] = self._raw_ime_keyboard_box(x, eff_win)
+            return kb_cache[x.idx]
+
+        def _blocks_strip(root_idx: int, strip: tuple, check_ime_kb: bool) -> bool:
             pending = [root_idx]
             while pending:
                 x = self.nodes[pending.pop()]
                 if str(x.attrs.get("visible", "")).strip().lower() in ("false", "0"):
                     continue
-                if skip_ime and _is_ime_bundle(x.attrs.get("bundleName", "")):
+                if check_ime_kb and _is_ime_bundle(x.attrs.get("bundleName", "")):
+                    kb = _ime_kb(x)
+                    if kb is not None and intersect(kb, strip) is not None:
+                        return True
                     continue
-                if x.visible and x.bounds and any(intersect(x.bounds, strip) is not None for strip in strips):
+                if x.visible and x.bounds and intersect(x.bounds, strip) is not None:
                     return True
                 if x.type not in CLIP_TYPES and not x.scrollable:
                     pending.extend(x.children)
             return False
 
-        skip_ime = not any(_is_ime_bundle(a.attrs.get("bundleName", "")) for a in lineage)
-        if node.parent is not None:
-            for sib_idx in self.nodes[node.parent].children:
-                if sib_idx != node.idx and _blocks_strips(sib_idx, False):
-                    return vis_rect
-            cur = self.nodes[node.parent]
-            while cur.parent is not None:
-                for other_idx in reversed(self.nodes[cur.parent].children):
-                    if other_idx <= cur.idx:
-                        break
-                    if _blocks_strips(other_idx, skip_ime):
-                        return vis_rect
-                cur = self.nodes[cur.parent]
+        def _strip_blocked(strip: tuple) -> bool:
+            if node.parent is not None:
+                for sib_idx in self.nodes[node.parent].children:
+                    if sib_idx != node.idx and _blocks_strip(sib_idx, strip, False):
+                        return True
+                cur_anc = self.nodes[node.parent]
+                while cur_anc.parent is not None:
+                    for other_idx in reversed(self.nodes[cur_anc.parent].children):
+                        if other_idx <= cur_anc.idx:
+                            break
+                        if _blocks_strip(other_idx, strip, skip_ime):
+                            return True
+                    cur_anc = self.nodes[cur_anc.parent]
+            return False
 
-        stack = list(node.children)
-        while stack:
-            d = self.nodes[stack.pop()]
-            if str(d.attrs.get("visible", "")).strip().lower() in ("false", "0"):
+        def _ancestor_caps_side(side: str) -> bool:
+            for a in ancestors:
+                if not (a.visible and a.bounds):
+                    continue
+                if side == "top" and a.bounds[1] > oy1 and a.bounds[3] > b[3]:
+                    return True
+                if side == "bottom" and a.bounds[3] < oy2 and a.bounds[1] < b[1]:
+                    return True
+                if side == "left" and a.bounds[0] > ox1 and a.bounds[2] > b[2]:
+                    return True
+                if side == "right" and a.bounds[2] < ox2 and a.bounds[0] < b[0]:
+                    return True
+            return False
+
+        def _has_consistent_descendant(strip: tuple) -> bool:
+            stack = list(node.children)
+            while stack:
+                d = self.nodes[stack.pop()]
+                if str(d.attrs.get("visible", "")).strip().lower() in ("false", "0"):
+                    continue
+                if d.visible and d.bounds and intersect(d.bounds, strip) is not None:
+                    if intersect(d.bounds, orig_vis) == intersect(d.bounds, inherited):
+                        return True
+                if d.type not in CLIP_TYPES and not d.scrollable:
+                    stack.extend(d.children)
+            return False
+
+        cur = vis_rect
+        for side in ("top", "bottom", "left", "right"):
+            if side == "top" and oy1 < cur[1]:
+                strip = (cur[0], oy1, cur[2], cur[1])
+                cand = (cur[0], oy1, cur[2], cur[3])
+            elif side == "bottom" and cur[3] < oy2:
+                strip = (cur[0], cur[3], cur[2], oy2)
+                cand = (cur[0], cur[1], cur[2], oy2)
+            elif side == "left" and ox1 < cur[0]:
+                strip = (ox1, cur[1], cur[0], cur[3])
+                cand = (ox1, cur[1], cur[2], cur[3])
+            elif side == "right" and cur[2] < ox2:
+                strip = (cur[2], cur[1], ox2, cur[3])
+                cand = (cur[0], cur[1], ox2, cur[3])
+            else:
                 continue
-            if d.visible and d.bounds and any(intersect(d.bounds, strip) is not None for strip in strips):
-                if intersect(d.bounds, orig_vis) == intersect(d.bounds, inherited):
-                    return orig_vis
-            if d.type not in CLIP_TYPES and not d.scrollable:
-                stack.extend(d.children)
-        return vis_rect
+            if not _ancestor_caps_side(side) and not _strip_blocked(strip) and _has_consistent_descendant(strip):
+                cur = cand
+        return cur
 
     def _visibility(self) -> list:
         """每个节点的可见矩形 = 自身 bounds ∩ 窗口 ∩ 祖先中裁剪型容器（List/Scroll 等）的可见区域。"""
         if self._vis is None:
             win = self.window_rect()
             vis, clip = [None] * len(self.nodes), [None] * len(self.nodes)
+            ime_kb_cache: dict = {}
             for n in self.nodes:  # nodes 为先序，父节点先于子节点
                 inherited = win if n.parent is None else clip[n.parent]
                 vis[n.idx] = intersect(n.bounds, inherited) if n.visible else None
-                if n.scrollable:
+                if n.type in CLIP_TYPES:
+                    clip[n.idx] = self._effective_clip(n, vis[n.idx], inherited, win, ime_kb_cache)
+                elif n.scrollable:
                     clip[n.idx] = vis[n.idx]
-                elif n.type in CLIP_TYPES:
-                    clip[n.idx] = self._effective_clip(n, vis[n.idx], inherited)
                 else:
                     clip[n.idx] = inherited
             for w in self.nodes:
