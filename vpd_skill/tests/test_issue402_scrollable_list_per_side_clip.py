@@ -317,6 +317,7 @@ def _build_city_select_obs0026_tree(
                     _node(
                         "Stack",
                         (0, 250, 1509, 2496),
+                        node_id="city_index",
                         children=[
                             _node(
                                 "List",
@@ -365,7 +366,16 @@ def _build_city_select_obs0026_tree(
                                     _node("Text", (44, 700, 320, 760), text="阿坝藏族羌族自治州"),
                                 ],
                             ),
-                            _node("AlphabetIndexer", (1750, 680, 1828, 2060), text="A-Z"),
+                            _node(
+                                "Column",
+                                (1751, 642, 1828, 1778),
+                                orig_bounds=(1751, 514, 1828, 1778),
+                                children=[
+                                    _node("Text", (1762, 514, 1817, 546), text="顶部"),
+                                    _node("AlphabetIndexer", (1751, 642, 1828, 1778), text="A"),
+                                    _node("Text", (1762, 642, 1817, 667), text="B"),
+                                ],
+                            ),
                         ],
                     )
                 ],
@@ -516,3 +526,112 @@ def test_per_side_sibling_blocks_only_blocked_side():
     assert tree.visible_rect(list_node) == (200, 300, 900, 800)
     assert tree.visible_rect(top_item) is None
     assert tree.visible_rect(left_item) == (80, 400, 250, 460)
+
+
+def test_stack_side_overlay_fail_closed_controls():
+    def _wrap(parent_type: str, children: list) -> UiTree:
+        return UiTree(
+            _node(
+                "root",
+                (0, 0, 1828, 2584),
+                children=[_node(parent_type, (0, 250, 1828, 2496), children=children)],
+            )
+        )
+
+    def _base_list(descendants: Optional[list] = None) -> dict:
+        kids = descendants if descendants is not None else [
+            _node("Text", (44, 310, 220, 362), text="当前城市"),
+            _node("Text", (44, 700, 320, 760), text="阿坝"),
+        ]
+        return _node(
+            "List",
+            (44, 642, 1828, 2496),
+            orig_bounds=(44, 250, 1828, 2496),
+            scrollable=True,
+            clip=True,
+            children=kids,
+        )
+
+    narrow_col = _node(
+        "Column",
+        (1751, 642, 1828, 1778),
+        children=[_node("Text", (1762, 514, 1817, 546), text="顶部")],
+    )
+
+    # 1. Preceding narrow sibling in Stack (sib_idx < node.idx).
+    t1 = _wrap("Stack", [narrow_col, _base_list()])
+    assert "当前城市" not in t1.visible_texts()
+
+    # 2. Narrow later sibling under non-Stack parent (Column).
+    t2 = _wrap("Column", [_base_list(), narrow_col])
+    assert "当前城市" not in t2.visible_texts()
+
+    # 3. Narrow later sibling in Stack floating purely in the top strip (does not overlap vis_rect).
+    floating_col = _node(
+        "Column",
+        (1762, 514, 1817, 546),
+        children=[_node("Text", (1762, 514, 1817, 546), text="顶部")],
+    )
+    t3 = _wrap("Stack", [_base_list(), floating_col])
+    assert "当前城市" not in t3.visible_texts()
+
+    # 4. Wide later sibling in Stack (>15% width).
+    wide_col = _node(
+        "Column",
+        (1200, 642, 1828, 1778),
+        children=[_node("Text", (1200, 514, 1817, 546), text="宽浮层")],
+    )
+    t4 = _wrap("Stack", [_base_list(), wide_col])
+    assert "当前城市" not in t4.visible_texts()
+
+    # 5. Narrow later sibling in Stack containing a wide child extending across strip.
+    wide_child_col = _node(
+        "Column",
+        (1751, 642, 1828, 1778),
+        children=[_node("Text", (44, 514, 1817, 546), text="宽子项")],
+    )
+    t5 = _wrap("Stack", [_base_list(), wide_child_col])
+    assert "当前城市" not in t5.visible_texts()
+
+    # 6. Only descendant in strip sits directly behind the side overlay.
+    only_behind = _base_list(
+        descendants=[
+            _node("Text", (1762, 514, 1817, 546), text="被盖项"),
+            _node("Text", (44, 700, 320, 760), text="正文"),
+        ]
+    )
+    t6 = _wrap("Stack", [only_behind, narrow_col])
+    behind_node = [n for n in t6.nodes if n.text == "被盖项"][0]
+    assert t6.visible_rect(behind_node) is None
+
+    # 7. Horizontal (right) expansion blocked by a right-margin Stack sibling.
+    t7 = UiTree(
+        _node(
+            "root",
+            (0, 0, 1000, 1000),
+            children=[
+                _node(
+                    "Stack",
+                    (0, 0, 1000, 1000),
+                    children=[
+                        _node(
+                            "List",
+                            (100, 200, 700, 800),
+                            orig_bounds=(100, 200, 950, 800),
+                            scrollable=True,
+                            clip=True,
+                            children=[_node("Text", (750, 300, 850, 350), text="右展开项")],
+                        ),
+                        _node(
+                            "Column",
+                            (900, 200, 980, 800),
+                            children=[_node("Text", (910, 300, 960, 350), text="右")],
+                        ),
+                    ],
+                )
+            ],
+        )
+    )
+    right_item = [n for n in t7.nodes if n.text == "右展开项"][0]
+    assert t7.visible_rect(right_item) is None
+

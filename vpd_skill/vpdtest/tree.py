@@ -350,10 +350,12 @@ class UiTree:
            严格大于并包含 ``vis_rect``，祖先链无显式 ``visible=false/0``；
         3) 该边扩展条带未被包裹祖先视口边界截断（``_ancestor_caps_side``），且不被 ``node`` 的任何可见
            兄弟分支、或任何祖先的可见后序兄弟分支覆盖（对非 IME 节点视角下的跨窗口 IME 按真实键盘矩形
-           ``_raw_ime_keyboard_box`` 判遮挡，仍拦住键盘区与无键整屏不透明 IME）；
+           ``_raw_ime_keyboard_box`` 判遮挡，仍拦住键盘区与无键整屏不透明 IME；仅对 ``Stack`` 父容器下
+           已与 ``vis_rect`` 重叠、且位于左右 <=15% 窄边栏内的后序直接兄弟豁免顶/底边误挡，例如
+           ``CitySelectPage`` 右侧索引条，且被其遮挡的后代不计入一致性证明）；
         4) 子树一致性证明：不穿过嵌套 ``CLIP_TYPES`` / ``scrollable`` 容器的可见后代中（先检节点自身再
-           停止下钻，兼容自带 ``scrollable=true`` 的 ``TextInput``），至少存在一个节点落入该边扩展条带且
-           不越出 ``orig_vis``。
+           停止下钻，兼容自带 ``scrollable=true`` 的 ``TextInput``），至少存在一个节点落入该边扩展条带、
+           不越出 ``orig_vis`` 且不被上述窄边栏豁免区遮挡。
         """
         if node.type not in CLIP_TYPES or vis_rect is None or inherited is None or not node.bounds:
             return vis_rect
@@ -405,20 +407,62 @@ class UiTree:
                     pending.extend(x.children)
             return False
 
-        def _strip_blocked(strip: tuple) -> bool:
+        def _side_overlay_rects(sib_idx: int, side: str, strip: tuple) -> Optional[list]:
+            if side not in ("top", "bottom") or node.parent is None or sib_idx <= node.idx:
+                return None
+            if self.nodes[node.parent].type != "Stack":
+                return None
+            sib = self.nodes[sib_idx]
+            if not (sib.visible and sib.bounds) or intersect(sib.bounds, vis_rect) is None:
+                return None
+            sx1, _, sx2, _ = strip
+            max_margin = (sx2 - sx1) * 15 // 100
+            if max_margin <= 0:
+                return None
+            if sib.bounds[0] >= sx2 - max_margin:
+                edge = "right"
+            elif sib.bounds[2] <= sx1 + max_margin:
+                edge = "left"
+            else:
+                return None
+
+            def _in_margin(rect: tuple) -> bool:
+                return rect[0] >= sx2 - max_margin if edge == "right" else rect[2] <= sx1 + max_margin
+
+            rects = []
+            pending = [sib_idx]
+            while pending:
+                x = self.nodes[pending.pop()]
+                if str(x.attrs.get("visible", "")).strip().lower() in ("false", "0"):
+                    continue
+                if x.visible and x.bounds:
+                    hit = intersect(x.bounds, strip)
+                    if hit is not None:
+                        if not _in_margin(x.bounds):
+                            return None
+                        rects.append(hit)
+                if x.type not in CLIP_TYPES and not x.scrollable:
+                    pending.extend(x.children)
+            return rects
+
+        def _strip_overlay_rects(side: str, strip: tuple) -> Optional[list]:
+            excluded_rects: list = []
             if node.parent is not None:
                 for sib_idx in self.nodes[node.parent].children:
                     if sib_idx != node.idx and _blocks_strip(sib_idx, strip, False):
-                        return True
+                        side_rects = _side_overlay_rects(sib_idx, side, strip)
+                        if side_rects is None:
+                            return None
+                        excluded_rects.extend(side_rects)
                 cur_anc = self.nodes[node.parent]
                 while cur_anc.parent is not None:
                     for other_idx in reversed(self.nodes[cur_anc.parent].children):
                         if other_idx <= cur_anc.idx:
                             break
                         if _blocks_strip(other_idx, strip, skip_ime):
-                            return True
+                            return None
                     cur_anc = self.nodes[cur_anc.parent]
-            return False
+            return excluded_rects
 
         def _ancestor_caps_side(side: str) -> bool:
             for a in ancestors:
@@ -434,14 +478,15 @@ class UiTree:
                     return True
             return False
 
-        def _has_consistent_descendant(strip: tuple) -> bool:
+        def _has_consistent_descendant(strip: tuple, excluded_rects: list) -> bool:
             stack = list(node.children)
             while stack:
                 d = self.nodes[stack.pop()]
                 if str(d.attrs.get("visible", "")).strip().lower() in ("false", "0"):
                     continue
                 if d.visible and d.bounds and intersect(d.bounds, strip) is not None:
-                    if intersect(d.bounds, orig_vis) == intersect(d.bounds, inherited):
+                    if (intersect(d.bounds, orig_vis) == intersect(d.bounds, inherited)
+                            and not any(intersect(d.bounds, r) is not None for r in excluded_rects)):
                         return True
                 if d.type not in CLIP_TYPES and not d.scrollable:
                     stack.extend(d.children)
@@ -463,8 +508,10 @@ class UiTree:
                 cand = (cur[0], cur[1], ox2, cur[3])
             else:
                 continue
-            if not _ancestor_caps_side(side) and not _strip_blocked(strip) and _has_consistent_descendant(strip):
-                cur = cand
+            if not _ancestor_caps_side(side):
+                excluded_rects = _strip_overlay_rects(side, strip)
+                if excluded_rects is not None and _has_consistent_descendant(strip, excluded_rects):
+                    cur = cand
         return cur
 
     def _visibility(self) -> list:
