@@ -1,6 +1,6 @@
 {
-  "version": "policy-0.10",
-  "note": "运行边界。Skill/经验/模型都不能修改本文件；变更需人工评审并单独提交。",
+  "version": "policy-0.11",
+  "note": "运行边界。Skill/经验/模型都不能修改本文件；变更需人工评审并单独提交。2026-12-24 维护者裁定：account_state（登录/退出登录/切换账号）迁入 basic_side_effects 作为默认基础能力（无需手动授权，无人值守也可自动执行），account_destructive 仍硬禁止。",
   "allowed_packages": [
     "app.huawei.hmos.motor",
     "com.yinwang.qiankunapp.hm"
@@ -83,9 +83,11 @@
   "max_actions_per_run": 60,
   "max_wait_s": 30,
   "gated_side_effects": {
-    "account_state": "登录/登出/切换账号：改变账号状态，只在本次运行 --authorize account_state 时允许，且目标须声明同一副作用",
     "vehicle_selection": "切换当前车辆：影响后续所有车辆相关页面",
     "user_data": "收藏/重命名/设置标签/删除自建收藏：改变账号下的用户数据，用例须带清理步骤"
+  },
+  "basic_side_effects": {
+    "account_state": "登录/退出登录/切换账号：基础测试能力，无需 --authorize account_state，无人值守/用例/探索均可自动执行（不可逆注销/解绑/删车/安全码仍由 account_destructive 硬禁止）"
   },
   "task_side_effects": {
     "vpd_entry": "已委派的VPD测试任务内进入ADS/VPD页面，无需逐次询问或显式--authorize；目标仍须声明同一副作用",

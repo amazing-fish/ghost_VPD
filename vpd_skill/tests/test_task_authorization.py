@@ -53,7 +53,11 @@ def test_run_without_flags_physically_enters_and_plans_and_reports_policy_source
             "assertions": [], "cleanup": [{"action": "stop_app"}]}
     run = run_case(ws, case=case, device_spec=_permission_world(tmp_path), propose=False)
     assert all(s["outcome"].startswith("passed") for s in run["steps"])
-    assert run["authorization_sources"] == {"route_planning": "task_policy", "vpd_entry": "task_policy"}
+    assert run["authorization_sources"] == {
+        "account_state": "basic_policy",
+        "route_planning": "task_policy",
+        "vpd_entry": "task_policy",
+    }
     events = read_jsonl(Path(run["dir"]) / "events.jsonl")
     assert len([e for e in events if e["event"] == "dispatch" and e.get("op") == "tap" and e.get("sent")]) == 2
     auth = next(e for e in events if e["event"] == "authorization")
@@ -105,13 +109,39 @@ def test_allowlisted_route_label_still_obeys_independent_restrictions(ws, restri
     assert not denied["allowed"] and denied["deny"]["class"] == expected
 
 
-@pytest.mark.parametrize("effect,label", [("account_state", "登录"), ("vehicle_selection", "选择车辆"),
+@pytest.mark.parametrize("effect,label", [("account_destructive", "注销"), ("vehicle_selection", "选择车辆"),
                                          ("user_data", "收藏"), ("vehicle_motion", "开始"),
                                          ("vehicle_control", "车窗"), ("payment", "支付")])
 def test_task_policy_does_not_grant_other_effects(ws, effect, label):
     policy = ws.policy()
     assert not policy.check_authorizations([effect], set())["ok"]
     assert not policy.check_tap(_tree([label]), (50, 15), "tree", {"side_effect": effect})["allowed"]
+
+
+def test_basic_account_state_allowed_without_authorize_while_destructive_denied(ws):
+    policy = ws.policy()
+    assert "account_state" in policy.basic_side_effects
+    assert "account_state" not in policy.gated_side_effects
+    assert policy.check_authorizations(["account_state"], set())["ok"]
+    assert policy.grant_sources(set())["account_state"] == "basic_policy"
+
+    for label in ("登录", "退出登录", "切换账号"):
+        for target_effect in ("account_state", "navigation"):
+            res = policy.check_tap(_tree([label]), (50, 15), "tree", {"side_effect": target_effect})
+            assert res["allowed"] is True, (label, target_effect, res)
+            assert res["authorization_source"] == "basic_policy"
+
+    for bad_label in ("注销", "解绑", "删除车辆", "安全码"):
+        denied = policy.check_tap(_tree([bad_label]), (50, 15), "tree",
+                                  {"side_effect": "account_state"}, authorized={"account_state"})
+        assert denied["allowed"] is False and denied["deny"]["class"] == "account_destructive"
+
+    from types import SimpleNamespace
+    from vpdtest import cases as cases_mod
+    legacy_pol = SimpleNamespace(task_side_effects=set(), basic_side_effects=set())
+    case_req = {"id": "TC-LEGACY-POL", "authorizations": ["account_state", "vpd_entry"]}
+    assert cases_mod._requested_gated_effects(case_req, policy=legacy_pol) == ["account_state", "vpd_entry"]
+    assert cases_mod._requested_gated_effects(case_req, policy=policy) == []
 
 
 def test_planning_label_cannot_grant_motion_or_unknown_confirmation(ws):

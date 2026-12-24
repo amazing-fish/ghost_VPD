@@ -12,7 +12,7 @@ from vpdtest import cli
 from vpdtest.devices.harmony_hdc import HdcDevice
 from vpdtest.devices.replay import ReplayDevice
 from vpdtest.login import login_app
-from vpdtest.util import write_json
+from vpdtest.util import read_json, write_json
 
 
 def _node(text, y, *, t=None, go=None, click=False, **kw):
@@ -123,13 +123,31 @@ def _build_login_world(tmp_path, *, start="logged_out", post_login="car",
     return "replay:" + str(path)
 
 
-def test_login_requires_account_state_authorization(ws, tmp_path):
+def test_login_requires_account_state_authorization(ws, tmp_path, monkeypatch):
+    monkeypatch.setenv("VPD_SECRET_QIANKUN_PHONE", "13900008888")
+    monkeypatch.setenv("VPD_SECRET_QIANKUN_PASSWORD", "SyntheticPwd888")
     spec = _build_login_world(tmp_path, start="logged_out")
-    dev = ws.device(spec)
-    res = login_app(ws, ws.app("qiankun_hm"), dev, authorize=[])
-    assert res["status"] == "authorization_required"
-    assert res["actions"] == 0
-    assert res["action_required"] is False
+    # Default policy-0.11 treats account_state as a basic capability (no --authorize required)
+    res_basic = login_app(ws, ws.app("qiankun_hm"), ws.device(spec), authorize=[])
+    assert res_basic["status"] == "logged_in", res_basic
+
+    # Legacy policy with account_state in gated_side_effects still fails closed without authorize
+    pol_path = ws.root / "policy.json"
+    orig_pol = read_json(pol_path)
+    legacy_pol = read_json(pol_path)
+    legacy_pol.pop("basic_side_effects", None)
+    legacy_pol["gated_side_effects"]["account_state"] = "legacy gated"
+    write_json(pol_path, legacy_pol)
+    ws.policy.cache_clear() if hasattr(ws.policy, "cache_clear") else None
+    try:
+        from vpdtest.workspace import Workspace
+        legacy_ws = Workspace(str(ws.root), load_local_config=False)
+        res_legacy = login_app(legacy_ws, legacy_ws.app("qiankun_hm"), legacy_ws.device(_build_login_world(tmp_path / "legacy", start="logged_out")), authorize=[])
+        assert res_legacy["status"] == "authorization_required"
+        assert res_legacy["actions"] == 0
+        assert res_legacy["action_required"] is False
+    finally:
+        write_json(pol_path, orig_pol)
 
 
 @pytest.mark.parametrize("kw", [

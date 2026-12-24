@@ -200,16 +200,24 @@ def test_runner_capability_precondition_sms_and_indeterminate_error(ws, tmp_path
 def test_runner_vpd_ready_does_not_auto_login_unless_explicit_and_enforces_authorize(ws, tmp_path, monkeypatch):
     monkeypatch.setenv("VPD_SECRET_QIANKUN_PHONE", "13900008888")
     monkeypatch.setenv("VPD_SECRET_QIANKUN_PASSWORD", "SyntheticPwd888")
-    spec = _nav_world(tmp_path, start="logged_out")
 
-    # Even when account_state is both requested on the case AND granted via CLI (so ctx.authorized
-    # actually holds account_state), vpd_ready with auto_login omitted/False must stop at login_required.
-    case_no_auto = _base_case(
+    # Default vpd_ready (no auto_login flag, no --authorize account_state) auto-logs in via basic policy.
+    case_auto = _base_case(
         requires_capabilities=[{"capability": "vpd_ready"}],
-        authorizations=["vpd_entry", "account_state"],
+        authorizations=["vpd_entry"],
     )
-    run = run_case(ws, case=case_no_auto, device_spec=spec, propose=False, authorize=["account_state"])
-    assert "account_state" in run["authorized"]
+    run_auto = run_case(ws, case=case_auto, device_spec=_nav_world(tmp_path / "auto", start="logged_out"), propose=False)
+    assert "account_state" in run_auto["authorized"]
+    assert run_auto["authorization_sources"]["account_state"] == "basic_policy"
+    assert run_auto["verdict"]["verdict"] == "passed", run_auto["verdict"]
+    assert run_auto["capability_preconditions"][0]["capability_status"] == "ready"
+
+    # Explicit auto_login=False still stops cleanly at login_required.
+    case_no_auto = _base_case(
+        requires_capabilities=[{"capability": "vpd_ready", "auto_login": False}],
+        authorizations=["vpd_entry"],
+    )
+    run = run_case(ws, case=case_no_auto, device_spec=_nav_world(tmp_path / "optout", start="logged_out"), propose=False)
     assert run["verdict"]["verdict"] == "blocked"
     assert run["capability_preconditions"][0]["capability_status"] == "login_required"
 
@@ -218,7 +226,7 @@ def test_runner_vpd_ready_does_not_auto_login_unless_explicit_and_enforces_autho
         requires_capabilities=[{"capability": "vehicle_vin", "vin_tail": "000228"}],
         authorizations=["vehicle_selection"],
     )
-    run_unauth = run_case(ws, case=case_vin, device_spec=_nav_world(tmp_path, start="car_tab"), propose=False, authorize=[])
+    run_unauth = run_case(ws, case=case_vin, device_spec=_nav_world(tmp_path / "vin", start="car_tab"), propose=False, authorize=[])
     assert run_unauth["verdict"]["verdict"] == "blocked"
     assert run_unauth["actions"] == 0
     assert any(u["key"] == "authorize.vehicle_selection" for u in run_unauth["env"]["unmet"])
@@ -277,13 +285,13 @@ def test_capability_validation_lint_and_zero_hash_drift_on_existing_cases(ws):
 
     # safe_stop may not call action=capability; missing authorizations caught by lint
     bad_case = _base_case(
-        requires_capabilities=[{"capability": "logged_in"}],
+        requires_capabilities=[{"capability": "vehicle_vin", "vin_tail": "000228"}],
         authorizations=[],
     )
     bad_case["safety"] = {"max_motion_s": 60, "safe_stop": [{"action": "capability", "capability": "vpd_ready"}]}
     issues = cases_mod.lint(bad_case, app_qk, kn, ws.policy())
     assert any("safe_stop" in x["field"] for x in issues)
-    assert any(x["field"] == "authorizations" and "account_state" in x["problem"] for x in issues)
+    assert any(x["field"] == "authorizations" and "vehicle_selection" in x["problem"] for x in issues)
 
     # Existing workspace cases remain structurally clean; non-adopting cases keep zero hash drift,
     # while cases adopting non-empty requires_capabilities bind preconditions into content_hash.
