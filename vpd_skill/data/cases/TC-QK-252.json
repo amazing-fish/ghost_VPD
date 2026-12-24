@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-252",
   "version": 1,
-  "status": "candidate",
+  "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-34 L0)：点击 VPD 首页搜索框进入搜索二级页面（参数化）",
   "goal": "从 VPD 首页点击搜索框进入搜索二级页面，核验搜索页状态与输入框可见，并通过左上角返回按钮退回首页",
@@ -129,6 +129,538 @@
       "hash": "6a35fd6386a5",
       "replays": [],
       "product_status": null
+    },
+    {
+      "ts": "2026-12-24T11:11:57.777+00:00",
+      "from": "candidate",
+      "to": "replay_verified",
+      "by": "amazing-fish",
+      "hash": "6a35fd6386a5",
+      "replays": [
+        "run-20261224-180154-8874",
+        "run-20261224-181305-bdcb"
+      ],
+      "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-24T11:11:57.835+00:00",
+      "from": "replay_verified",
+      "to": "regression",
+      "by": "amazing-fish",
+      "hash": "6a35fd6386a5",
+      "replays": [
+        "run-20261224-180154-8874",
+        "run-20261224-181305-bdcb"
+      ],
+      "product_status": "conforming"
     }
-  ]
+  ],
+  "replays": [
+    {
+      "run_id": "run-20261224-180154-8874",
+      "verdict": "passed",
+      "hash": "6a35fd6386a5",
+      "deps": "3b9a14c2430f",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:07.956+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:01:54.082+08:00",
+      "finished": "2026-12-24T18:03:00.659+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI34"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI34",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI34"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI34",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A3",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI34"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI34",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "aa9dfbec3ad51aac",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI34",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "a8f1b1a42f277505",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI34",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A3",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "e9547431dff71b22",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI34",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    },
+    {
+      "run_id": "run-20261224-181305-bdcb",
+      "verdict": "passed",
+      "hash": "6a35fd6386a5",
+      "deps": "3b9a14c2430f",
+      "validation_level": "real_device",
+      "device": "hdc:6HQ0226505000341",
+      "ts": "2026-12-24T18:24:07.965+08:00",
+      "failure_signature": [],
+      "alerts": 0,
+      "not_verified": 0,
+      "facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "oracle_facts": {
+        "app": "qiankun_hm",
+        "app_version": "2.0.5.200",
+        "device_form": "foldable"
+      },
+      "started": "2026-12-24T18:13:05.192+08:00",
+      "finished": "2026-12-24T18:14:13.440+08:00",
+      "assertions": [
+        {
+          "id": "A1",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI34"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI34",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A2",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI34"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI34",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        },
+        {
+          "id": "A3",
+          "result": "pass",
+          "advisory": false,
+          "oracle_refs": [
+            "K-QK-W1-UI34"
+          ],
+          "oracle": {
+            "status": "confirmed",
+            "items": [
+              {
+                "id": "K-QK-W1-UI34",
+                "status": "confirmed",
+                "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                "applies_to": {
+                  "app": "qiankun_hm"
+                },
+                "applicability": {
+                  "status": "applies",
+                  "unknown": [],
+                  "mismatch": []
+                },
+                "condition_requirements": {}
+              }
+            ]
+          },
+          "facts": {
+            "app": "qiankun_hm",
+            "app_version": "2.0.5.200",
+            "device_form": "foldable"
+          },
+          "verified": true
+        }
+      ],
+      "execution": {
+        "status": "completed",
+        "errors": []
+      },
+      "product_verdict": "passed",
+      "product_failed": false,
+      "coverage": {
+        "assertions": [
+          {
+            "id": "A1",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "aa9dfbec3ad51aac",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI34",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A2",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "a8f1b1a42f277505",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI34",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          },
+          {
+            "id": "A3",
+            "result": "pass",
+            "applicable": true,
+            "verified": true,
+            "spec_hash": "e9547431dff71b22",
+            "guard": null,
+            "oracle": {
+              "status": "confirmed",
+              "items": [
+                {
+                  "id": "K-QK-W1-UI34",
+                  "status": "confirmed",
+                  "statement": "Wave 1 候选判据（OCT-UI-34）：在 VPD 首页点击搜索框后，应进入搜索二级页面（SearchPoiPage / qk_spot_search）并呈现可见搜索输入框，且点击搜索页返回入口可退回 VPD 首页。",
+                  "source": "docs/baselines/onebox-10month-20261027.json OCT-UI-34（点击进入搜索二级页面，L0）",
+                  "applies_to": {
+                    "app": "qiankun_hm"
+                  },
+                  "applicability": {
+                    "status": "applies",
+                    "unknown": [],
+                    "mismatch": []
+                  },
+                  "condition_requirements": {}
+                }
+              ]
+            },
+            "facts": {
+              "app": "qiankun_hm",
+              "app_version": "2.0.5.200",
+              "device_form": "foldable"
+            }
+          }
+        ],
+        "verified": [
+          "A1",
+          "A2",
+          "A3"
+        ],
+        "not_applicable": [],
+        "unverified": []
+      },
+      "runtime_data": {
+        "values": {
+          "vin_tail": "S00133"
+        },
+        "source": "run_arguments",
+        "measured": false
+      }
+    }
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "6a35fd6386a5"
+  }
 }
