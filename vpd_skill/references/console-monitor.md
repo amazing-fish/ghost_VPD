@@ -115,7 +115,8 @@ run 类型的诊断文件按需最多校验一次，报告只检查是否存在�
   - `GET /api/runs/<id>/view[?verify=delta|full]`（要求 `X-VPD-Token` 请求头）：返回由 `report_model.py` 生成的统一只读视图模型（概览/横幅、断言/覆盖、步骤/清理、安全/监视、知识/读数/选支、事件尾行）；
   - `GET /api/runs/<id>/obs/<obs_id>/screen[?child=<run_id>]`：白名单仅放行 `verdict_evidence` / `last_evidence` 关键点截图（拒绝非关键点观测、越界路径与符号链接，上限 16 MiB）；
   - `GET /runs/<id>/report.html[?kind=report|diagnostic]`：离线单文件报告经严格沙箱 CSP（`sandbox allow-scripts`，无 `allow-same-origin`，`frame-ancestors 'none'`）提供查阅；
-  - `GET /api/handoffs`（要求 `X-VPD-Token` 请求头，严格只读）：列出 `runs/.human-handoffs/` 领取与处理状态，并解析源记录顶层 `action_required`、嵌套 `verdict.action_required`、`suite_action_required.summary`、布尔 `action_required=true` + `reason` 及对象形态 `case.id`/`case.title`（PR `#396`）；`claim`/`resolve` 写操作留待 `PR-W3`。
+  - `GET /api/handoffs`（要求 `X-VPD-Token` 请求头，只读）：列出 `runs/.human-handoffs/` 领取与处理状态，并解析源记录顶层 `action_required`、嵌套 `verdict.action_required`、`suite_action_required.summary`、布尔 `action_required=true` + `reason`、对象形态 `case.id`/`case.title`（PR `#396`）及原子能力 `events.jsonl` 有界回退（PR `#400`）；
+  - `POST /api/handoffs/<event_id>/claim` 与 `POST /api/handoffs/<event_id>/resolve`（精简 `PR-W3`）：**在 `--view-only` 与 `--no-device` 模式下亦可操作**（不开启原始设备输入），强制校验 `Host`、`X-VPD-Token` 请求头（拒绝 `?token=` 查询串）、同源 `Origin`、存在时的 `Sec-Fetch-Site: same-origin` 与 `Content-Type: application/json`。`claim` 原子创建 `<event_id>.claimed` 目录返回 `acquired`/`already_claimed`；`resolve` 将 `resolution`（`manual_fixed`/`resumed`/`aborted`/`ignored`）、`resolved_by`（≤64 字符）与可选 `note`（≤200 字符，事件日志仅记 `has_note` 不落原文）原子写入独立 `<event_id>.resolved.json`。两操作均**绝不改写 `<event_id>.json`**、**绝不自动恢复设备执行**；顶部 `#handoff-banner` 在 `pending_count > 0` 时常驻提示。
 - **Token 与流安全加固（PR `#396`）**：页面两个内联脚本捕获 `?token=` 后立即调用 `history.replaceState(null, "", "/")` 从地址栏与历史记录清除 token；`/stream` MJPEG 响应补齐 `Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` 与 `Content-Security-Policy: frame-ancestors 'none'`。
 
 ## 捕获到的运行中断诊断
