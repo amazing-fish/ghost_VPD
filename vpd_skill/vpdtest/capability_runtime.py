@@ -389,7 +389,7 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
     """Return all side-effect authorizations required by a normalized capability spec."""
     cap = spec.get("capability")
     if cap == "logged_in":
-        return ("account_state",)
+        return ()
     if cap == "vehicle_vin":
         return ("vehicle_selection",)
     if cap == "search_spot":
@@ -406,8 +406,6 @@ def capability_required_authorizations(spec: dict) -> tuple[str, ...]:
         effects = ["vpd_entry"]
         if spec.get("vin_tail") not in (None, ""):
             effects.append("vehicle_selection")
-        if spec.get("auto_login") is True:
-            effects.append("account_state")
         return tuple(effects)
     return ()
 

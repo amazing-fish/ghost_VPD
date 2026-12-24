@@ -677,10 +677,10 @@ def test_issue329_motor_kick_confirm_unique_38char_title_policy_and_e2e_login(ws
     assert classify_motor_screen(app, obs, tree) == ("kick_confirm", None)
 
     pol = ws.policy()
-    # Without account_state authorization, tapping kick confirm MUST be denied
-    denied = pol.check_tap(tree, tuple(loc["point"]), "tree", target, authorized=set())
-    assert denied["allowed"] is False, denied
-    # With account_state authorization, 38-char full title MUST be allowed
+    # Under policy-0.11, account_state is a basic capability allowed without explicit authorization
+    auto_allowed = pol.check_tap(tree, tuple(loc["point"]), "tree", target, authorized=set())
+    assert auto_allowed["allowed"] is True and auto_allowed["authorization_source"] == "basic_policy", auto_allowed
+    # With explicit account_state authorization, 38-char full title MUST also be allowed
     allowed = pol.check_tap(tree, tuple(loc["point"]), "tree", target, authorized={"account_state"})
     assert allowed["allowed"] is True, allowed
 

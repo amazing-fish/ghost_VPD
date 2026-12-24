@@ -102,8 +102,8 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
     cls_fn = _classify_screen
     timeout_s = validate_timeout(timeout_s, max_s=60.0)
 
-    granted = set(authorize or [])
-    if "account_state" not in granted:
+    effective = ws.policy().effective_grants(authorize)
+    if "account_state" not in effective:
         return {
             "app": app.id,
             "device": device.spec,
@@ -117,7 +117,7 @@ def login_app(ws, app, device, *, authorize=None, account_secret: Optional[str] 
 
     rt = CapabilityRuntime.open(
         ws, app, device,
-        kind="login", capability="login", prefix="login", granted=granted,
+        kind="login", capability="login", prefix="login", granted=effective,
         store=store, sleep=sleep, _ctx=_ctx,
         extra_start={"account_secret_key": acc_key, "password_secret_key": pwd_key},
         classify=lambda a, o, t: cls_fn(a, o, t),

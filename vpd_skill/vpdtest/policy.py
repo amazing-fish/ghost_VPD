@@ -66,15 +66,18 @@ class Policy:
         # supervised：车辆运动/车控。不是禁止，而是"授权 + 在场监护人 (+ 安全停止声明)"的更高门槛
         self.supervised_side_effects = set(data.get("supervised_side_effects", {}))
         self.task_side_effects = set(data.get("task_side_effects", {}))
-        if self.task_side_effects & (self.denied_side_effects | self.supervised_side_effects | self.gated_side_effects):
-            raise ValueError("task_side_effects 不能与 gated/supervised/硬禁止类别重叠")
+        self.basic_side_effects = set(data.get("basic_side_effects", {}))
+        if self.task_side_effects & (self.denied_side_effects | self.supervised_side_effects | self.gated_side_effects | self.basic_side_effects):
+            raise ValueError("task_side_effects 不能与 gated/supervised/basic/硬禁止类别重叠")
+        if self.basic_side_effects & (self.denied_side_effects | self.supervised_side_effects | self.gated_side_effects | self.task_side_effects):
+            raise ValueError("basic_side_effects 不能与 gated/supervised/task/硬禁止类别重叠")
         self.task_action_labels = {}
         for effect, labels in data.get("task_action_labels", {}).items():
             if effect not in self.task_side_effects or not isinstance(labels, list) or not labels or any(
                     not isinstance(label, str) or not label.strip() for label in labels):
                 raise ValueError("task_action_labels 只能为任务类别登记非空的精确动作标签列表")
             self.task_action_labels[effect] = {label.strip() for label in labels}
-        self.authorizable = self.gated_side_effects | self.supervised_side_effects | self.task_side_effects
+        self.authorizable = self.gated_side_effects | self.supervised_side_effects | self.task_side_effects | self.basic_side_effects
         self.reviewed_task_cards = list(data.get("reviewed_task_cards") or [])
         self.supervision = data.get("supervision", {})
         self.max_monitor_s = float(self.supervision.get("max_monitor_s", 600))  # wait/monitor 共用上限
@@ -155,12 +158,18 @@ class Policy:
                              + (f"；{forbidden} 为 policy 硬禁止，任何授权下都不执行" if forbidden else ""))
 
     def effective_grants(self, granted) -> set:
-        """任务策略许可与显式授予统一；任务类别仍要匹配真实目标副作用。"""
-        return set(granted or ()) | self.task_side_effects
+        """任务策略许可、基础能力与显式授予统一；任务类别仍要匹配真实目标副作用。"""
+        return set(granted or ()) | self.task_side_effects | self.basic_side_effects
 
     def grant_sources(self, granted) -> dict:
-        return {effect: "task_policy" if effect in self.task_side_effects else "explicit"
-                for effect in sorted(self.effective_grants(granted))}
+        return {
+            effect: (
+                "basic_policy" if effect in self.basic_side_effects
+                else "task_policy" if effect in self.task_side_effects
+                else "explicit"
+            )
+            for effect in sorted(self.effective_grants(granted))
+        }
 
     def check_authorizations(self, requested: list, granted: set, supervisor: Optional[str] = None,
                              safety: Optional[dict] = None) -> dict:
@@ -399,7 +408,9 @@ class Policy:
         if hard:
             h = hard[0]
             return {"allowed": False, "reason": f"命中禁止文本「{h['text']}」：{h['reason']}", "label": label, "deny": h}
-        gated = [h for h in hits if not (h["class"] in authorized and h["class"] == effect)]
+        gated = [h for h in hits if not (
+            h["class"] in authorized and (h["class"] == effect or h["class"] in self.basic_side_effects)
+        )]
         if gated:
             h = gated[0]
             sup = h["class"] in self.supervised_side_effects
@@ -428,15 +439,26 @@ class Policy:
             return {"allowed": False, "reason": f"当前控件没有 {effect} 的精确动作标签或具体确认来源，不能取得任务许可",
                     "label": label, "deny": {"class": "task_semantics_unverified", "effect": effect}}
         if hits:
+            basic_hit = next((h["class"] for h in hits if h["class"] in self.basic_side_effects), None)
+            if effect in self.basic_side_effects or basic_hit is not None:
+                auth_by = effect if effect in self.basic_side_effects else basic_hit
+                return {"allowed": True, "reason": f"基础能力允许 {auth_by}",
+                        "label": label, "deny": None, "authorized_by": auth_by, "authorization_source": "basic_policy",
+                        **({"confirmation_source": confirmation} if confirmation else {})}
             source = "task_policy" if effect in self.task_side_effects else "explicit"
             return {"allowed": True, "reason": f"{'任务范围允许' if source == 'task_policy' else '已授权'} {effect}，目标声明一致",
                     "label": label, "deny": None, "authorized_by": effect, "authorization_source": source,
                     **({"confirmation_source": confirmation} if confirmation else {})}
         if basis == "point" and not texts:
             return {"allowed": False, "reason": "坐标落在无文本标识的控件上，无法确认副作用", "label": label, "deny": None}
+        auto_meta = (
+            {"authorized_by": effect, "authorization_source": "basic_policy"} if effect in self.basic_side_effects
+            else {"authorized_by": effect, "authorization_source": "task_policy"} if effect in self.task_side_effects
+            else {}
+        )
         return {"allowed": True, "reason": "通过", "label": label, "deny": None,
                 **({"navigation_source": navigation} if navigation else {}),
-                **({"authorized_by": effect, "authorization_source": "task_policy"} if effect in self.task_side_effects else {}),
+                **auto_meta,
                 **({"confirmation_source": confirmation} if confirmation else {})}
 
     def _confirmation_diagnostic(self, tree, point, basis, sources, *, node=None, container=None,

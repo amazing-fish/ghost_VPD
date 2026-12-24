@@ -468,12 +468,22 @@ def test_enter_vpd_chains_auto_login_switch_vehicle_and_shares_budget(ws, tmp_pa
     assert out2["status"] != "ready"
 
 
-def test_enter_vpd_stops_for_login_when_logged_out_without_account_state(ws, tmp_path, capsys):
-    spec = _nav_world(tmp_path, start="logged_out")
-    rc = cli.main(["--workspace", str(ws.root), "enter-vpd", "--app", "qiankun_hm", "--device", spec])
+def test_enter_vpd_stops_for_login_when_logged_out_without_account_state(ws, tmp_path, capsys, monkeypatch):
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    monkeypatch.setenv("VPD_SECRET_QIANKUN_PHONE", "13900008888")
+    monkeypatch.setenv("VPD_SECRET_QIANKUN_PASSWORD", "SyntheticPwd888")
+    spec_auto = _nav_world(tmp_path / "auto", start="logged_out")
+    rc = cli.main(["--workspace", str(ws.root), "enter-vpd", "--app", "qiankun_hm", "--device", spec_auto])
     out = json.loads(capsys.readouterr().out)
-    assert rc == 2 and out["status"] == "login_required" and out["action_required"] is True
-    assert out.get("human_handoffs")
+    assert rc == 0 and out["status"] == "ready", out
+    assert any(s.get("step") == "login" and s.get("status") == "logged_in" for s in out["steps"])
+
+    spec_optout = _nav_world(tmp_path / "optout", start="logged_out")
+    app = ws.app("qiankun_hm")
+    res_optout = enter_vpd_app(ws, app, ws.device(spec_optout), auto_login=False)
+    assert res_optout["status"] == "login_required" and res_optout["action_required"] is True
+    assert not any(s.get("step") == "login" for s in res_optout.get("steps") or [])
 
 
 def test_enter_vpd_terminal_states_pre_and_post_tap(ws, tmp_path, monkeypatch):

@@ -197,8 +197,11 @@ def _requested_gated_effects(case: dict, app=None, policy=None) -> list[str]:
         raw.update(case_capability_authorizations(case, app))
     else:
         raw.update(case_capability_authorizations(case))
-    task_effects = set(getattr(policy, "task_side_effects", None) or ("vpd_entry", "route_planning"))
-    return sorted(e for e in raw if isinstance(e, str) and e not in task_effects)
+    auto_effects = (
+        set(getattr(policy, "task_side_effects", None) or ("vpd_entry", "route_planning"))
+        | set(getattr(policy, "basic_side_effects", None) or ("account_state",))
+    )
+    return sorted(e for e in raw if isinstance(e, str) and e not in auto_effects)
 
 
 def _review_binding(ws, case: dict, app=None, knowledge=None, policy=None, context=None, **_kwargs) -> dict:

@@ -675,10 +675,10 @@ def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple
 
 def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = None,
                   account_secret: Optional[str] = None, password_secret: Optional[str] = None,
-                  ensure_home: bool = False,
+                  ensure_home: bool = False, auto_login: bool = True,
                   timeout_s: float = 25.0, store: Optional[RunStore] = None, sleep=None,
                   _ctx: Optional[RunContext] = None) -> dict:
-    """原子进入 VPD 首页能力（配置由 app.json capabilities.vpd_nav 声明；可选顺带按 --vin-tail 切车与按 account_state 自动登录）。"""
+    """原子进入 VPD 首页能力（配置由 app.json capabilities.vpd_nav 声明；默认遇未登录自动登录，可选顺带按 --vin-tail 切车）。"""
     t0 = time.monotonic()
     nav = _require_vpd_nav(app, "vpd_ready")
     home_state = nav["vpd_home_state"]
@@ -745,11 +745,11 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             obs, tree = rt.observe_fast("ev_after_pre_dismiss")
             continue
         if kind in LOGGED_OUT_KINDS:
-            if "account_state" not in granted:
+            if not auto_login or "account_state" not in rt.ctx.authorized:
                 return finish("login_required", reason="当前处于未登录状态，需先登录（或传入 --authorize account_state）",
                               action_required=True, final_shot=True)
             login_res = login_app(
-                ws, app, device, authorize=granted,
+                ws, app, device, authorize=rt.ctx.authorized,
                 account_secret=account_secret, password_secret=password_secret,
                 timeout_s=min(15.0, timeout), store=rt.store, sleep=rt.sleep, _ctx=rt.ctx,
             )

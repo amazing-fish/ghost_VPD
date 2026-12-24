@@ -265,7 +265,8 @@ def test_issue247_motor_hm_atomic_login_and_cross_device_confirmation(ws, tmp_pa
         }],
     })
     pol = ws.policy()
-    assert not pol.check_tap(kick_tree, (840, 1090), "tree", {"side_effect": "account_state"}, authorized=set())["allowed"]
+    auto_res = pol.check_tap(kick_tree, (840, 1090), "tree", {"side_effect": "account_state"}, authorized=set())
+    assert auto_res["allowed"] is True and auto_res["authorization_source"] == "basic_policy"
     assert pol.check_tap(kick_tree, (840, 1090), "tree", {"side_effect": "account_state"}, authorized={"account_state"})["allowed"]
 
 

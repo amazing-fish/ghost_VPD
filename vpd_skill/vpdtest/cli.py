@@ -56,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     lg = sub.add_parser("login", help="单命令原子账号密码登录（仅接受 secrets 键名，不接受明文；遇短信/安全码原地停下交接）")
     lg.add_argument("--app", default="qiankun_hm")
     lg.add_argument("--device")
-    lg.add_argument("--authorize", nargs="*", default=[], help="须包含 account_state 才会下发登录动作")
+    lg.add_argument("--authorize", nargs="*", default=[], help="可选副作用授权（account_state 登录/退出/切号已为基础能力，无需显式传入）")
     lg.add_argument("--account-secret", default=None,
                     help="账号对应的 secrets 键名（默认按应用取 QIANKUN_PHONE / MOTOR_PHONE；不接受明文）")
     lg.add_argument("--password-secret", default=None,
@@ -70,11 +70,11 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--authorize", nargs="*", default=[], help="须包含 vehicle_selection 才会下发切车动作")
     sv.add_argument("--timeout", type=float, default=15.0, help="切车轮询上限秒数（默认 15s）")
 
-    ev = sub.add_parser("enter-vpd", help="单命令原子进入 VPD 首页（可选 --vin-tail 顺带切车；未登录且带 account_state 时自动登录）")
+    ev = sub.add_parser("enter-vpd", help="单命令原子进入 VPD 首页（可选 --vin-tail 顺带切车；未登录时默认自动登录）")
     ev.add_argument("--app", default="qiankun_hm")
     ev.add_argument("--device")
     ev.add_argument("--vin-tail", help="可选：先切换至该车架号尾号车辆（需同时 --authorize vehicle_selection）")
-    ev.add_argument("--authorize", nargs="*", default=[], help="可选副作用授权（传 --vin-tail 时须包含 vehicle_selection；需要自动登录时包含 account_state）")
+    ev.add_argument("--authorize", nargs="*", default=[], help="可选副作用授权（传 --vin-tail 时须包含 vehicle_selection；登录已为基础能力无需传入）")
     ev.add_argument("--account-secret", default="QIANKUN_PHONE",
                     help="自动登录时使用的账号 secrets 键名（默认 QIANKUN_PHONE）")
     ev.add_argument("--password-secret", default="QIANKUN_PASSWORD",
@@ -162,9 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--trial", help="试用一条经验候选（不采纳）")
     r.add_argument("--record-replay", action="store_true", help="把结果记入用例的 replays（晋级依据）")
     r.add_argument("--authorize", nargs="*", default=[],
-                   help="本次运行显式授予：gated（account_state/vehicle_selection/user_data）"
-                        "或 supervised（vehicle_motion/vehicle_control，须同时 --supervisor）；VPD进入/算路随任务许可；"
-                        "不可逆账号变更/升级/支付/清数据不可授予")
+                   help="本次运行显式授予：gated（vehicle_selection/user_data）"
+                        "或 supervised（vehicle_motion/vehicle_control，须同时 --supervisor）；"
+                        "登录/退出/切号（account_state）为基础能力、VPD进入/算路随任务许可，均无需显式授予；"
+                        "不可逆账号注销/解绑/升级/支付/清数据不可授予")
     r.add_argument("--supervisor", help="在场监护人（姓名或工号）：授予 vehicle_motion/vehicle_control 时必填，记入报告")
     r.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
                    help="开始测试后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
