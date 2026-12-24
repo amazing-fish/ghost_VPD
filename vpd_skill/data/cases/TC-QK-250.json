@@ -1,10 +1,10 @@
 {
   "id": "TC-QK-250",
-  "version": 1,
+  "version": 2,
   "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-04 L0)：进入 VPD 地图首页展示核验（参数化）",
-  "goal": "参数化选车后进入 VPD 首页，核验「泊车代驾」标题、「回自车」控件、搜索入口可见且无停车场信息加载失败提示",
+  "goal": "参数化选车后进入 VPD 首页，核验「泊车代驾」标题、地图视图切换控件（「回自车」或「全览」）、搜索入口可见且无停车场信息加载失败提示",
   "purpose": "覆盖 10 月基线 OCT-UI-04（进入VPD的地图，L0）。通过 requires_capabilities: vpd_ready 完成任意态进入并参数化 vin_tail，对齐已确认判据 K-QK-013 与 K-QK-TC-004，不依赖历史 F03 故障车硬编码。",
   "preconditions": [
     "乾崑 APP 已登录且绑定测试车辆支持 VPD、处于白名单支持园区",
@@ -86,8 +86,8 @@
       "id": "A5",
       "at": "S1",
       "type": "target_present",
-      "target": "qk_ego_view",
-      "desc": "地图「回自车」控件可见",
+      "target": "qk_map_view_toggle",
+      "desc": "地图视图切换控件（「回自车」或「全览」）可见",
       "oracle_refs": [
         "K-QK-TC-004"
       ]
@@ -115,7 +115,7 @@
     },
     {
       "id": "K-QK-TC-004",
-      "use": "已确认判据：园区图加载后首页呈现泊车代驾、回自车与搜索入口",
+      "use": "已确认判据：园区图加载后首页呈现泊车代驾、地图视图切换控件（回自车/全览）与搜索入口",
       "applicability": "applies",
       "rationale": "直接对应 OCT-UI-04 预期「显示VPD图」的已确认最小树面断言。",
       "steps": [
@@ -143,6 +143,12 @@
       "hash": "0529f00eb59b",
       "replays": [],
       "product_status": null
+    },
+    {
+      "ts": "2026-12-24T11:55:00Z",
+      "version": 2,
+      "event": "clarify_map_view_toggle_target",
+      "why": "2026-12-24 维护者澄清「回自车」与「全览」为同一地图视图切换按钮（overview_btn）的切换态，进入地图预期保持上次退出状态；依据 run-20261224-180040-9bf8 与 run-20261224-181204-104d 将 A5 目标从 qk_ego_view 切换为 qk_map_view_toggle。"
     }
   ]
 }
