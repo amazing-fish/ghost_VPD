@@ -253,6 +253,7 @@ def test_console_page_html_has_handoff_banner_and_safe_dom():
     assert "/resolve" in html
     assert "handoffsFormBusy" in html
     assert "handoffsSignature" in html
+    assert "handoffsForceQueued" in html
     assert 'data-dirty' in html
     assert "innerHTML" not in html
     assert "http://" not in html and "https://" not in html

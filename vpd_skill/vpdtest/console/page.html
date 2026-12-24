@@ -924,7 +924,7 @@ input[type=text] { flex: 1; min-width: 120px; }
     document.body.removeChild(ta);
     return Promise.resolve();
   }
-  let handoffsSignature = null;
+  let handoffsSignature = null, handoffsForceQueued = false;
   function handoffsFormBusy() {
     const list = $("handoffs-list");
     if (!list) return false;
@@ -1007,7 +1007,10 @@ input[type=text] { flex: 1; min-width: 120px; }
     return el("div", { class: "handoff-item" }, ...kids);
   }
   async function pollHandoffs(force = false) {
-    if (handoffsPending) return;
+    if (handoffsPending) {
+      if (force) handoffsForceQueued = true;
+      return;
+    }
     handoffsPending = true;
     try {
       const d = await wbApi("/api/handoffs");
@@ -1049,6 +1052,10 @@ input[type=text] { flex: 1; min-width: 120px; }
       if ($("handoffs-status")) $("handoffs-status").textContent = "人工交接队列读取失败：" + e.message;
     } finally {
       handoffsPending = false;
+      if (handoffsForceQueued) {
+        handoffsForceQueued = false;
+        pollHandoffs(true);
+      }
     }
   }
   function openHandoffsTray() {
