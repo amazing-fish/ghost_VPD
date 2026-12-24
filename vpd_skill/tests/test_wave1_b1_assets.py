@@ -233,18 +233,24 @@ def _make_wave1_world(tmp_path: Path, *, vin_tail: str = "002685", poi_id: str =
     return path
 
 
-def _temp_prod_workspace(tmp_path: Path, *, confirm_wave1_oracles: bool = False) -> Workspace:
+def _temp_prod_workspace(tmp_path: Path, *, confirm_wave1_oracles: bool | None = None) -> Workspace:
     dst = tmp_path / "data"
     shutil.copytree(PROD_DATA, dst)
-    if confirm_wave1_oracles:
+    if confirm_wave1_oracles is not None:
         kn_path = dst / "knowledge" / "items.json"
         kn_doc = read_json(kn_path)
         for item in kn_doc["items"]:
             if item.get("id") in NEW_WAVE1_ORACLES:
-                item["status"] = "confirmed"
-                item["confirmed_by"] = "pytest-synthetic"
-                item["confirmed_at"] = "2026-12-10T09:20:00Z"
-                item["confirm_basis"] = "synthetic test confirmation"
+                if confirm_wave1_oracles:
+                    if item.get("status") != "confirmed":
+                        item["status"] = "confirmed"
+                        item["confirmed_by"] = "pytest-synthetic"
+                        item["confirmed_at"] = "2026-12-10T09:20:00Z"
+                        item["confirm_basis"] = "synthetic test confirmation"
+                else:
+                    item["status"] = "unconfirmed"
+                    for key in ("confirmed_by", "confirmed_at", "confirm_basis"):
+                        item.pop(key, None)
         write_json(kn_path, kn_doc)
     ws = Workspace(str(dst), load_local_config=False)
     ws.runs_dir = tmp_path / "runs"
@@ -273,12 +279,18 @@ def test_wave1_b1_suite_roles_baseline_bijection_and_zero_lint_issues():
         assert any(c.get("capability") == "vpd_ready" and c.get("vin_tail") == "${var:vin_tail}" for c in caps)
         assert case["test_data"]["vin_tail"] == {"runtime": True}
         assert "vehicle_motion" not in (case.get("authorizations") or [])
+        if cid != "TC-QK-242":
+            assert case.get("status") in ("candidate", "replay_verified", "regression"), (
+                f"{cid} unexpected status: {case.get('status')}"
+            )
 
-    # All 8 new Wave 1 oracles must remain unconfirmed in production repo until maintainer Mode A sign-off
+    # All 8 Wave 1 oracles were signed off by maintainer on 2026-12-24
     for kid in NEW_WAVE1_ORACLES:
         item = kn.get(kid)
         assert item is not None, f"missing oracle {kid}"
-        assert item["status"] == "unconfirmed", f"{kid} must stay unconfirmed pending human sign-off"
+        assert item["status"] == "confirmed", f"{kid} must remain confirmed after sign-off"
+        assert item.get("confirmed_by"), f"{kid} missing confirmed_by"
+        assert item.get("confirm_basis"), f"{kid} missing confirm_basis"
 
     rd = readiness(ws)
     assert rd["summary"]["analysis_errors"] == 0
@@ -355,8 +367,8 @@ def test_wave1_new_cases_honestly_pending_before_signoff_and_pass_after_confirma
         f"{case_id} assertion holds failed: {json.dumps(run_u['assertions'], ensure_ascii=False)}"
     )
 
-    # 2) Once maintainer confirms K-QK-W1-* oracles -> same case flips deterministically to passed
-    ws_conf = _temp_prod_workspace(tmp_path / "conf", confirm_wave1_oracles=True)
+    # 2) Unmodified production PROD_DATA has confirmed K-QK-W1-* oracles -> flips deterministically to passed
+    ws_conf = _temp_prod_workspace(tmp_path / "conf")
     run_c = runner.run_case(
         ws_conf, case_id, device_spec=f"replay:{world}",
         authorize=["vehicle_selection"],

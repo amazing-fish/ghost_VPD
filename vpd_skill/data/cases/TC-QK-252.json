@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-252",
   "version": 1,
-  "status": "draft",
+  "status": "candidate",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-34 L0)：点击 VPD 首页搜索框进入搜索二级页面（参数化）",
   "goal": "从 VPD 首页点击搜索框进入搜索二级页面，核验搜索页状态与输入框可见，并通过左上角返回按钮退回首页",
@@ -100,9 +100,9 @@
   "knowledge_used": [
     {
       "id": "K-QK-W1-UI34",
-      "use": "候选判据（待确认）：点击首页搜索框进入搜索二级页并可闭环返回",
-      "applicability": "unknown",
-      "rationale": "对应 OCT-UI-34（L0）；未获维护者 confirm 前断言诚实返回 pending。",
+      "use": "已确认判据：点击首页搜索框进入搜索二级页并可闭环返回",
+      "applicability": "applies",
+      "rationale": "对应 OCT-UI-34（L0）；2026-12-24 维护者依据 HOP-AL00 真机 run-20261224-165236-b8ca 签字确认。",
       "steps": [
         "S2",
         "S3"
@@ -120,6 +120,15 @@
       "ts": "2026-12-10T09:15:00Z",
       "to": "draft",
       "why": "Wave 1 B1 云端新建参数化能力前置用例，覆盖 OCT-UI-34（L0）"
+    },
+    {
+      "ts": "2026-12-24T09:50:39.680+00:00",
+      "from": "draft",
+      "to": "candidate",
+      "by": "amazing-fish",
+      "hash": "6a35fd6386a5",
+      "replays": [],
+      "product_status": null
     }
   ]
 }
