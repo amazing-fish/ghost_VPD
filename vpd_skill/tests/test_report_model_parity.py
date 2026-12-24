@@ -29,7 +29,19 @@ def _full_run_fixture(tmp_path: Path) -> dict:
             "display": {"device_form": "foldable", "fold_status": "FOLDED"},
             "seen": {"compact": 3, "expanded": 1},
         },
-        "case": {"id": "TC-PARITY-01", "title": "全量报告对齐用例", "version": 4, "hash": "deadbeef1234", "status": "draft"},
+        "case": {
+            "id": "TC-PARITY-01",
+            "title": "全量报告对齐用例",
+            "version": 4,
+            "hash": "deadbeef1234",
+            "status": "draft",
+            "spec": {
+                "goal": "核验报告顶部用例审阅卡对齐",
+                "preconditions": ["已登录测试账号且设备在线"],
+                "steps": [{"id": "S1", "action": "wait", "desc": "等待目标首页就绪"}],
+                "expected": [{"id": "A1", "at": "S1", "desc": "首页核心入口完整可见"}],
+            },
+        },
         "policy": {"version": "p1"},
         "overlay": {"version": 7, "trial": "exp-trial-9"},
         "started": "2026-12-21T01:00:00Z",
@@ -311,6 +323,11 @@ def test_run_full_section_and_banner_parity_without_mutation(tmp_path):
 
     # Key parity checks across BOTH MD and HTML
     shared_tokens = [
+        "用例审阅卡（前提 / 步骤 / 预期）",
+        "核验报告顶部用例审阅卡对齐",
+        "已登录测试账号且设备在线",
+        "等待目标首页就绪",
+        "首页核心入口完整可见",
         "report-for-human@v2.1.0",
         "严禁上传",
         "立即现场接管车辆",

@@ -424,7 +424,19 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                "case": {"id": case["id"], "title": case.get("title"), "version": case.get("version"),
                         "status": case.get("status"), "hash": content_hash(case),
                         "assertions_hash": assertions_semantic_hash(case),
-                        "deps": dependency_hash(case, app, knowledge), "sources": case.get("sources", [])},
+                        "deps": dependency_hash(case, app, knowledge), "sources": case.get("sources", []),
+                        "spec": {
+                            "goal": case.get("goal") or "",
+                            "preconditions": [str(p) for p in (case.get("preconditions") or []) if p],
+                            "steps": [
+                                {"id": s.get("id") or "", "action": s.get("action") or "", "desc": s.get("desc") or ""}
+                                for s in (case.get("steps") or []) if isinstance(s, dict)
+                            ],
+                            "expected": [
+                                {"id": a.get("id") or "", "at": a.get("at") or "", "desc": a.get("desc") or ""}
+                                for a in (case.get("assertions") or []) if isinstance(a, dict) and not a.get("advisory")
+                            ],
+                        }},
                "informal": case.get("status") != "regression" or (asset_review["required"] and not asset_review["valid"]),
                "asset_review": {**asset_review, "use": "batch" if require_asset_review else "single"},
                "app": {"id": app.id, "bundle": app.bundle, "version": pre.get("app_version")},

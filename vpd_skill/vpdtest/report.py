@@ -171,6 +171,28 @@ def render_run(run: dict) -> str:
         out.append(f"| {_esc(row['label'])} | {val} |")
     out.append("")
 
+    if m.case_spec:
+        spec = m.case_spec
+        out += ["", "## 用例审阅卡（前提 / 步骤 / 预期）", ""]
+        if spec.get("goal"):
+            out.append(f"- **目标**：{_esc(spec['goal'])}")
+        if spec.get("preconditions"):
+            out.append("- **前置条件**：")
+            out += [f"  - {_esc(p)}" for p in spec["preconditions"]]
+        if spec.get("steps"):
+            out.append("- **步骤**：")
+            out += [
+                f"  - `{_esc(s['id'])}` [{_esc(s['action'])}]：{_esc(s['desc'])}"
+                for s in spec["steps"]
+            ]
+        if spec.get("expected"):
+            out.append("- **预期断言**：")
+            out += [
+                f"  - `{_esc(a['id'])}` @{_esc(a['at'])}：{_esc(a['desc'])}"
+                for a in spec["expected"]
+            ]
+        out.append("")
+
     out += _render_evidence_md_table(m.evidence)
 
     out += ["", "## 判定依据与发现", ""]

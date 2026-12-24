@@ -1538,10 +1538,37 @@ def recover_known_failure(ws, case_id: str, knowledge, *, reviewer: str, basis: 
     return case
 
 
+def _verify_human_verified_oracles(case: dict, knowledge) -> None:
+    real = [a for a in case.get("assertions", []) if not a.get("advisory")]
+    if not real:
+        raise PermissionError("人工看图直通晋级至少需要 1 条非建议类断言")
+    conflicted = {k for ids in knowledge.conflicts({"app": case["app"]}).values() for k in ids}
+    for assertion in real:
+        aid = assertion.get("id")
+        refs = assertion.get("oracle_refs") or []
+        if not refs:
+            raise PermissionError(f"断言 {aid} 缺少 oracle_refs，不能人工看图直通晋级")
+        for ref in refs:
+            item = knowledge.get(ref)
+            if item is None:
+                raise PermissionError(f"断言 {aid} 引用的判据 {ref} 不存在")
+            if item.get("kind") in NOT_ORACLE_KINDS:
+                raise PermissionError(f"断言 {aid} 引用的 {ref} 类型为 {item.get('kind')!r}，不能作为判据")
+            if item_status(item) != "confirmed":
+                raise PermissionError(f"断言 {aid} 引用的判据 {ref} 尚未确认（status={item.get('status')!r}）")
+            if ref in conflicted:
+                raise PermissionError(f"断言 {aid} 引用的判据 {ref} 在 {case['app']} 范围内存在冲突")
+            applies_to = item.get("applies_to")
+            if isinstance(applies_to, dict) and applies_to.get("app") and applies_to["app"] != case["app"]:
+                raise PermissionError(
+                    f"断言 {aid} 引用的判据 {ref} 仅适用于 {applies_to['app']!r}，不适用于 {case['app']!r}"
+                )
+
+
 @_case_update
 def promote(ws, case_id: str, to: str, knowledge, reviewer: Optional[str] = None, allow_offline: bool = False,
             known_issue: Optional[str] = None, *, dry_run: bool = False, app=None, policy=None, context=None,
-            engine_files=None) -> dict:
+            engine_files=None, human_verified: bool = False, basis: Optional[str] = None) -> dict:
     case = ws.load_case(case_id)
     if dry_run:
         case = deepcopy(case)  # A cached/custom workspace must remain read-only too.
@@ -1549,33 +1576,89 @@ def promote(ws, case_id: str, to: str, knowledge, reviewer: Optional[str] = None
     policy = policy or ws.policy()
     require_review(ws, case, knowledge, app=app, policy=policy, context=context, engine_files=engine_files)
     cur = case.get("status", "draft")
+    if human_verified:
+        if to != "regression":
+            raise PermissionError("人工看图直通晋级仅支持 --to regression")
+        if cur not in ("candidate", "replay_verified"):
+            raise PermissionError(
+                f"不能从 {cur} 人工看图直通晋级到 {to}（允许：candidate / replay_verified → regression）"
+            )
+        reviewer_s = reviewer.strip() if isinstance(reviewer, str) else ""
+        basis_s = basis.strip() if isinstance(basis, str) else ""
+        if not reviewer_s or not basis_s:
+            raise PermissionError("人工看图直通晋级必须提供非空评审人 --reviewer 与依据 --basis")
+        issues = lint(case, app, knowledge, policy)
+        if issues:
+            raise PermissionError(f"用例不完整，不能晋级：{issues}")
+        _verify_human_verified_oracles(case, knowledge)
+        h = content_hash(case)
+        if known_issue:
+            case["product_status"] = {
+                "status": "known_failure",
+                "issue": known_issue,
+                "since_hash": h,
+                "verification_mode": "human_verified",
+                "reviewer": reviewer_s,
+                "basis": basis_s,
+            }
+        else:
+            case["product_status"] = {
+                "status": "conforming",
+                "since_hash": h,
+                "verification_mode": "human_verified",
+                "reviewer": reviewer_s,
+                "basis": basis_s,
+            }
+        if dry_run:
+            return {
+                "case": case_id,
+                "from": cur,
+                "to": to,
+                "hash": h,
+                "verification_mode": "human_verified",
+                "basis": basis_s,
+                "product_status": case["product_status"],
+            }
+        case["history"] = case.get("history", []) + [{
+            "ts": now_iso(),
+            "from": cur,
+            "to": to,
+            "by": reviewer_s,
+            "hash": h,
+            "verification_mode": "human_verified",
+            "basis": basis_s,
+            "product_status": case["product_status"]["status"],
+        }]
+        case["status"] = to
+        write_json(ws.case_path(case_id), case)
+        return case
     if NEXT.get(cur) != to:
         raise PermissionError(f"不能从 {cur} 晋级到 {to}（允许：{cur} → {NEXT.get(cur)}）")
     issues = lint(case, app, knowledge, policy)
     if issues:
         raise PermissionError(f"用例不完整，不能晋级：{issues}")
     h = content_hash(case)
-    basis = replay_basis(case, dependency_hash(case, app, knowledge)) if to in ("replay_verified", "regression") else {"replays": []}
+    basis_info = replay_basis(case, dependency_hash(case, app, knowledge)) if to in ("replay_verified", "regression") else {"replays": []}
     if to in ("replay_verified", "regression"):
         # regression 也按当前内容版本重新核对：replay_verified 之后改过步骤/断言/授权，旧重放不再作数
-        if not basis["ok"]:
-            raise PermissionError(basis["why"])
-        if basis["product"] == "known_failure":
+        if not basis_info["ok"]:
+            raise PermissionError(basis_info["why"])
+        if basis_info["product"] == "known_failure":
             if not (known_issue or (case.get("product_status") or {}).get("issue")):
                 raise PermissionError("重放稳定复现产品失败：请用 --known-issue <缺陷单/Issue> 登记；不要改预期把缺陷变成通过")
-            case["product_status"] = {"status": "known_failure", "signature": basis["signature"],
+            case["product_status"] = {"status": "known_failure", "signature": basis_info["signature"],
                                       "issue": known_issue or case["product_status"]["issue"], "since_hash": h}
         else:
             case["product_status"] = {"status": "conforming", "since_hash": h}
     if to == "regression":
         if not reviewer:
             raise PermissionError("晋级正式回归用例需要评审人 --reviewer")
-        _verify_regression_oracles(case, basis["rows"], knowledge, allow_offline)
+        _verify_regression_oracles(case, basis_info["rows"], knowledge, allow_offline)
     if dry_run:
-        return {"case": case_id, "from": cur, "to": to, "hash": h, "replays": basis["replays"],
+        return {"case": case_id, "from": cur, "to": to, "hash": h, "replays": basis_info["replays"],
                 "product_status": case.get("product_status")}
     case["history"] = case.get("history", []) + [{"ts": now_iso(), "from": cur, "to": to, "by": reviewer,
-                                                   "hash": h, "replays": basis["replays"],
+                                                   "hash": h, "replays": basis_info["replays"],
                                                    "product_status": (case.get("product_status") or {}).get("status")}]
     case["status"] = to
     write_json(ws.case_path(case_id), case)
