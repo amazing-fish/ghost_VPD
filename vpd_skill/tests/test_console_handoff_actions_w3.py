@@ -251,5 +251,8 @@ def test_console_page_html_has_handoff_banner_and_safe_dom():
     assert 'id="handoff-banner-open"' in html
     assert "/claim" in html
     assert "/resolve" in html
+    assert "handoffsFormBusy" in html
+    assert "handoffsSignature" in html
+    assert 'data-dirty' in html
     assert "innerHTML" not in html
     assert "http://" not in html and "https://" not in html

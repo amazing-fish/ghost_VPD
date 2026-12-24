@@ -924,6 +924,14 @@ input[type=text] { flex: 1; min-width: 120px; }
     document.body.removeChild(ta);
     return Promise.resolve();
   }
+  let handoffsSignature = null;
+  function handoffsFormBusy() {
+    const list = $("handoffs-list");
+    if (!list) return false;
+    const ae = document.activeElement;
+    if (ae && list.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName || "")) return true;
+    return !!list.querySelector('[data-dirty="true"]');
+  }
   function buildHandoffItem(it) {
     const rec = (it.source && it.source.record) || "—";
     const fullId = String(it.event_id || "");
@@ -958,7 +966,7 @@ input[type=text] { flex: 1; min-width: 120px; }
           errBox.textContent = "";
           try {
             await wbPost("/api/handoffs/" + encodeURIComponent(fullId) + "/claim", {});
-            await pollHandoffs();
+            await pollHandoffs(true);
           } catch (e) {
             errBox.textContent = "领取失败：" + e.message;
             claimBtn.disabled = false;
@@ -973,6 +981,10 @@ input[type=text] { flex: 1; min-width: 120px; }
         el("option", { value: "ignored" }, "忽略"));
       const byInput = el("input", { type: "text", maxlength: "64", placeholder: "处理人", value: "console", "aria-label": "处理人" });
       const noteInput = el("input", { type: "text", maxlength: "200", placeholder: "备注（可选，勿填密码/令牌）", "aria-label": "处理备注" });
+      const markDirty = () => { bar.setAttribute("data-dirty", "true"); };
+      sel.addEventListener("change", markDirty);
+      byInput.addEventListener("input", markDirty);
+      noteInput.addEventListener("input", markDirty);
       const resBtn = el("button", { type: "button" }, "标记已处理");
       resBtn.addEventListener("click", async () => {
         resBtn.disabled = true;
@@ -983,7 +995,7 @@ input[type=text] { flex: 1; min-width: 120px; }
             resolved_by: (byInput.value || "").trim() || "console",
             note: (noteInput.value || "").trim(),
           });
-          await pollHandoffs();
+          await pollHandoffs(true);
         } catch (e) {
           errBox.textContent = "标记失败：" + e.message;
           resBtn.disabled = false;
@@ -994,7 +1006,7 @@ input[type=text] { flex: 1; min-width: 120px; }
     }
     return el("div", { class: "handoff-item" }, ...kids);
   }
-  async function pollHandoffs() {
+  async function pollHandoffs(force = false) {
     if (handoffsPending) return;
     handoffsPending = true;
     try {
@@ -1021,7 +1033,17 @@ input[type=text] { flex: 1; min-width: 120px; }
         $("handoffs-status").textContent = base + errNote;
       }
       if ($("handoffs-list")) {
-        $("handoffs-list").replaceChildren(...items.map(buildHandoffItem));
+        const sig = JSON.stringify(items.map((it) => [
+          it.event_id,
+          it.claim,
+          it.resolved ? [it.resolved.resolution, it.resolved.resolved_by, it.resolved.note, it.resolved.ts] : null,
+          it.display_message,
+          it.title,
+        ]));
+        if (force || (sig !== handoffsSignature && !handoffsFormBusy())) {
+          handoffsSignature = sig;
+          $("handoffs-list").replaceChildren(...items.map(buildHandoffItem));
+        }
       }
     } catch (e) {
       if ($("handoffs-status")) $("handoffs-status").textContent = "人工交接队列读取失败：" + e.message;
@@ -1047,7 +1069,7 @@ input[type=text] { flex: 1; min-width: 120px; }
       if (!tray.hidden) pollHandoffs();
     });
   }
-  if ($("handoffs-refresh")) $("handoffs-refresh").addEventListener("click", pollHandoffs);
+  if ($("handoffs-refresh")) $("handoffs-refresh").addEventListener("click", () => pollHandoffs(true));
   pollHandoffs();
   setInterval(() => { if (!document.hidden) pollHandoffs(); }, 10000);
 })();
