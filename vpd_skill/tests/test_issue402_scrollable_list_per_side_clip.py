@@ -11,10 +11,13 @@ and single-side covering siblings).
 """
 from __future__ import annotations
 
+import copy
 from typing import Optional
 
+from vpdtest.knowledge import KnowledgeStore
 from vpdtest.locate import resolve
 from vpdtest.tree import UiTree
+from vpdtest.verdict import evaluate_assertion
 
 BUNDLE = "com.yinwang.qiankunapp.hm"
 IME_BUNDLE = "com.huawei.hmos.inputmethod"
@@ -634,4 +637,102 @@ def test_stack_side_overlay_fail_closed_controls():
     )
     right_item = [n for n in t7.nodes if n.text == "右展开项"][0]
     assert t7.visible_rect(right_item) is None
+
+
+def _eval_row_text(ws, tree: UiTree, text: str) -> dict:
+    app = ws.app("qiankun_hm")
+    oracle = KnowledgeStore(ws.root).snapshot()
+    oracle.bind({"app": "qiankun_hm"})
+    obs = {
+        "obs_id": "obs-0029",
+        "fresh": True,
+        "tree": {"status": "ok"},
+        "layout": {"pane_count": 1},
+        "page": {"state": "qk_spot_search"},
+    }
+    steps = {"S4": {"outcome": "passed", "final_obs": "obs-0029"}}
+    assertion = {
+        "id": f"row-{text}",
+        "type": "text_present",
+        "within": "qk_search_name_result_row",
+        "text": text,
+        "exact": True,
+        "at": "S4",
+        "advisory": False,
+        "oracle_refs": ["K-QK-TC-059"],
+        "strict_visible_text": True,
+    }
+    return evaluate_assertion(assertion, steps, lambda _: (obs, tree), oracle, app)
+
+
+def test_obs0029_strict_visible_text_scope_bounds_passes_name_floor_route(ws):
+    for include_ime in (True, False):
+        tree = UiTree(_build_search_poi_obs0029_tree(include_ime=include_ime))
+        spot_node = [n for n in tree.nodes if n.id == "searchPoiSpot_748150354"][0]
+        row_node = tree.nodes[spot_node.children[0]]
+        assert row_node.type == "Row" and row_node.bounds == (135, 610, 1509, 796)
+        assert tree.scope_bounds(row_node) == (135, 610, 1784, 796), include_ime
+        for text in ("4号车位", "L1层", "路线"):
+            res = _eval_row_text(ws, tree, text)
+            assert res["result"] == "pass", (include_ime, text, res)
+            assert res["verified"] is True, (include_ime, text, res)
+
+
+def test_scope_bounds_fail_closed_controls(ws):
+    def _find(raw: dict, predicate):
+        for n in [raw, *raw.get("children", [])]:
+            if predicate(n):
+                return n
+        for child in raw.get("children", []):
+            hit = _find(child, predicate)
+            if hit is not None:
+                return hit
+        return None
+
+    # 1. Text node outside BOTH bounds AND origBounds -> STILL undeterminable (inside_scope=False).
+    raw_out = _build_search_poi_obs0029_tree(include_ime=False)
+    row_raw = _find(raw_out, lambda n: n["attributes"].get("id") == "searchPoiSpot_748150354")["children"][0]
+    row_raw["children"].append(_node("Text", (1790, 717, 1820, 761), text="彻底越界"))
+    res_out = _eval_row_text(ws, UiTree(raw_out), "路线")
+    assert res_out["result"] == "undeterminable" and not res_out["verified"], res_out
+    assert any(not x["inside_scope"] for x in res_out["evidence"]["strict_visible_text"]["invalid"])
+
+    # 2. Container origBounds extends past parent List clip (1900 > 1828) -> falls back to bounds.
+    raw_spill = _build_search_poi_obs0029_tree(include_ime=False)
+    row_spill = _find(raw_spill, lambda n: n["attributes"].get("id") == "searchPoiSpot_748150354")["children"][0]
+    row_spill["attributes"]["origBounds"] = "[135,610][1900,796]"
+    tree_spill = UiTree(raw_spill)
+    spot_spill = [n for n in tree_spill.nodes if n.id == "searchPoiSpot_748150354"][0]
+    node_spill = tree_spill.nodes[spot_spill.children[0]]
+    assert tree_spill.scope_bounds(node_spill) == node_spill.bounds
+    assert _eval_row_text(ws, tree_spill, "路线")["result"] == "undeterminable"
+
+    # 3. Covering later sibling overlapping extended right strip (1509..1784) -> falls back to bounds.
+    raw_cov = _build_search_poi_obs0029_tree(include_ime=False)
+    raw_cov["children"].append(_node("Column", (1550, 610, 1800, 796), text="遮挡"))
+    tree_cov = UiTree(raw_cov)
+    spot_cov = [n for n in tree_cov.nodes if n.id == "searchPoiSpot_748150354"][0]
+    node_cov = tree_cov.nodes[spot_cov.children[0]]
+    assert tree_cov.scope_bounds(node_cov) == node_cov.bounds
+    assert _eval_row_text(ws, tree_cov, "路线")["result"] == "undeterminable"
+
+    # 4. Hidden text node inside origBounds -> STILL undeterminable.
+    raw_hid = _build_search_poi_obs0029_tree(include_ime=False)
+    row_hid = _find(raw_hid, lambda n: n["attributes"].get("id") == "searchPoiSpot_748150354")["children"][0]
+    row_hid["children"].append(_node("Text", (1718, 650, 1780, 690), text="隐藏项", visible=False))
+    assert _eval_row_text(ws, UiTree(raw_hid), "路线")["result"] == "undeterminable"
+
+    # 5. CLIP_TYPES (List) and scrollable=True containers ALWAYS return node.bounds.
+    tree_clip = UiTree(_build_search_poi_obs0029_tree(include_ime=False))
+    list_node = [n for n in tree_clip.nodes if n.type == "List"][0]
+    assert tree_clip.scope_bounds(list_node) == list_node.bounds
+
+    raw_scroll = copy.deepcopy(_build_search_poi_obs0029_tree(include_ime=False))
+    row_scroll = _find(raw_scroll, lambda n: n["attributes"].get("id") == "searchPoiSpot_748150354")["children"][0]
+    row_scroll["attributes"]["scrollable"] = "true"
+    tree_scroll = UiTree(raw_scroll)
+    spot_scroll = [n for n in tree_scroll.nodes if n.id == "searchPoiSpot_748150354"][0]
+    node_scroll = tree_scroll.nodes[spot_scroll.children[0]]
+    assert tree_scroll.scope_bounds(node_scroll) == node_scroll.bounds
+
 
