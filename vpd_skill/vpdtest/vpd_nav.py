@@ -92,7 +92,7 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
             final_shot=True,
         )
 
-    for hop in range(5):
+    for hop in range(6):
         halted = rt.check_challenge(obs, tree, check_logged_out=True, logged_out_reason="当前处于未登录状态，需要登录后再继续")
         if halted is not None:
             return obs, tree, halted
@@ -130,12 +130,13 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
         post_kind, _ = rt.classify(app, obs, tree)
         if post_kind == "out_of_app":
             return obs, tree, _halt_out_of_app(obs)
-        page = obs.get("page") or {}
-        if app.states.is_state(page, car_tab_state):
-            return obs, tree, None
-        _, _, car_sel_loc = resolve_target(app, car_select_target, tree, obs)
-        if car_sel_loc.get("status") == "found":
-            return obs, tree, None
+        if post_kind != "benign_dialog":
+            page = obs.get("page") or {}
+            if app.states.is_state(page, car_tab_state):
+                return obs, tree, None
+            _, _, car_sel_loc = resolve_target(app, car_select_target, tree, obs)
+            if car_sel_loc.get("status") == "found":
+                return obs, tree, None
         if time.monotonic() >= deadline:
             return obs, tree, rt.finish("timeout", reason="切换至爱车页超时", action_required=True, final_shot=True)
     return obs, tree, rt.finish("timeout", reason="未能切换至爱车页", action_required=True, final_shot=True)
@@ -308,6 +309,13 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     if halted is not None:
         return halted
 
+    obs, tree, halted = rt.clear_benign_dialogs(
+        obs, tree, prefix="pre_dismiss",
+        check_logged_out=True, logged_out_reason="当前处于未登录状态，无法切换车辆",
+    )
+    if halted is not None:
+        return halted
+
     def _vin_sig(t) -> set[str]:
         all_t = visible_texts(t)
         vins = {x for x in all_t if "车架号" in x}
@@ -330,27 +338,41 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
             return halted
         if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
             ok, rec = rt.send_tap("open_vehicle_list", nav["car_select_target"], tree, obs)
+            if not ok and ("sent" not in rec or rec.get("sent") is False):
+                chk_obs, chk_tree = rt.observe_fast("sv_open_blocked_check")
+                if rt.classify(app, chk_obs, chk_tree)[0] == "benign_dialog":
+                    obs, tree, halted = rt.clear_benign_dialogs(
+                        chk_obs, chk_tree, prefix="open_dismiss",
+                        check_logged_out=True, logged_out_reason="当前处于未登录状态，无法切换车辆",
+                    )
+                    if halted is not None:
+                        return halted
+                    if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
+                        ok, rec = rt.send_tap("open_vehicle_list_retry", nav["car_select_target"], tree, obs)
+                    else:
+                        ok = True
             if not ok:
                 return finish("blocked", reason=f"打开车辆列表失败: {rec['status']}",
                               action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
-            opened = [None, None, None]
+            if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
+                opened = [None, None, None]
 
-            def _wait_list(o, t, k, d, pn):
-                if app.states.is_state(o.get("page"), "qk_vehicle_list"):
-                    opened[0], opened[1] = o, t
-                    return {"_opened": True}
-                return None
+                def _wait_list(o, t, k, d, pn):
+                    if app.states.is_state(o.get("page"), "qk_vehicle_list"):
+                        opened[0], opened[1] = o, t
+                        return {"_opened": True}
+                    return None
 
-            res_open = rt.poll_until(
-                "sv_wait_list", min(8.0, timeout), 0.35, _wait_list,
-                replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="list_dismiss",
-                challenge_stage="打开车辆列表",
-                on_timeout=lambda o, t, k, d: finish("blocked", reason="未能打开车辆列表页面",
-                                                     action_required=False, final_shot=True),
-            )
-            if not res_open.get("_opened"):
-                return res_open
-            obs, tree = opened[0], opened[1]
+                res_open = rt.poll_until(
+                    "sv_wait_list", min(8.0, timeout), 0.35, _wait_list,
+                    replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="list_dismiss",
+                    challenge_stage="打开车辆列表",
+                    on_timeout=lambda o, t, k, d: finish("blocked", reason="未能打开车辆列表页面",
+                                                         action_required=False, final_shot=True),
+                )
+                if not res_open.get("_opened"):
+                    return res_open
+                obs, tree = opened[0], opened[1]
 
     # 全列表扫描确认 VIN 尾号唯一性（需连续两次未变化才确认触底；先判 inconclusive 再判 not_found）
     _, vin_target = _build_vin_target(app, vin)
@@ -833,11 +855,21 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
         halted = rt.check_challenge(obs, tree, stage="上滑查找 ADS 入口")
         if halted is not None:
             return halted
+        obs, tree, halted = rt.clear_benign_dialogs(obs, tree, prefix="ads_dismiss", stage="上滑查找 ADS 入口")
+        if halted is not None:
+            return halted
 
     if not ads_loc or ads_loc.get("status") != "found":
         return finish("blocked", reason="爱车页未找到 ADS 入口（qk_ads）", action_required=False, final_shot=True)
 
     ok, rec = rt.send_tap("tap_ads", "qk_ads", tree, obs)
+    if not ok and ("sent" not in rec or rec.get("sent") is False):
+        chk_obs, chk_tree = rt.observe_fast("ev_tap_ads_blocked_check")
+        if rt.classify(app, chk_obs, chk_tree)[0] == "benign_dialog":
+            obs, tree, halted = rt.clear_benign_dialogs(chk_obs, chk_tree, prefix="tap_ads_dismiss", stage="点击 ADS")
+            if halted is not None:
+                return halted
+            ok, rec = rt.send_tap("tap_ads_retry", "qk_ads", tree, obs)
     if not ok:
         return finish("blocked", reason=f"点击 ADS 失败：{rec['status']}",
                       action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))

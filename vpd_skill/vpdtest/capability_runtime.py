@@ -638,12 +638,61 @@ class CapabilityRuntime:
         return bool(res.ok), rec
 
     def dismiss_benign_dialog(self, step_name: str, detail: dict, tree, obs) -> tuple[bool, dict]:
+        dismiss_text = detail["dismiss_text"]
+        strategies = (
+            [{"kind": "xpath", "value": f'//Dialog//*[@text="{dismiss_text}"]'}]
+            if '"' not in dismiss_text
+            else []
+        ) + [{"kind": "text", "value": dismiss_text}]
         fb = {
             "label": f"dismiss:{detail['name']}",
             "side_effect": "dismiss_dialog",
-            "strategies": [{"kind": "text", "value": detail["dismiss_text"]}],
+            "strategies": strategies,
         }
         return self.send_tap(step_name, fb, tree, obs)
+
+    def clear_benign_dialogs(self, obs: dict, tree, *, prefix: str, max_dismiss: int = 3,
+                             settle_s: float = 0.35, check_logged_out: bool = False,
+                             logged_out_reason: Optional[str] = None,
+                             stage: Optional[str] = None) -> tuple[dict, object, Optional[dict]]:
+        """Dismiss up to max_dismiss consecutive reviewed benign dialogs while halting on challenges."""
+        dismissed = False
+        for _ in range(max_dismiss):
+            halted = self.check_challenge(
+                obs, tree, stage=stage,
+                check_logged_out=check_logged_out, logged_out_reason=logged_out_reason,
+            )
+            if halted is not None:
+                return obs, tree, halted
+            kind, detail = self.classify(self.app, obs, tree)
+            if kind != "benign_dialog" or not detail:
+                return obs, tree, None
+            ok_d, rec_d = self.dismiss_benign_dialog(f"{prefix}_{detail['name']}", detail, tree, obs)
+            if not ok_d:
+                return obs, tree, self.finish(
+                    "blocked", reason=f"关闭弹窗 {detail['name']} 失败：{rec_d['status']}",
+                    action_required=needs_human(rec_d), final_shot=True, extra=handoff_extra(rec_d),
+                )
+            dismissed = True
+            spec = self.app.states.interrupts.get(detail["name"]) or {}
+            raw_settle = detail.get("settle_s")
+            if not isinstance(raw_settle, (int, float)) or isinstance(raw_settle, bool):
+                raw_settle = spec.get("settle_s")
+            spec_settle = (
+                float(raw_settle)
+                if isinstance(raw_settle, (int, float)) and not isinstance(raw_settle, bool)
+                else 0.0
+            )
+            self.sleep(max(float(settle_s), spec_settle))
+            obs, tree = self.observe_fast(f"{self.prefix}_after_{prefix}")
+        if dismissed:
+            halted = self.check_challenge(
+                obs, tree, stage=stage,
+                check_logged_out=check_logged_out, logged_out_reason=logged_out_reason,
+            )
+            if halted is not None:
+                return obs, tree, halted
+        return obs, tree, None
 
     def _challenge_response(self, kind: str, *, stage: Optional[str] = None,
                             clue: Optional[str] = None) -> Optional[dict]:
