@@ -26,8 +26,29 @@ def _copy_prod_ws(tmp_path: Path) -> tuple[Workspace, KnowledgeStore]:
     return ws, KnowledgeStore(ws.root)
 
 
+def _reset_candidate(ws: Workspace, case_id: str = "TC-QK-250") -> None:
+    case = ws.load_case(case_id)
+    case["status"] = "candidate"
+    case.pop("product_status", None)
+    write_json(ws.case_path(case_id), case)
+
+
+def test_prod_tc_qk_250_promoted_via_human_verified_signoff():
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    case = ws.load_case("TC-QK-250")
+    assert case["status"] == "regression"
+    assert not case.get("replays")
+    assert case["product_status"]["status"] == "conforming"
+    assert case["product_status"]["verification_mode"] == "human_verified"
+    assert case["product_status"]["reviewer"] == "amazing-fish"
+    rd = readiness(ws, ["TC-QK-250"])
+    assert rd["summary"]["analysis_errors"] == 0
+    assert rd["summary"]["inspection_errors"] == 0
+
+
 def test_human_verified_direct_promotion_from_candidate_and_replay_verified(tmp_path):
     ws, kn = _copy_prod_ws(tmp_path)
+    _reset_candidate(ws)
     case_before = ws.load_case("TC-QK-250")
     assert case_before["status"] == "candidate"
     assert not case_before.get("replays")
@@ -75,6 +96,7 @@ def test_human_verified_direct_promotion_from_candidate_and_replay_verified(tmp_
 
 def test_human_verified_promotion_cli_and_known_issue(tmp_path):
     ws, _ = _copy_prod_ws(tmp_path)
+    _reset_candidate(ws)
     args = build_parser().parse_args([
         "case", "promote", "TC-QK-250", "--to", "regression",
         "--human-verified", "--reviewer", "amazing-fish",
@@ -91,6 +113,7 @@ def test_human_verified_promotion_cli_and_known_issue(tmp_path):
 
 def test_human_verified_promotion_fail_closed_guards(tmp_path):
     ws, kn = _copy_prod_ws(tmp_path)
+    _reset_candidate(ws)
 
     # Wrong target status
     with pytest.raises(PermissionError, match="仅支持 --to regression"):

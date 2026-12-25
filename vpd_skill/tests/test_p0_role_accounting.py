@@ -28,8 +28,8 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
     assert summary["analysis_errors"] == 0
     assert summary["inspection_errors"] == 0
     assert summary["review"]["approved"] == 11
-    # 2 条框架冒烟回归 + 19 条业务回归（9 条 K89 地图 + 10 条 VPD 核心：TC-QK-230-SPOT-NAME、TC-QK-230 v6 与 Wave 1 TC-QK-251~258）
-    assert summary["maturity"]["regression"] == 21
+    # 2 条框架冒烟回归 + 20 条业务回归（9 条 K89 地图 + 11 条 VPD 核心：TC-QK-230-SPOT-NAME、TC-QK-230 v6 与 Wave 1 TC-QK-250~258）
+    assert summary["maturity"]["regression"] == 22
 
     by_role = summary["by_role"]
     assert by_role["framework_smoke"]["total"] == 10
@@ -42,7 +42,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
 
     assert by_role["business_vpd_core"]["total"] == 22
     assert by_role["business_vpd_core"]["business_coverage"] is True
-    assert by_role["business_vpd_core"]["approved_regression"] == 10
+    assert by_role["business_vpd_core"]["approved_regression"] == 11
 
     assert by_role["business_k89_map"]["total"] == 10
     assert by_role["business_k89_map"]["business_coverage"] is True
@@ -50,7 +50,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
 
     assert summary["business_regression"] == {
         "total_business_cases": 32,
-        "approved_regression": 19,
+        "approved_regression": 20,
     }
 
 

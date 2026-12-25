@@ -136,7 +136,7 @@
    - **W0-DEC-1（已确认并落地）**：维持 `run`/`suite`/`explore` 结束默认不调用 `-r` 恢复（规避 `#136` 实机 HarmonyOS `power-shell timeout -r` 恢复失败），并将 `keep_awake`（`--keep-awake MIN`，亮屏解锁保护 `require_unlocked=True`）同步补入交互单步命令 `observe`/`act`。
    - **W0-DEC-2（已确认并落地）**：对外 v0.4 放行门槛锁定为 Wave 0 真机抽验 + `#376/#344/#377` + `TC-QK-242` v7 + Wave 1 `B1`；`#343`（启境等 Image 型车名）明确列为 v0.4 已知限制转 v0.5，`#64`（未登录冷启验关）不阻塞 v0.4 发布。
    - **W0-DEC-3（已确认并落地）**：`SKILL.md` 版本号暂维持 `v0.1`，待 Wave 1 真机验收收口切 v0.4 tag 时统一升至 `v0.4`；单文件离线 `report.html` 暂保持原图 PNG 内联保真。
-   - **Wave 1 节奏约束**：2026-12-10 建档期保持 8 条 `K-QK-W1-*` 为 `unconfirmed`、`TC-QK-250~258` 为 `draft`；**2026-12-24 更新**：基于 `HOP-AL00`（`qiankun_hm 2.0.5.200`）真机实测回执，维护者已批量签字确认全部 8 条 `K-QK-W1-*` 判据（`K-QK-W1-RT06` 按当前算路结果卡片口径确认），并将 `TC-QK-250~258` 晋级至 `candidate`；随后 `TC-QK-251~258`（8 条）已完成 `HOP-AL00` 2× 真机重放并正式晋级 `regression`（乾崑业务回归升至 **`19/32`**，全库回归 **`21`** 条）；`TC-QK-250` 因第 2 轮 `overview_btn` 呈「全览」而非「回自车」暂留 `candidate` 待维护者裁定口径；`TC-QK-242` v7（涉及 `user_data` 标签写回与恢复）暂缓。
+   - **Wave 1 节奏约束**：2026-12-10 建档期保持 8 条 `K-QK-W1-*` 为 `unconfirmed`、`TC-QK-250~258` 为 `draft`；**2026-12-24 更新**：基于 `HOP-AL00`（`qiankun_hm 2.0.5.200`）真机实测回执，维护者已批量签字确认全部 8 条 `K-QK-W1-*` 判据（`K-QK-W1-RT06` 按当前算路结果卡片口径确认），并将 `TC-QK-250~258` 晋级至 `candidate`；随后 `TC-QK-251~258`（8 条）已完成 `HOP-AL00` 2× 真机重放并正式晋级 `regression`（乾崑业务回归升至 `19/32`，全库回归 `21` 条）；**2026-12-25 更新**：`TC-QK-250`（`v2`，hash `aa3b0b9d8122`）在 `HOP-AL00` 实测 `run-20261224-213443-3ce5` 通过（5/5，`overview_btn` 实读「回自车」），经维护者人工核对用例审阅卡与截图后通过 `--human-verified` 直通晋级 `regression`，乾崑业务回归达成 **`20/32`**（`business_vpd_core = 11/22`、`business_k89_map = 9/10`；全库回归 **`22`** 条，达成 `v0.5 ≥ 20` 条目标）；`TC-QK-242` v7（涉及 `user_data` 标签写回与恢复）暂缓。
 
 ---
 
@@ -172,5 +172,5 @@
   - `#377/#344` 真机冒烟验关与 `E2` 在真实不支持 VPD 停车场中的现场命中复验；
   - `HOP-AL00` 展开态登录面板 `Scroll` 裁切导致手机号输入框 `partially_visible`（`visible_fraction ≈ 0.295`）；
   - `motor_hm` 未登录态 `settings` 状态识别、`3.0.4.241` 已登录态冒烟复测及登录能力（`#247/#332/#333`）；
-  - `TC-QK-242` v7 与 Wave 1 `B1`（`TC-QK-250~258`）实机执行后晋级、画面层 OCR（`#347`），以及精简 **`PR-W3`**（仅限鉴权 `POST /api/handoffs/<id>/claim|resolve` 与 Console 队列提示条，不含原始 `/api/input` 安全联锁与热点圈复杂度拆解）。`#254`（WeLink 通知）继续冻结并归属外部 `welink-local-agent-bridge`。
+  - `TC-QK-242` v7 与 Wave 1 `B1`（`TC-QK-250~258`）实机执行后晋级、画面层 OCR（`#347`），以及精简 **`PR-W3`**（仅限鉴权 `POST /api/handoffs/<id>/claim|resolve` 与 Console 队列提示条，不含原始 `/api/input` 安全联锁与热点圈复杂度拆解）；另按维护者 2026-12-25 审阅反馈，将本地执行报告（`report.md` / `report.html`）信息密度与结构层次精简重构（减少重复截图行与冗余段落）记入后续版本优化。`#254`（WeLink 通知）继续冻结并归属外部 `welink-local-agent-bridge`。
 
