@@ -1736,11 +1736,6 @@
           "kind": "xpath",
           "value": "(//Row[Column[Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]] and Column[Text[@text=\"编辑\"]]]/Column[1]/Text[position()>1 and (contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\")][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
           "source": "v0.4.2 自发现：兼容路点信息面板楼层直接挂在 Column[1] 下的布局"
-        },
-        {
-          "kind": "xpath",
-          "value": "(//*[@id=\"VPD_HOME_VIEW\"][.//Text[@text=\"添加标签\"] and (.//Text[@text=\"查看路线\"] or .//Text[@text=\"发送到车\"])]//Text[contains(@text,\"层\")][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
-          "source": "v0.4.3 校准（2.0.5.200 obs-0047）：路点面板含添加标签/查看路线/发送到车且无「编辑」，从标题（如 L1层-电梯附近）提取楼层"
         }
       ]
     }

@@ -194,3 +194,13 @@
   1. **安全引用扩展**：顶层命名目标 `target_params`（仅限 `tap`/`read`/`input` 且目标策略显式声明 `${param:<k>}`）支持 `${read:<step_id>}`，并在设备动作前强制执行 XPath 注入/控制字符 fail-closed 护栏（`read_source_unsafe_param`）；继续拒收前向引用、内联 `target`、`within`、`test_data`、`cleanup` 与 `flow` 子步骤引用。
   2. **套件缺参单条隔离**：新增 `runtime_data.prepare_suite_isolated()` 并接入 `cmd_suite()`；仅当部分用例缺少专有 `--data` 参数时将其单独隔离为 `blocked / environment`（零设备调用、不触发 D4 熔断），其余就绪用例正常执行；未知参数名、非法参数值及所有需参用例均缺参数时仍以退出码 `3` 提前拦截。
   3. **6 条回归用例全自发现**：新增 7 个通用自发现定位目标（`qk_home_floor_unselected_btn`、`qk_home_floor_any_btn`、`qk_search_result_title_by_name`、`qk_search_route_btn_by_name`、`qk_home_fav_first_waypoint_panel_btn`、`qk_waypoint_panel_name`、`qk_waypoint_panel_floor`），升级 `TC-QK-251/255/256/257/258`（v2）与 `TC-QK-230`（v7），移除全部 11 个手工场地/`poi_id` 参数。**`v04_qiankun_full`（全部 20 条）现仅需 `--data vin_tail=<尾号>` 一键执行**（19 条接收 `vin_tail`，`TC-QK-230-SPOT-NAME` 接收 `{}`）。
+
+---
+
+## 14. 2026-12-25 `v0.4.4` 套件集中归档、单页总览报告与 `K-QK-FAV-001` 收藏面板判据
+
+- **交付内容（`__version__ = "0.4.4"`）**：
+  1. **套件子运行集中归档**：`cmd_suite()` 通过 `run_case(..., runs_dir=sstore.dir / "cases", run_id=child_dir_name)` 将所有子用例目录收归 `runs/<suite_id>/cases/<01_CID>/`（多设备自动附加 `_d<idx>` 后缀），消除顶层 `runs/run-*` 散落；`ExperienceStore` 继续锚定 `ws.runs_dir`，保持 B1 经验候选隔离。`row["run_rel"] = "cases/<child>"`、`row["run_id"] = "<suite_id>/cases/<child>"`，`report_model.py`、`report.py`、`report_html.py`、`console/progress.py` 与 `console/page.html` 同时兼容新嵌套目录与历史平铺 `../run-*` 套件。
+  2. **单页离线套件总览报告**：`suite/report.html` 升级为单文件审阅中心：汇总表点击用例 ID 直达对应展开卡片，内置筛选按钮（`全部 / 仅看异常 / 通过` + `全部展开 / 全部折叠`），异常用例默认展开、通过默认折叠，每张卡片内嵌判定依据、用例审阅卡（目标/前提/步骤/预期）、关键实读数据、逐条断言结果与 base64 内联截图（支持灯箱放大），并保留子报告 `cases/<child>/report.html` / `report.md` 相对链接。
+  3. **产品缺陷显式判定与回退规避**：基于维护者 2026-12-25 在 `HOP-AL00`（`qiankun_hm 2.0.5.200`）真机复核确认（「1号停车点」点击冒号无法选中并退化为无「编辑」的未收藏 POI 面板属产品缺陷），新增并签字确认规则 **`K-QK-FAV-001`**；移除 `qk_waypoint_panel_floor` 的 `v0.4.3` 兼容回退策略 3（保留 `qk_home_fav_first_waypoint_name` 与 `TC-QK-258` `until_not_text`），并将 `TC-QK-230`（v9）、`TC-QK-230-SPOT-NAME`（v3）、`TC-QK-255`（v3）、`TC-QK-257`（v3）、`TC-QK-258`（v4）的收藏面板开启步骤统一设为 `expect_text: "编辑"` + `oracle_refs: ["K-QK-FAV-001"]`。命中退化缺陷时稳定输出 `failed / product` 而非 `pending`。
+  4. **小幅健壮性完善**：`verdict.py` 无规则兜底理由明确注明「动作已下发但无已确认产品规则，保守判待确认」；`execute.py` `_monitor` 的 `until_text_gone` 分支补充 `not until_blocked` 守卫（回应 Gemini PR `#422` 审查备注）。

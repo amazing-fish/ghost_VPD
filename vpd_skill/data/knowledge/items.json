@@ -3944,6 +3944,38 @@
       "confirmed_by": "amazing-fish",
       "confirmed_at": "2026-12-24T09:50:10.565+00:00",
       "confirm_basis": "维护者 2026-12-24 批量签字确认；HOP-AL00 (qiankun_hm 2.0.5.200) 真机实测 run-20261224-172553-a689 (TC-QK-254) 全步通过、2/2 断言观测成立"
+    },
+    {
+      "id": "K-QK-FAV-001",
+      "kind": "product_rule",
+      "subject": "qiankun_hm.vpd.favorite_info_panel",
+      "statement": "在 VPD 首页收藏区，点击任意已收藏车位或已收藏路点卡片内的冒号信息入口「:」，必须能打开该收藏项自身的可编辑信息面板（包含「编辑」入口与所属楼层），不得无响应或退化为未收藏地图 POI 面板（无「编辑」、仅显示「添加标签」）。",
+      "expected": {
+        "panel_texts": [
+          "编辑"
+        ],
+        "must_not_degrade_to_unfavorited_poi": true
+      },
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "maintainer_signoff",
+        "ref": "2026-12-25 维护者在 HOP-AL00 (qiankun_hm 2.0.5.200) 真机复核：TC-QK-230 run-20261225-124854-3e34 obs-0047 中「1号停车点」无法正常选中且退化为无「编辑」的「L1层-电梯附近」面板属于产品缺陷；同设备其他正常收藏点点击「:」均正常打开含「编辑」的信息面板。"
+      },
+      "status": "confirmed",
+      "created": "2026-12-25T07:11:21Z",
+      "history": [
+        {
+          "ts": "2026-12-25T07:11:21Z",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "维护者 2026-12-25 明确签字确认 K-QK-FAV-001（真机人工复核确认「1号停车点」点击冒号无法选中并退化为未收藏面板属于产品缺陷，其余正常收藏点均带「编辑」入口）。"
+        }
+      ],
+      "confirmed_by": "amazing-fish",
+      "confirmed_at": "2026-12-25T07:11:21Z",
+      "confirm_basis": "维护者 2026-12-25 明确签字确认 K-QK-FAV-001（真机人工复核确认「1号停车点」点击冒号无法选中并退化为未收藏面板属于产品缺陷，其余正常收藏点均带「编辑」入口）。"
     }
   ]
 }

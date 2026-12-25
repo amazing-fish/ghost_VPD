@@ -28,10 +28,15 @@ from .report_model import (
     compact_json,
     safe_rel_href,
     safe_sibling_report_href,
+    safe_suite_child_report_href,
 )
 
 _IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 _SUITE_SHOT_RE = re.compile(r"^run-[^/]+/obs/obs-[0-9]{4,}/[^/]+\.(?:png|jpe?g|webp)$", re.IGNORECASE)
+_NESTED_SUITE_SHOT_RE = re.compile(
+    r"^cases/[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}/obs/obs-[0-9]{4,}/[^/]+\.(?:png|jpe?g|webp)$",
+    re.IGNORECASE,
+)
 
 MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MiB safeguard per conclusive screenshot
 
@@ -141,10 +146,30 @@ a { color: var(--accent); }
             align-items: center; justify-content: center; padding: 20px; }
 .lightbox.open { display: flex; }
 .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,.6); }
+.suite-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+                 margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.filter-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filter-pill { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
+               padding: 4px 12px; cursor: pointer; font-size: 12px; font-weight: 500; }
+.filter-pill:hover { border-color: var(--accent); color: var(--accent); }
+.filter-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.case-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px;
+             background: var(--surface); scroll-margin-top: 112px; }
+.case-card[data-verdict="failed"], .case-card[data-verdict="error"] { border-color: var(--danger); }
+.case-card[data-verdict="blocked"] { border-color: var(--warn); }
+.case-card > summary { font-size: 14px; align-items: center; }
+.case-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.case-card-title { color: var(--muted); font-weight: 400; font-size: 13px; }
+.case-card-body { display: flex; flex-direction: column; gap: 12px; }
+.case-subblock { border-top: 1px dashed var(--border); padding-top: 10px; }
+.case-subblock h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.case-card.hidden-by-filter { display: none; }
+.case-links { font-size: 12px; color: var(--muted); }
 @media print {
-  .topbar .btn, .subnav, .lightbox { display: none !important; }
+  .topbar .btn, .subnav, .lightbox, .suite-toolbar { display: none !important; }
   body { background: #fff; }
   details.fold > summary::after { display: none; }
+  .case-card.hidden-by-filter { display: block !important; }
 }
 """
 
@@ -171,6 +196,41 @@ _JS = """
     });
     lb.addEventListener('click', function() { lb.classList.remove('open'); lbImg.src = ''; });
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape') { lb.classList.remove('open'); lbImg.src = ''; } });
+  }
+  var filterBtns = document.querySelectorAll('[data-suite-filter]');
+  var caseCards = document.querySelectorAll('details.case-card');
+  if (filterBtns.length && caseCards.length) {
+    function applyFilter(mode) {
+      filterBtns.forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-suite-filter') === mode);
+      });
+      caseCards.forEach(function(card) {
+        var v = card.getAttribute('data-verdict') || '';
+        var show = (mode === 'all') || (mode === 'passed' && v === 'passed') || (mode === 'nonpass' && v !== 'passed');
+        card.classList.toggle('hidden-by-filter', !show);
+      });
+    }
+    filterBtns.forEach(function(b) {
+      b.addEventListener('click', function() { applyFilter(b.getAttribute('data-suite-filter')); });
+    });
+    document.querySelectorAll('[data-suite-toggle]').forEach(function(b) {
+      b.addEventListener('click', function() {
+        var expand = b.getAttribute('data-suite-toggle') === 'expand';
+        caseCards.forEach(function(card) {
+          if (!card.classList.contains('hidden-by-filter')) { card.open = expand; }
+        });
+      });
+    });
+    document.querySelectorAll('a[data-case-jump]').forEach(function(a) {
+      a.addEventListener('click', function() {
+        var targetId = a.getAttribute('data-case-jump');
+        var card = targetId ? document.getElementById(targetId) : null;
+        if (card) {
+          applyFilter('all');
+          card.open = true;
+        }
+      });
+    });
   }
 })();
 """
@@ -240,11 +300,17 @@ def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optio
         base = Path(base_dir)
         allowed_root = base
         inner = norm
-        if base.name.lower().startswith("suite-") and norm.lower().startswith("../run-"):
-            allowed_root = base.parent
-            inner = norm[3:]
-            if not _SUITE_SHOT_RE.fullmatch(inner):
-                return None, False
+        if base.name.lower().startswith("suite-"):
+            if norm.lower().startswith("../run-"):
+                allowed_root = base.parent
+                inner = norm[3:]
+                if not _SUITE_SHOT_RE.fullmatch(inner):
+                    return None, False
+            elif norm.lower().startswith("cases/"):
+                if ".." in PurePosixPath(norm).parts or not _NESTED_SUITE_SHOT_RE.fullmatch(norm):
+                    return None, False
+                allowed_root = base
+                inner = norm
         mime = _IMAGE_MIME.get(PurePosixPath(inner).suffix.lower())
         if not mime:
             return None, False
@@ -470,28 +536,9 @@ def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
 
     # 0. case_spec (human review card: preconditions / steps / expected)
     if m.section_presence["case_spec"] and m.case_spec:
-        spec = m.case_spec
-        cs_parts: list[str] = []
-        if spec.get("goal"):
-            cs_parts.append(f'<p><strong>目标：</strong>{_h(spec["goal"])}</p>')
-        if spec.get("preconditions"):
-            pre_li = "".join(f'<li>{_h(p)}</li>' for p in spec["preconditions"])
-            cs_parts.append(f'<div><strong>前置条件</strong><ul>{pre_li}</ul></div>')
-        if spec.get("steps"):
-            st_li = "".join(
-                f'<li><code>{_h(s["id"])}</code> [<code>{_h(s["action"])}</code>]：{_h(s["desc"])}</li>'
-                for s in spec["steps"]
-            )
-            cs_parts.append(f'<div><strong>步骤</strong><ul>{st_li}</ul></div>')
-        if spec.get("expected"):
-            ex_li = "".join(
-                f'<li><code>{_h(a["id"])}</code> @<code>{_h(a["at"])}</code>：{_h(a["desc"])}</li>'
-                for a in spec["expected"]
-            )
-            cs_parts.append(f'<div><strong>预期断言</strong><ul>{ex_li}</ul></div>')
         add_section(
             "case_spec", "用例卡", "用例审阅卡（前提 / 步骤 / 预期）",
-            "".join(cs_parts),
+            _render_case_spec_html(m.case_spec),
             collapsible=True, open_by_default=True,
         )
 
@@ -1030,6 +1077,115 @@ def render_exploration_html(exp: dict, run_dir: Optional[Path] = None) -> str:
     )
 
 
+def _render_case_spec_html(spec: dict[str, Any]) -> str:
+    cs_parts: list[str] = []
+    if spec.get("goal"):
+        cs_parts.append(f'<p><strong>目标：</strong>{_h(spec["goal"])}</p>')
+    if spec.get("preconditions"):
+        pre_li = "".join(f'<li>{_h(p)}</li>' for p in spec["preconditions"])
+        cs_parts.append(f'<div><strong>前置条件</strong><ul>{pre_li}</ul></div>')
+    if spec.get("steps"):
+        st_li = "".join(
+            f'<li><code>{_h(s["id"])}</code> [<code>{_h(s["action"])}</code>]：{_h(s["desc"])}</li>'
+            for s in spec["steps"]
+        )
+        cs_parts.append(f'<div><strong>步骤</strong><ul>{st_li}</ul></div>')
+    if spec.get("expected"):
+        ex_li = "".join(
+            f'<li><code>{_h(a["id"])}</code> @<code>{_h(a["at"])}</code>：{_h(a["desc"])}</li>'
+            for a in spec["expected"]
+        )
+        cs_parts.append(f'<div><strong>预期断言</strong><ul>{ex_li}</ul></div>')
+    return "".join(cs_parts)
+
+
+def _render_suite_case_card(idx: int, row: dict[str, Any], suite_dir: Optional[Path]) -> str:
+    verdict = clean_str(row.get("verdict"), "pending")
+    op_attr = " open" if verdict != "passed" else ""
+    dms = row.get("duration_ms")
+    dtxt = f"{dms / 1000:.2f}s" if isinstance(dms, (int, float)) else "—"
+    h_href = row.get("report_html_href")
+    m_href = row.get("report_md_href")
+    links_html = (
+        f'<span class="case-links"><a href="{_h(h_href)}">子报告 HTML</a> / <a href="{_h(m_href)}">MD</a></span>'
+        if h_href and m_href else ""
+    )
+    title_html = f'<span class="case-card-title">{_h(row["case_title"])}</span>' if row.get("case_title") else ""
+    attr_html = f'<code>{_h(row["attribution"])}</code>' if row.get("attribution") else ""
+    summary_html = (
+        f'<span class="case-card-head">'
+        f'<strong>#{idx}</strong> <code>{_h(row["case"])}</code> {title_html} '
+        f'{_badge(row["verdict_label"], verdict)} {attr_html} '
+        f'<span class="case-links">{dtxt}</span>'
+        f'</span>'
+    )
+    body_parts: list[str] = []
+    meta_bits = []
+    if row.get("device"):
+        meta_bits.append(f'设备 <code>{_h(row["device"])}</code>')
+    if row.get("run_id"):
+        meta_bits.append(f'目录 <code>{_h(row.get("run_rel") or row["run_id"])}</code>')
+    if links_html:
+        meta_bits.append(links_html)
+    if meta_bits:
+        body_parts.append(f'<div class="muted-note">{" · ".join(meta_bits)}</div>')
+
+    if row.get("findings"):
+        fli = "".join(
+            f'<li>{_badge(f["result_label"], f["result"], mini=True)} '
+            + (f'<code>{_h(f["locator"])}</code> ' if f.get("locator") else "")
+            + (f'（归属：<code>{_h(f["attribution"])}</code>） ' if f.get("attribution") else "")
+            + f'{_h(f["reason"] or "—")}</li>'
+            for f in row["findings"]
+        )
+        body_parts.append(f'<div class="case-subblock"><h3>判定依据与发现</h3><ul>{fli}</ul></div>')
+
+    if row.get("case_spec"):
+        body_parts.append(
+            f'<div class="case-subblock"><h3>用例审阅卡（前提 / 步骤 / 预期）</h3>{_render_case_spec_html(row["case_spec"])}</div>'
+        )
+
+    if row.get("measurements"):
+        mrows = "".join(
+            f'<tr><td><code>{_h(x["step"] or "—")}</code></td><td><code>{_h(x["measure"] or "—")}</code></td>'
+            f'<td><code>{_h(x["value"] or "—")}</code></td><td>{_h(x["raw"] or "—")}</td></tr>'
+            for x in row["measurements"]
+        )
+        body_parts.append(
+            '<div class="case-subblock"><h3>关键实读数据</h3>'
+            '<div class="tbl-wrap"><table><thead><tr><th>步骤</th><th>指标</th><th>归一化值</th><th>原始值</th></tr></thead>'
+            f'<tbody>{mrows}</tbody></table></div></div>'
+        )
+
+    if row.get("assertions"):
+        arows = "".join(
+            f'<tr><td><code>{_h(a["id"] or "—")}</code></td><td><code>{_h(a["at"] or "—")}</code></td>'
+            f'<td>{_badge(a["result_label"], a["result"], mini=True)}'
+            + (' <span class="badge muted mini">建议</span>' if a.get("advisory") else "")
+            + f'</td><td>{_h(a["reason"] or a["desc"] or "—")}</td></tr>'
+            for a in row["assertions"]
+        )
+        body_parts.append(
+            '<div class="case-subblock"><h3>逐条断言结果</h3>'
+            '<div class="tbl-wrap"><table><thead><tr><th>断言</th><th>步骤</th><th>结果</th><th>说明</th></tr></thead>'
+            f'<tbody>{arows}</tbody></table></div></div>'
+        )
+
+    if row.get("evidence"):
+        body_parts.append(
+            f'<div class="case-subblock"><h3>结论依据截图</h3>{render_evidence_gallery(row["evidence"], suite_dir)}</div>'
+        )
+    else:
+        body_parts.append('<div class="case-subblock"><h3>结论依据截图</h3><p class="muted-note">本条用例无关键点截图记录。</p></div>')
+
+    return (
+        f'<details class="fold case-card" id="case-{idx}" data-verdict="{_h(verdict)}"{op_attr}>'
+        f'<summary>{summary_html}</summary>'
+        f'<div class="case-card-body">{"".join(body_parts)}</div>'
+        f'</details>'
+    )
+
+
 def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
     """Render a standalone offline HTML5 report for a suite execution from report_model."""
     m = build_suite_model(summary)
@@ -1038,6 +1194,8 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
     dur_ms = metrics.get("total_ms")
     dur_txt = f"{dur_ms / 1000:.2f}s" if isinstance(dur_ms, (int, float)) else "—"
     shots_ok = sum(1 for e in m["evidence"] if e["screenshot_status"] == "ok")
+    nonpass_n = sum(1 for r in m["results"] if r.get("verdict") != "passed")
+    passed_n = sum(1 for r in m["results"] if r.get("verdict") == "passed")
 
     kpis = [
         ("套件总评", m["verdict_label"],
@@ -1050,21 +1208,47 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
     ]
 
     case_rows = []
+    case_cards = []
     for idx, row in enumerate(m["results"], 1):
         rid = row["run_id"]
         dms = row["duration_ms"]
         dtxt = f"{dms / 1000:.2f}s" if isinstance(dms, (int, float)) else "—"
-        h_href = _safe_sibling_report_href(rid, "report.html") if rid else None
-        m_href = _safe_sibling_report_href(rid, "report.md") if rid else None
+        h_href = row.get("report_html_href") or (
+            safe_suite_child_report_href(rid, "report.html", run_rel=row.get("run_rel") or None) if rid else None
+        )
+        m_href = row.get("report_md_href") or (
+            safe_suite_child_report_href(rid, "report.md", run_rel=row.get("run_rel") or None) if rid else None
+        )
         sub_links = (
             f'<a href="{_h(h_href)}">HTML</a> / <a href="{_h(m_href)}">MD</a>'
             if h_href and m_href else "—"
         )
         case_rows.append(
-            f'<tr><td>{idx}</td><td><code>{_h(row["case"])}</code></td><td><code>{_h(row["device"] or "—")}</code></td>'
+            f'<tr><td>{idx}</td>'
+            f'<td><a href="#case-{idx}" data-case-jump="case-{idx}"><code>{_h(row["case"])}</code></a></td>'
+            f'<td><code>{_h(row["device"] or "—")}</code></td>'
             f'<td>{_badge(row["verdict_label"], row["verdict"])}</td><td>{_h(row["attribution"] or "—")}</td><td>{dtxt}</td>'
             f'<td>{sub_links}</td><td>{_h(row["findings_summary"] or "—")}</td></tr>'
         )
+        case_cards.append(_render_suite_case_card(idx, row, suite_dir))
+
+    toolbar_html = (
+        '<div class="suite-toolbar">'
+        '<div class="filter-group">'
+        f'<button type="button" class="filter-pill active" data-suite-filter="all">全部 ({len(m["results"])})</button>'
+        f'<button type="button" class="filter-pill" data-suite-filter="nonpass">仅看异常 ({nonpass_n})</button>'
+        f'<button type="button" class="filter-pill" data-suite-filter="passed">通过 ({passed_n})</button>'
+        '</div>'
+        '<div class="filter-group">'
+        '<button type="button" class="btn" data-suite-toggle="expand">全部展开</button>'
+        '<button type="button" class="btn" data-suite-toggle="collapse">全部折叠</button>'
+        '</div>'
+        '</div>'
+    )
+    if case_cards:
+        cards_body = toolbar_html + "".join(case_cards)
+    else:
+        cards_body = render_evidence_gallery(m["evidence"], suite_dir)
 
     sections = [
         _wrap_section(
@@ -1073,7 +1257,7 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
             '<th>#</th><th>用例</th><th>设备</th><th>结论</th><th>归属</th><th>耗时</th><th>子报告</th><th>摘要发现</th>'
             f'</tr></thead><tbody>{"".join(case_rows)}</tbody></table></div>',
         ),
-        _wrap_section("verdict_evidence", "2. 逐例结论依据截图汇总", render_evidence_gallery(m["evidence"], suite_dir)),
+        _wrap_section("verdict_evidence", "2. 逐例明细审阅与结论截图（异常默认展开）", cards_body),
     ]
     next_sec = 3
     if m["suite_action_required"] or m["human_handoffs"]:
@@ -1118,8 +1302,9 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
         drows = []
         for item in m["deferred_handovers"]:
             rid = item["run_id"]
-            h_href = _safe_sibling_report_href(rid, "report.html") if rid else None
-            m_href = _safe_sibling_report_href(rid, "report.md") if rid else None
+            run_rel = item.get("run_rel") or None
+            h_href = safe_suite_child_report_href(rid, "report.html", run_rel=run_rel) if (rid or run_rel) else None
+            m_href = safe_suite_child_report_href(rid, "report.md", run_rel=run_rel) if (rid or run_rel) else None
             links = (
                 f'<a href="{_h(h_href)}">HTML</a> / <a href="{_h(m_href)}">MD</a>'
                 if h_href and m_href else "—"

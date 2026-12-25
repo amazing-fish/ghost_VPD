@@ -850,7 +850,7 @@ class Executor:
                 status, stopped_by = "ok", f"until_state:{until}"
             elif until_text and not until_blocked and any(until_text.search(x) for x in texts):
                 status, stopped_by = "ok", f"until_text:{until_text.pattern}"
-            elif until_gone and gone_seen and page["state"] not in ("out_of_app", "undetermined") and \
+            elif until_gone and gone_seen and not until_blocked and page["state"] not in ("out_of_app", "undetermined") and \
                     not any(until_gone.search(x) for x in texts):
                 # 先出现过再消失才算结束：点击后第一帧文字可能还没出来，不能当成"已消失"
                 status, stopped_by = "ok", f"until_text_gone:{until_gone.pattern}"

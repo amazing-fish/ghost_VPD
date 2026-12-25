@@ -17,6 +17,8 @@ from .verdict import LABEL as VERDICT_LABEL
 
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_SUITE_CHILD_REL_RE = re.compile(r"^cases/([A-Za-z0-9][A-Za-z0-9._-]{0,127})$")
+_SAFE_NESTED_RUN_ID_RE = re.compile(r"^suite-[A-Za-z0-9._-]+/cases/([A-Za-z0-9][A-Za-z0-9._-]{0,127})$")
 
 SCHEMA_VERSION = 1
 
@@ -143,6 +145,45 @@ def safe_sibling_report_href(run_id: str, filename: str) -> Optional[str]:
     if filename not in ("report.html", "report.md"):
         return None
     return f"../{run_id}/{filename}"
+
+
+def safe_suite_child_report_href(run_id: str, filename: str, run_rel: Optional[str] = None) -> Optional[str]:
+    """Build cases/<child>/<filename> for nested suite runs, or ../<run_id>/<filename> for legacy flat runs."""
+    if filename not in ("report.html", "report.md"):
+        return None
+    if isinstance(run_rel, str):
+        m_rel = _SAFE_SUITE_CHILD_REL_RE.fullmatch(run_rel.replace("\\", "/"))
+        if m_rel and ".." not in m_rel.group(1):
+            return f"cases/{m_rel.group(1)}/{filename}"
+    if isinstance(run_id, str):
+        m_nested = _SAFE_NESTED_RUN_ID_RE.fullmatch(run_id.replace("\\", "/"))
+        if m_nested and ".." not in m_nested.group(1):
+            return f"cases/{m_nested.group(1)}/{filename}"
+        return safe_sibling_report_href(run_id, filename)
+    return None
+
+
+def _normalize_case_spec(raw_spec: Any) -> Optional[dict[str, Any]]:
+    if not isinstance(raw_spec, dict):
+        return None
+    norm_goal = clean_str(raw_spec.get("goal"))
+    norm_pre = [clean_str(p) for p in (raw_spec.get("preconditions") or []) if clean_str(p)]
+    norm_steps = [
+        {"id": clean_str(s.get("id")), "action": clean_str(s.get("action")), "desc": clean_str(s.get("desc"))}
+        for s in (raw_spec.get("steps") or []) if isinstance(s, dict)
+    ]
+    norm_expected = [
+        {"id": clean_str(a.get("id")), "at": clean_str(a.get("at")), "desc": clean_str(a.get("desc"))}
+        for a in (raw_spec.get("expected") or []) if isinstance(a, dict)
+    ]
+    if not (norm_goal or norm_pre or norm_steps or norm_expected):
+        return None
+    return {
+        "goal": norm_goal,
+        "preconditions": norm_pre,
+        "steps": norm_steps,
+        "expected": norm_expected,
+    }
 
 
 def compact_json(value: Any) -> str:
@@ -650,26 +691,7 @@ def build_run_model(run: dict[str, Any]) -> RunReportModel:
             "code": False,
         })
 
-    raw_spec = c.get("spec") if isinstance(c.get("spec"), dict) else None
-    case_spec: Optional[dict[str, Any]] = None
-    if raw_spec is not None:
-        norm_goal = clean_str(raw_spec.get("goal"))
-        norm_pre = [clean_str(p) for p in (raw_spec.get("preconditions") or []) if clean_str(p)]
-        norm_steps = [
-            {"id": clean_str(s.get("id")), "action": clean_str(s.get("action")), "desc": clean_str(s.get("desc"))}
-            for s in (raw_spec.get("steps") or []) if isinstance(s, dict)
-        ]
-        norm_expected = [
-            {"id": clean_str(a.get("id")), "at": clean_str(a.get("at")), "desc": clean_str(a.get("desc"))}
-            for a in (raw_spec.get("expected") or []) if isinstance(a, dict)
-        ]
-        if norm_goal or norm_pre or norm_steps or norm_expected:
-            case_spec = {
-                "goal": norm_goal,
-                "preconditions": norm_pre,
-                "steps": norm_steps,
-                "expected": norm_expected,
-            }
+    case_spec = _normalize_case_spec(c.get("spec"))
 
     evidence = _normalize_evidence(run.get("verdict_evidence"))
 
@@ -1318,25 +1340,90 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
     results = []
     for row in results_raw:
         rid = clean_str(row.get("run_id"))
+        run_rel = clean_str(row.get("run_rel"))
         rv = clean_str(row.get("verdict"), "pending")
         ev_list = [e for e in (row.get("verdict_evidence") or []) if isinstance(e, dict)]
         lead = next((e for e in ev_list if e.get("screenshot_status") == "ok" and e.get("screenshot")),
                     ev_list[0] if ev_list else None)
+        report_md_href = safe_suite_child_report_href(rid, "report.md", run_rel=run_rel or None) if (rid or run_rel) else None
+        report_html_href = safe_suite_child_report_href(rid, "report.html", run_rel=run_rel or None) if (rid or run_rel) else None
+        shot_prefix = report_md_href.rsplit("/", 1)[0] if report_md_href else ""
+        prefixed_ev_raw: list[dict[str, Any]] = []
+        for e in ev_list:
+            ecopy = dict(e)
+            raw_shot = ecopy.get("screenshot")
+            if isinstance(raw_shot, str) and raw_shot and shot_prefix and not raw_shot.startswith(("../", "cases/")):
+                ecopy["screenshot"] = f"{shot_prefix}/{raw_shot}"
+            prefixed_ev_raw.append(ecopy)
+        row_evidence = _normalize_evidence(prefixed_ev_raw)
         dms = (row.get("metrics") or {}).get("total_ms") if isinstance(row.get("metrics"), dict) else None
+        findings_norm: list[dict[str, Any]] = []
+        for f in (row.get("findings") or []):
+            if not isinstance(f, dict):
+                continue
+            f_res = clean_str(f.get("result"), "unknown")
+            findings_norm.append({
+                "result": f_res,
+                "result_label": RESULT.get(f_res, f_res),
+                "locator": clean_str(f.get("step") or f.get("id") or f.get("kind")),
+                "attribution": clean_str(f.get("attribution")),
+                "reason": clean_str(f.get("reason")),
+            })
+        if not findings_norm and clean_str(row.get("reason")):
+            findings_norm.append({
+                "result": rv,
+                "result_label": RESULT.get(rv, rv),
+                "locator": "",
+                "attribution": clean_str(row.get("attribution")),
+                "reason": clean_str(row.get("reason")),
+            })
         f_txt = "；".join(
-            clean_str(f.get("reason") or f.get("result"))
-            for f in (row.get("findings") or [])[:2]
-            if isinstance(f, dict)
+            f["reason"] or f["result_label"] for f in findings_norm[:2]
         )
+        assertions_norm: list[dict[str, Any]] = []
+        for a in (row.get("assertions") or []):
+            if not isinstance(a, dict):
+                continue
+            a_res = clean_str(a.get("result"), "not_run")
+            assertions_norm.append({
+                "id": clean_str(a.get("id")),
+                "at": clean_str(a.get("at")),
+                "result": a_res,
+                "result_label": RESULT.get(a_res, a_res),
+                "applicable": a.get("applicable"),
+                "verified": bool(a.get("verified")),
+                "advisory": bool(a.get("advisory")),
+                "reason": clean_str(a.get("reason")),
+                "desc": clean_str(a.get("desc")),
+            })
+        measurements_norm: list[dict[str, Any]] = []
+        for item in (row.get("measurements") or []):
+            if not isinstance(item, dict):
+                continue
+            measurements_norm.append({
+                "step": clean_str(item.get("step")),
+                "measure": clean_str(item.get("measure")),
+                "value": clean_str(item.get("value")),
+                "raw": clean_str(item.get("raw")),
+            })
         results.append({
             "case": clean_str(row.get("case")),
+            "case_title": clean_str(row.get("case_title")),
+            "case_spec": _normalize_case_spec(row.get("case_spec")),
             "device": clean_str(row.get("device")),
             "run_id": rid,
+            "run_rel": run_rel,
             "verdict": rv,
             "verdict_label": RESULT.get(rv, rv),
             "attribution": clean_str(row.get("attribution")),
             "duration_ms": dms,
             "findings_summary": f_txt[:140],
+            "findings": findings_norm,
+            "assertions": assertions_norm,
+            "measurements": measurements_norm,
+            "evidence": row_evidence,
+            "report_md_href": report_md_href,
+            "report_html_href": report_html_href,
             "lead_evidence": lead,
         })
 
@@ -1404,6 +1491,7 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
                 "case": clean_str(item.get("case")),
                 "device": clean_str(item.get("device")),
                 "run_id": clean_str(item.get("run_id")),
+                "run_rel": clean_str(item.get("run_rel")),
                 "verdict": clean_str(item.get("verdict"), "pending"),
                 "reason_code": clean_str(item.get("reason_code")),
                 "action_required": clean_str(item.get("action_required")),

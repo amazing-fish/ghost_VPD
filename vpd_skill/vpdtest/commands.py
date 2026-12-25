@@ -33,7 +33,7 @@ from .params import Params
 from .report import render_session, render_suite
 from .report_html import render_session_html, render_suite_html
 from .review_routing import route
-from .runner import run_case
+from .runner import build_case_spec_dict, run_case
 from .session import (IDENTITY_KEYS, SessionMismatch, append_blocker, dispatched, effect_unknown, from_session, next_seq,
                       parse_select, relative_scope_target, relative_swipe_options, session_lock, step_options,
                       summarize, swipe_options_error, swipe_scope_definition_error, trail)
@@ -644,10 +644,40 @@ def cmd_run(ws: Workspace, a) -> dict:
     return _run_brief(run)
 
 
+def _suite_child_dir_name(seq: int, cid: str, dev_idx: int, multi_device: bool) -> str:
+    safe_cid = re.sub(r"[^A-Za-z0-9._-]+", "_", cid).strip("_.") or "case"
+    base = f"{seq:02d}_{safe_cid}"
+    return f"{base}_d{dev_idx}" if multi_device else base
+
+
+def _extract_measurements(steps: list) -> list[dict]:
+    out: list[dict] = []
+    for step in steps or []:
+        if not isinstance(step, dict):
+            continue
+        meas = step.get("measurement")
+        if isinstance(meas, dict):
+            out.append({
+                "step": step.get("step_id") or "",
+                "measure": meas.get("name") or meas.get("measure") or "",
+                "value": meas.get("value"),
+                "raw": meas.get("raw"),
+            })
+        sub = step.get("sub_steps")
+        if isinstance(sub, list) and sub:
+            out.extend(_extract_measurements(sub))
+    return out
+
+
 def _run_brief(run: dict) -> dict:
     v = run["verdict"]
     followup = _host_followup(run)
-    return {"run_id": run["run_id"], "case": run["case"]["id"], "verdict": v["verdict"], "label": v["label"],
+    case_meta = run.get("case") or {}
+    measurements = _extract_measurements(run.get("steps") or [])
+    return {"run_id": run["run_id"], "case": case_meta["id"], "verdict": v["verdict"], "label": v["label"],
+            **({"case_title": case_meta["title"]} if case_meta.get("title") else {}),
+            **({"case_spec": case_meta["spec"]} if isinstance(case_meta.get("spec"), dict) else {}),
+            **({"measurements": measurements} if measurements else {}),
             **({"host_followup": followup} if followup else {}),
             **({"runtime_data": run["runtime_data"]} if (run.get("runtime_data") or {}).get("values") else {}),
             "action_required": v.get("action_required"), "product_failed": v.get("product_failed"),
@@ -671,7 +701,7 @@ def _run_brief(run: dict) -> dict:
             **({"verdict_evidence": run["verdict_evidence"]} if run.get("verdict_evidence") else {}),
             **({"keep_awake": run["keep_awake"]} if run.get("keep_awake") is not None else {}),
             **({"metrics": run["metrics"]} if run.get("metrics") else {}),
-            "informal": run.get("informal", run["case"].get("status") != "regression"),
+            "informal": run.get("informal", case_meta.get("status") != "regression"),
             "asset_review": run.get("asset_review")}
 
 
@@ -779,6 +809,7 @@ def _suite_evidence(rows: list) -> list[dict]:
     out = []
     for r in rows:
         rid = r.get("run_id") or ""
+        run_rel = r.get("run_rel") or ""
         cid = r.get("case") or ""
         ev_list = r.get("verdict_evidence") or []
         lead = next((e for e in ev_list if e.get("screenshot_status") == "ok" and e.get("screenshot")),
@@ -788,8 +819,11 @@ def _suite_evidence(rows: list) -> list[dict]:
         item = dict(lead)
         item["role"] = f"{cid} ({r.get('verdict')})"
         item["result"] = r.get("verdict") or lead.get("result")
-        if item.get("screenshot") and rid:
-            item["screenshot"] = f"../{rid}/{item['screenshot']}"
+        if item.get("screenshot"):
+            if isinstance(run_rel, str) and run_rel.startswith("cases/"):
+                item["screenshot"] = f"{run_rel}/{item['screenshot']}"
+            elif rid:
+                item["screenshot"] = f"../{rid}/{item['screenshot']}"
         out.append(item)
     return out
 
@@ -817,15 +851,18 @@ def cmd_suite(ws: Workspace, a) -> dict:
     case_ids = [e["id"] if isinstance(e, dict) else e for e in suite["cases"]]
     case_mod.preflight_batch(ws, case_ids)  # 全成员先过闸，不能前几条已执行后才拒绝
     loaded_cases = [ws.load_case(cid) for cid in dict.fromkeys(case_ids)]
+    loaded_by_id = {c["id"]: c for c in loaded_cases}
     per_case_data, missing_data = runtime_data.prepare_suite_isolated(loaded_cases, suite_data, suite_id=a.suite)
-    # 用例集进度写在自己的 events.jsonl（runs/suite-*），每条用例仍是独立的 run-* 目录
+    # 用例集进度写在自己的 events.jsonl（runs/suite-*），每条子用例集中归档在 runs/suite-*/cases/<01_CID>/
     t_suite_start = time.monotonic()
     started = now_iso()
     sstore = RunStore(ws.runs_dir, kind="suite")
+    suite_cases_dir = sstore.dir / "cases"
     sstore.event("suite_start", suite=a.suite, total=len(suite["cases"]) * len(devices),
                  cases=[e["id"] if isinstance(e, dict) else e for e in suite["cases"]], devices=devices)
     rows = []
-    plan = [(dev, entry) for dev in devices for entry in suite["cases"]]
+    multi_device = len(devices) > 1
+    plan = [(dev_idx, dev, entry) for dev_idx, dev in enumerate(devices, 1) for entry in suite["cases"]]
     applied_ka: dict[str, tuple[Optional[str], dict]] = {}
     suite_ka: Optional[dict] = None
     halted_action_required = None
@@ -844,17 +881,21 @@ def cmd_suite(ws: Workspace, a) -> dict:
         return e["id"] if isinstance(e, dict) else e
 
     try:
-        for index, (dev, entry) in enumerate(plan):
+        for index, (dev_idx, dev, entry) in enumerate(plan):
             cid = _cid_of(entry)
             device_key = _dev_key(dev)
             if device_key in halted_devices:
                 not_run.append({"case": cid, "device": dev})
                 continue
             if cid in missing_data:
+                cdef = loaded_by_id.get(cid) or {}
                 sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
                 row = {
                     "case": cid,
+                    "case_title": cdef.get("title") or "",
+                    "case_spec": build_case_spec_dict(cdef) if cdef else None,
                     "run_id": None,
+                    "run_rel": None,
                     "device": dev or ws.config.get("device"),
                     "verdict": "blocked",
                     "product_verdict": "pending",
@@ -868,9 +909,12 @@ def cmd_suite(ws: Workspace, a) -> dict:
                 rows.append(row)
                 continue
             env = entry.get("env", {}) if isinstance(entry, dict) else {}
-            sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
+            seq = len(rows) + 1
+            child_dir_name = _suite_child_dir_name(seq, cid, dev_idx, multi_device)
+            sstore.event("case_start", case=cid, device=dev, index=seq)
             # 授权与 run 同一语义：run_case 只授予用例自己申请的部分，监护人缺失时该用例阻塞
             raw_run = run_case(ws, cid, device_spec=dev, env=env,
+                               run_id=child_dir_name, runs_dir=suite_cases_dir,
                                propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                                supervisor=a.supervisor, require_asset_review=True,
                                runtime_values=per_case_data.get(cid, {}),
@@ -882,6 +926,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
                 safety_active=bool(raw_run.get("safety_hold") or raw_run.get("safety_stops")),
             )
             row = _run_brief(raw_run)
+            row["run_rel"] = f"cases/{child_dir_name}"
+            row["run_id"] = f"{sstore.run_id}/cases/{child_dir_name}"
             row["device"] = dev or ws.config.get("device")
             ka = row.get("keep_awake")
             if isinstance(ka, dict):
@@ -907,7 +953,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
                     "summary": halted_action_required,
                 }
                 not_run.extend({"case": _cid_of(e), "device": d}
-                               for d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
+                               for _, d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
                 break
 
             if scope == "fatal_device":
@@ -933,6 +979,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
                     "case": cid,
                     "device": row["device"],
                     "run_id": row["run_id"],
+                    "run_rel": row["run_rel"],
                     "verdict": row["verdict"],
                     "halt_scope": "case_isolated",
                     "reason_code": halt["reason_code"],
@@ -965,7 +1012,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
                         "summary": halted_action_required,
                     }
                     not_run.extend({"case": _cid_of(e), "device": d}
-                                   for d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
+                                   for _, d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
                     break
 
                 if device_streak[device_key] >= DEFAULT_CONSECUTIVE_ERROR_LIMIT:

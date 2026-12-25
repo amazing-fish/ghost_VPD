@@ -552,11 +552,34 @@ def test_tc_qk_250_accepts_overview_btn_both_toggle_states_and_fails_when_absent
 
 def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
     import re
+    from vpdtest.knowledge import KnowledgeStore
+    from vpdtest.verdict import case_verdict
+
     ws = Workspace(str(PROD_DATA), load_local_config=False)
     app = ws.app("qiankun_hm")
+    knowledge = KnowledgeStore(PROD_DATA).snapshot()
+    assert knowledge.oracle_status(["K-QK-FAV-001"], facts={"app": "qiankun_hm"})["status"] == "confirmed"
+
     case = ws.load_case("TC-QK-230")
+    assert case["version"] == 9
     steps = {s["id"]: s for s in case["steps"]}
-    assert steps["S_OPEN_WP_PANEL"]["expect_text"] == "添加标签"
+    assert steps["S_OPEN_SPOT_PANEL"]["expect_text"] == "编辑"
+    assert steps["S_OPEN_SPOT_PANEL"]["oracle_refs"] == ["K-QK-FAV-001"]
+    assert steps["S_OPEN_WP_PANEL"]["expect_text"] == "编辑"
+    assert steps["S_OPEN_WP_PANEL"]["oracle_refs"] == ["K-QK-FAV-001"]
+    assert any(x.get("id") == "K-QK-FAV-001" for x in case.get("knowledge_used", []))
+
+    for other_id, panel_step in (
+        ("TC-QK-230-SPOT-NAME", "S_OPEN_PANEL"),
+        ("TC-QK-255", "S_OPEN_PANEL"),
+        ("TC-QK-257", "S_OPEN_PANEL"),
+        ("TC-QK-258", "S_OPEN_PANEL"),
+    ):
+        other = ws.load_case(other_id)
+        osteps = {s["id"]: s for s in other["steps"]}
+        assert osteps[panel_step]["expect_text"] == "编辑", other_id
+        assert osteps[panel_step]["oracle_refs"] == ["K-QK-FAV-001"], other_id
+        assert any(x.get("id") == "K-QK-FAV-001" for x in other.get("knowledge_used", [])), other_id
 
     # Real 2.0.5.200 obs-0043 home favorites grid structure
     obs0043 = UiTree(expand({
@@ -610,8 +633,8 @@ def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
     assert wp_btn_loc["status"] == "found", wp_btn_loc
     assert wp_btn_loc["bounds"] == [848, 2011, 914, 2077], wp_btn_loc
 
-    # Real 2.0.5.200 obs-0047 waypoint panel (no "编辑", title "L1层-电梯附近")
-    obs0047 = UiTree(expand({
+    # Buggy 2.0.5.200 obs-0047 panel (degraded unfavorited POI, no "编辑") must NOT match qk_waypoint_panel_floor
+    obs0047_buggy = UiTree(expand({
         "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1828, 2584],
         "children": [
             {"t": "Row", "click": True, "b": [55, 1372, 154, 1471], "children": [
@@ -633,12 +656,54 @@ def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
             ]},
         ],
     }))
-    floor_loc = resolve("qk_waypoint_panel_floor", app.targets["qk_waypoint_panel_floor"], obs0047, None, app.dir)
+    buggy_floor_loc = resolve("qk_waypoint_panel_floor", app.targets["qk_waypoint_panel_floor"], obs0047_buggy, None, app.dir)
+    assert buggy_floor_loc["status"] == "not_found", buggy_floor_loc
+
+    # Healthy favorite waypoint panel WITH "编辑" MUST match qk_waypoint_panel_floor
+    healthy_panel = UiTree(expand({
+        "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1828, 2584],
+        "children": [
+            {"t": "Row", "b": [44, 1752, 1784, 1934], "children": [
+                {"t": "Column", "b": [44, 1752, 1400, 1934], "children": [
+                    {"t": "Row", "b": [44, 1760, 800, 1820], "children": [
+                        {"t": "Text", "text": "L1层", "b": [44, 1760, 160, 1820]},
+                    ]},
+                ]},
+                {"t": "Column", "click": True, "b": [1500, 1760, 1784, 1850], "children": [
+                    {"t": "Text", "text": "编辑", "b": [1560, 1775, 1660, 1835]},
+                ]},
+            ]},
+        ],
+    }))
+    floor_loc = resolve("qk_waypoint_panel_floor", app.targets["qk_waypoint_panel_floor"], healthy_panel, None, app.dir)
     assert floor_loc["status"] == "found", floor_loc
     floor_node = next(a for a in floor_loc["attempts"] if a["status"] == "found")["node"]
-    assert floor_node["text"] == "L1层-电梯附近", floor_loc
+    assert floor_node["text"] == "L1层", floor_loc
     m = re.search(steps["R_WP_FLOOR"]["pattern"], floor_node["text"])
     assert m and m.group(1) == "L1"
+
+    # Hitting the buggy panel fails postcondition expect_text="编辑" and with confirmed K-QK-FAV-001 produces failed/product
+    verdict = case_verdict(
+        steps=[{
+            "step_id": "S_OPEN_WP_PANEL",
+            "action": "tap",
+            "outcome": "fail_candidate",
+            "attribution": "product",
+            "final_status": "postcondition_not_met",
+            "reason": "未出现预期文本「编辑」",
+            "oracle_refs": ["K-QK-FAV-001"],
+            "critical": True,
+        }],
+        assertions=[],
+        cleanup=[{"step_id": "C1", "outcome": "passed"}],
+        preflight={"ok": True},
+        env_check={"ok": True},
+        knowledge=knowledge.bind({"app": "qiankun_hm"}),
+    )
+    assert verdict["verdict"] == "failed", verdict
+    assert verdict["product_verdict"] == "failed", verdict
+    assert verdict["product_failed"] is True, verdict
+    assert verdict["attribution"] == "product", verdict
 
 
 def test_monitor_until_not_text_waits_past_loading_overlay(monkeypatch):

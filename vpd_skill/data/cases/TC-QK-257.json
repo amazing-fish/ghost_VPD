@@ -1,6 +1,6 @@
 {
   "id": "TC-QK-257",
-  "version": 2,
+  "version": 3,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-05 L0)：点击搜索结果进入车位信息/编辑面板（参数化只读）",
@@ -33,10 +33,13 @@
       "id": "S_OPEN_PANEL",
       "action": "tap",
       "target": "qk_home_fav_first_spot_panel_btn",
-      "expect_text": "添加标签",
+      "expect_text": "编辑",
       "timeout_s": 10,
       "critical": true,
-      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板"
+      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板",
+      "oracle_refs": [
+        "K-QK-FAV-001"
+      ]
     },
     {
       "id": "R_NAME",
@@ -156,6 +159,15 @@
       "steps": [
         "S4"
       ]
+    },
+    {
+      "id": "K-QK-FAV-001",
+      "use": "已确认产品规则：点击 VPD 首页收藏区冒号信息入口须打开含「编辑」入口的可编辑信息面板，不得无响应或退化为未收藏 POI 面板。",
+      "applicability": "applies",
+      "rationale": "2026-12-25 维护者在 HOP-AL00 (qiankun_hm 2.0.5.200) 真机复核签字确认；绑定后该步失败将明确归为 failed/product。",
+      "steps": [
+        "S_OPEN_PANEL"
+      ]
     }
   ],
   "sources": [
@@ -207,6 +219,11 @@
       "ts": "2026-12-25T04:10:00Z",
       "to": "regression",
       "why": "v0.4.2 自发现重构：移除手工 spot_query / spot_title / poi_id 运行参数，新增 R_NAME 并在 S4 通过 qk_search_result_title_by_name 安全注入 target_params，仅保留 vin_tail。"
+    },
+    {
+      "ts": "2026-12-25T07:11:21Z",
+      "to": "regression",
+      "why": "v0.4.4 将 S_OPEN_PANEL 预期统一为「编辑」并绑定已确认产品规则 K-QK-FAV-001（命中收藏点退化缺陷时明确判 failed/product）。"
     }
   ],
   "replays": [

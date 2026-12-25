@@ -80,11 +80,27 @@ def cleanup_dispatch_owned(steps: list, owner: str) -> bool:
                for record in (attempt.get("dispatch"), attempt.get("clear")) if isinstance(record, dict))
 
 
+def build_case_spec_dict(case: dict) -> dict:
+    """Build compact human-review spec projection from a loaded case definition."""
+    return {
+        "goal": case.get("goal") or "",
+        "preconditions": [str(p) for p in (case.get("preconditions") or []) if p],
+        "steps": [
+            {"id": s.get("id") or "", "action": s.get("action") or "", "desc": s.get("desc") or ""}
+            for s in (case.get("steps") or []) if isinstance(s, dict)
+        ],
+        "expected": [
+            {"id": a.get("id") or "", "at": a.get("at") or "", "desc": a.get("desc") or ""}
+            for a in (case.get("assertions") or []) if isinstance(a, dict) and not a.get("advisory")
+        ],
+    }
+
+
 def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] = None, device_spec: Optional[str] = None,
              overlay=None, env: Optional[dict] = None, run_id: Optional[str] = None, propose: bool = False,
              authorize: Optional[list] = None, supervisor: Optional[str] = None, require_asset_review: bool = False,
              runtime_values: Optional[dict] = None, keep_awake_min: Optional[float] = DEFAULT_KEEP_AWAKE_MIN,
-             restore_screen_off: bool = False) -> dict:
+             restore_screen_off: bool = False, runs_dir: Optional[Path] = None) -> dict:
     case = case or ws.load_case(case_id)
     app = ws.app(case["app"])
     keep_awake_min = validate_keep_awake_min(keep_awake_min)
@@ -106,7 +122,8 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
     t_run_start = time.monotonic()
     phase_ms: dict[str, float] = {}
     try:
-        store = RunStore(ws.runs_dir, run_id, kind="run", on_allocated=diagnostic.allocated)
+        runs_root = Path(runs_dir) if runs_dir is not None else ws.runs_dir
+        store = RunStore(runs_root, run_id, kind="run", on_allocated=diagnostic.allocated)
         diagnostic.phase = "device"
         spec = device_spec or ws.config.get("device")
         device = ws.device(spec, state_path=store.dir / "replay_state.json")
@@ -425,18 +442,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                         "status": case.get("status"), "hash": content_hash(case),
                         "assertions_hash": assertions_semantic_hash(case),
                         "deps": dependency_hash(case, app, knowledge), "sources": case.get("sources", []),
-                        "spec": {
-                            "goal": case.get("goal") or "",
-                            "preconditions": [str(p) for p in (case.get("preconditions") or []) if p],
-                            "steps": [
-                                {"id": s.get("id") or "", "action": s.get("action") or "", "desc": s.get("desc") or ""}
-                                for s in (case.get("steps") or []) if isinstance(s, dict)
-                            ],
-                            "expected": [
-                                {"id": a.get("id") or "", "at": a.get("at") or "", "desc": a.get("desc") or ""}
-                                for a in (case.get("assertions") or []) if isinstance(a, dict) and not a.get("advisory")
-                            ],
-                        }},
+                        "spec": build_case_spec_dict(case)},
                "informal": case.get("status") != "regression" or (asset_review["required"] and not asset_review["valid"]),
                "asset_review": {**asset_review, "use": "batch" if require_asset_review else "single"},
                "app": {"id": app.id, "bundle": app.bundle, "version": pre.get("app_version")},

@@ -681,10 +681,11 @@ input[type=text] { flex: 1; min-width: 120px; }
   function screenUrl(runId, entry) {
     if (!entry || entry.screenshot_status !== "ok" || !entry.screenshot) return null;
     const rel = String(entry.screenshot).replaceAll("\\", "/");
-    const m = /^\.\.\/(run-[A-Za-z0-9_.\-]+)\/obs\/(obs-[0-9]{4,})\//.exec(rel);
+    const m = /^(?:\.\.\/(run-[A-Za-z0-9_.\-]+)|cases\/([A-Za-z0-9][A-Za-z0-9_.\-]{0,127}))\/obs\/(obs-[0-9]{4,})\//.exec(rel);
     if (m && typeof runId === "string" && runId.startsWith("suite-")) {
-      return "/api/runs/" + encodeURIComponent(runId) + "/obs/" + encodeURIComponent(m[2]) +
-        "/screen?child=" + encodeURIComponent(m[1]) + "&token=" + encodeURIComponent(TOKEN);
+      const child = m[1] || m[2];
+      return "/api/runs/" + encodeURIComponent(runId) + "/obs/" + encodeURIComponent(m[3]) +
+        "/screen?child=" + encodeURIComponent(child) + "&token=" + encodeURIComponent(TOKEN);
     }
     if (typeof entry.obs_id === "string" && /^obs-[0-9]{4,}$/.test(entry.obs_id)) {
       return "/api/runs/" + encodeURIComponent(runId) + "/obs/" + encodeURIComponent(entry.obs_id) +
