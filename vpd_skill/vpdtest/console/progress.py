@@ -30,8 +30,13 @@ KINDS = {"run": "用例", "suite": "用例集", "explore": "探索", "session": 
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,120}$")
 _EVENT_ID_RE = re.compile(r"^([0-9a-f]{64})\.json$")
 _IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+_SAFE_SUITE_CHILD_DIR_RE = re.compile(r"^[0-9]{2,}_[A-Za-z0-9_.\-]{1,120}$")
 _SUITE_SHOT_RE = re.compile(
     r"^(run-[A-Za-z0-9_.\-]+)/obs/(obs-[0-9]{4,})/([A-Za-z0-9_.\-]+\.(?:png|jpe?g|webp))$",
+    re.IGNORECASE,
+)
+_NESTED_SUITE_SHOT_RE = re.compile(
+    r"^cases/([0-9]{2,}_[A-Za-z0-9_.\-]{1,120})/obs/(obs-[0-9]{4,})/([A-Za-z0-9_.\-]+\.(?:png|jpe?g|webp))$",
     re.IGNORECASE,
 )
 _DIAG_REQUIRED_FIELDS = {
@@ -65,7 +70,23 @@ def valid_id(run_id: str) -> bool:
     return bool(run_id and _ID_RE.fullmatch(run_id) and ".." not in run_id)
 
 
+def _parse_nested_suite_child_id(run_id: str) -> tuple[str, str] | None:
+    if not isinstance(run_id, str) or "\\" in run_id:
+        return None
+    parts = run_id.split("/")
+    if len(parts) != 3 or parts[1] != "cases":
+        return None
+    suite_id, _, child = parts
+    if not valid_id(suite_id) or not suite_id.startswith("suite-"):
+        return None
+    if not _SAFE_SUITE_CHILD_DIR_RE.fullmatch(child) or ".." in child:
+        return None
+    return suite_id, child
+
+
 def _kind(run_id: str) -> str:
+    if _parse_nested_suite_child_id(run_id) is not None:
+        return "run"
     return run_id.split("-", 1)[0]
 
 
@@ -436,7 +457,12 @@ def summarize(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
 def _collect(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
              *, include_detail: bool = False, tail: int = 60, verify: str = "delta") -> dict:
     """每个来源只取一次观察供摘要和详情共用；不承诺跨文件原子性。"""
-    run_id = run_dir.name
+    if (run_dir.parent.name == "cases"
+            and valid_id(run_dir.parent.parent.name)
+            and run_dir.parent.parent.name.startswith("suite-")):
+        run_id = f"{run_dir.parent.parent.name}/cases/{run_dir.name}"
+    else:
+        run_id = run_dir.name
     unreadable = False
     ev_path: Path | None = None
     try:
@@ -598,7 +624,7 @@ def _step_detail(step: dict) -> dict:
 
 
 def _safe_run_dir(runs_dir: Path, run_id: str, *, allow_stat_error: bool = False) -> Path | None:
-    if not valid_id(run_id):
+    if not valid_id(run_id) and _parse_nested_suite_child_id(run_id) is None:
         return None
     try:
         run_dir = safe_rel_evidence_path(Path(runs_dir), run_id)
@@ -789,10 +815,13 @@ def _keypoint_entries(run_dir: Path, kind: str) -> list[dict]:
 def read_keypoint_screen(runs_dir: Path, run_id: str, obs_id: str,
                          *, child_run_id: str | None = None) -> tuple[int, bytes | None, str]:
     """Serve only key-point verdict_evidence / diagnostic last_evidence screenshots with strict path guards."""
-    if not valid_id(run_id) or observation_number(obs_id) is None:
+    if (not valid_id(run_id) and _parse_nested_suite_child_id(run_id) is None) or observation_number(obs_id) is None:
         return 404, None, "无效的运行或观测标识"
-    if child_run_id is not None and (not valid_id(child_run_id) or not child_run_id.startswith("run-")):
-        return 400, None, "无效的 child 参数"
+    if child_run_id is not None:
+        valid_legacy = valid_id(child_run_id) and child_run_id.startswith("run-")
+        valid_nested = bool(_SAFE_SUITE_CHILD_DIR_RE.fullmatch(child_run_id)) and ".." not in child_run_id
+        if not (valid_legacy or valid_nested):
+            return 400, None, "无效的 child 参数"
     runs_dir = Path(runs_dir)
     run_dir = _safe_run_dir(runs_dir, run_id)
     if run_dir is None:
@@ -827,6 +856,19 @@ def read_keypoint_screen(runs_dir: Path, run_id: str, obs_id: str,
                 if not mime:
                     continue
                 target = safe_rel_evidence_path(runs_dir, raw_inner)
+            elif kind == "suite" and norm.startswith("cases/"):
+                match = _NESTED_SUITE_SHOT_RE.fullmatch(norm)
+                if not match:
+                    continue
+                child_id, path_obs, filename = match.groups()
+                if ".." in child_id or path_obs != obs_id:
+                    continue
+                if child_run_id is not None and child_id != child_run_id:
+                    continue
+                mime = _IMAGE_MIME.get(Path(filename).suffix.lower())
+                if not mime:
+                    continue
+                target = safe_rel_evidence_path(run_dir, norm)
             else:
                 if child_run_id is not None:
                     continue

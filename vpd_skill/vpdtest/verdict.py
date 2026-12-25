@@ -124,8 +124,13 @@ def _step_findings(steps, knowledge, inapplicable_cancelled=frozenset()):
                 finding = {"result": "failed", "attribution": "product", "reason": step["reason"],
                            "oracle": oracle, "mode": step.get("final_status")}
             else:
-                finding = {"result": "pending", "attribution": "requirement_unclear", "oracle": oracle,
-                           "reason": f"{step['reason']}；{oracle['reason']}"}
+                oracle_reason = oracle.get("reason") or "无已确认产品规则"
+                finding = {
+                    "result": "pending",
+                    "attribution": "requirement_unclear",
+                    "oracle": oracle,
+                    "reason": f"{step['reason']}；动作已下发但无已确认产品规则，保守判待确认（{oracle_reason}）",
+                }
         else:
             finding = {"result": "blocked", "attribution": step.get("attribution", "tool"),
                        "reason": step.get("reason"), "mode": step.get("final_status")}

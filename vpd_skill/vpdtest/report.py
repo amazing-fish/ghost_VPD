@@ -15,7 +15,7 @@ from .report_model import (
     clean_str,
     compact_json,
     safe_rel_href,
-    safe_sibling_report_href,
+    safe_suite_child_report_href,
 )
 
 __all__ = [
@@ -464,9 +464,9 @@ def render_exploration(exp: dict) -> str:
     return "\n".join(out)
 
 
-def _suite_sibling_links_md(run_id: str) -> str:
-    m_href = safe_sibling_report_href(run_id, "report.md")
-    h_href = safe_sibling_report_href(run_id, "report.html")
+def _suite_sibling_links_md(run_id: str, run_rel: str = "") -> str:
+    m_href = safe_suite_child_report_href(run_id, "report.md", run_rel=run_rel or None)
+    h_href = safe_suite_child_report_href(run_id, "report.html", run_rel=run_rel or None)
     if m_href and h_href:
         return f"[MD]({m_href}) / [HTML]({h_href})"
     return "—"
@@ -500,12 +500,14 @@ def render_suite(summary: dict) -> str:
     ]
     for idx, row in enumerate(m["results"], 1):
         rid = row["run_id"]
+        run_rel = row.get("run_rel") or ""
         lead = row["lead_evidence"]
         if lead and lead.get("screenshot_status") == "ok" and lead.get("screenshot"):
             rel_shot = safe_rel_href(lead["screenshot"])
-            base_link = safe_sibling_report_href(rid, "report.md") if rid else None
+            base_link = safe_suite_child_report_href(rid, "report.md", run_rel=run_rel or None) if (rid or run_rel) else None
             if rel_shot and base_link:
-                shot_cell = f"[{_esc(lead.get('obs_id') or 'screen.png')}](../{rid}/{rel_shot})"
+                shot_prefix = base_link.rsplit("/", 1)[0]
+                shot_cell = f"[{_esc(lead.get('obs_id') or 'screen.png')}]({shot_prefix}/{rel_shot})"
             else:
                 shot_cell = _esc(lead.get("obs_id") or "screen.png")
         elif lead:
@@ -514,7 +516,7 @@ def render_suite(summary: dict) -> str:
             shot_cell = "—"
         dms = row["duration_ms"]
         dur_cell = f"{dms / 1000:.2f}s" if isinstance(dms, (int, float)) else "—"
-        rep_links = _suite_sibling_links_md(rid) if rid else "—"
+        rep_links = _suite_sibling_links_md(rid, run_rel) if (rid or run_rel) else "—"
         out.append(
             f"| {idx} | `{_esc(row['case'])}` | `{_esc(row['device'] or '—')}` "
             f"| **{_esc(row['verdict_label'])}** "
@@ -558,7 +560,7 @@ def render_suite(summary: dict) -> str:
         ]
         for item in m["deferred_handovers"]:
             rid = item["run_id"]
-            links = _suite_sibling_links_md(rid) if rid else "—"
+            links = _suite_sibling_links_md(rid, item.get("run_rel") or "") if (rid or item.get("run_rel")) else "—"
             out.append(
                 f"| `{_esc(item['case'])}` | `{_esc(item['device'] or '—')}` | `{_esc(rid or '—')}` "
                 f"| `{_esc(item['verdict'])}` | `{_esc(item['reason_code'] or '—')}` "

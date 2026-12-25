@@ -1,6 +1,6 @@
 {
   "id": "TC-QK-230",
-  "version": 8,
+  "version": 9,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "乾崑 VPD 搜索已收藏车位与路点（原表「搜索收藏信息」L0）",
@@ -40,10 +40,13 @@
       "id": "S_OPEN_SPOT_PANEL",
       "action": "tap",
       "target": "qk_home_fav_first_spot_panel_btn",
-      "expect_text": "添加标签",
+      "expect_text": "编辑",
       "timeout_s": 10,
       "critical": true,
-      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板"
+      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板",
+      "oracle_refs": [
+        "K-QK-FAV-001"
+      ]
     },
     {
       "id": "R_SPOT_NAME",
@@ -126,10 +129,13 @@
       "id": "S_OPEN_WP_PANEL",
       "action": "tap",
       "target": "qk_home_fav_first_waypoint_panel_btn",
-      "expect_text": "添加标签",
+      "expect_text": "编辑",
       "timeout_s": 10,
       "critical": true,
-      "desc": "打开首页收藏区首个路点卡片同 GridItem 内的冒号信息面板（2.0.5.200 实测含「添加标签」，无「编辑」）"
+      "desc": "打开首页收藏区首个路点卡片同 GridItem 内的冒号信息面板（依据已确认规则 K-QK-FAV-001，须出现「编辑」入口）",
+      "oracle_refs": [
+        "K-QK-FAV-001"
+      ]
     },
     {
       "id": "R_WP_FLOOR",
@@ -330,6 +336,16 @@
       "steps": [
         "S7"
       ]
+    },
+    {
+      "id": "K-QK-FAV-001",
+      "use": "已确认产品规则：点击 VPD 首页收藏区冒号信息入口须打开含「编辑」入口的可编辑信息面板，不得无响应或退化为未收藏 POI 面板。",
+      "applicability": "applies",
+      "rationale": "2026-12-25 维护者在 HOP-AL00 (qiankun_hm 2.0.5.200) 真机复核签字确认；绑定后该步失败将明确归为 failed/product。",
+      "steps": [
+        "S_OPEN_SPOT_PANEL",
+        "S_OPEN_WP_PANEL"
+      ]
     }
   ],
   "sources": [
@@ -414,6 +430,11 @@
       "ts": "2026-12-25T06:12:00Z",
       "to": "regression",
       "why": "v0.4.3 按 2.0.5.200 真机 obs-0043/obs-0047 校准（v8）：路点名称改为点开面板前在首页收藏卡片读回（qk_home_fav_first_waypoint_name），S_OPEN_WP_PANEL 后置文本由「编辑」改为实测「添加标签」，R_WP_FLOOR 兼容「L1层-电梯附近」标题格式。"
+    },
+    {
+      "ts": "2026-12-25T07:11:21Z",
+      "to": "regression",
+      "why": "v0.4.4 回退 v8 将 S_OPEN_WP_PANEL 误放宽为「添加标签」的兼容规避，S_OPEN_SPOT_PANEL 与 S_OPEN_WP_PANEL 统一要求「编辑」并绑定维护者已确认产品规则 K-QK-FAV-001（命中退化缺陷时明确判 failed/product）。"
     }
   ],
   "origin": {

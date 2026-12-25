@@ -195,7 +195,7 @@ def test_spot_scope_uses_read_bound_identity_and_passes_lint(ws):
     case = ws.load_case(CASE)
     # 本用例的 status 会随真机重放推进（candidate → replay_verified → regression），
     # 这里只锁“成熟度不倒退到 draft”，不锁具体阶段。
-    assert case["version"] == 2 and case["status"] in ("candidate", "replay_verified", "regression")
+    assert case["version"] == 3 and case["status"] in ("candidate", "replay_verified", "regression")
     assert case["test_data"] == {} and case["test_data_none"] is True
     app, knowledge = ws.app(case["app"]), KnowledgeStore(ws.root)
     assert lint(case, app, knowledge, ws.policy()) == []

@@ -557,7 +557,7 @@ def test_page_html_workbench_has_no_unsafe_dom_external_urls_or_iframe():
     assert 'id="p-handoffs"' in page and 'id="handoffs-tray"' in page and 'id="workbench"' in page
     assert 'id="wb-lightbox"' in page and 'rel: "noopener noreferrer"' in page and "verify=full" in page
     assert len(re.findall(r'nonce="\{\{NONCE\}\}"', page)) >= 4
-    assert "child=" in page and "read_errors" in page and r"/^\.\.\/(run-[A-Za-z0-9_.\-]+)\/obs\/(obs-[0-9]{4,})\//.exec" in page
+    assert "child=" in page and "read_errors" in page and r"/^(?:\.\.\/(run-[A-Za-z0-9_.\-]+)|cases\/([A-Za-z0-9][A-Za-z0-9_.\-]{0,127}))\/obs\/(obs-[0-9]{4,})\//.exec" in page
 
 
 def test_review_regressions_view_schema_errors_symlinks_and_valid_id(tmp_path):

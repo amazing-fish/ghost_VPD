@@ -307,7 +307,7 @@ def test_issue_390_isolated_launch_failure_runs_remaining_case_and_exits_2(tmp_p
 
     handoffs = out["human_handoffs"]
     assert len(handoffs) == 1
-    assert handoffs[0]["source"] == {"record": "run-hm-s01"}
+    assert handoffs[0]["source"] == {"record": f"{out['suite_run']}/cases/01_TC-HM-S01"}
     assert "registration" not in handoffs[0]
 
     md_text = Path(out["report"]).read_text(encoding="utf-8")
@@ -352,7 +352,10 @@ def test_consecutive_breaker_trips_resets_and_ignores_ordinary_blocked(tmp_path,
     assert [r["case"] for r in out_a["results"]] == ["C1", "C2"]
     assert out_a["not_run"] == [{"case": "C3", "device": None}]
     sources_a = [h["source"] for h in out_a["human_handoffs"]]
-    assert sources_a == [{"record": "r1"}, {"record": "r2"}]
+    assert sources_a == [
+        {"record": f"{out_a['suite_run']}/cases/01_C1"},
+        {"record": f"{out_a['suite_run']}/cases/02_C2"},
+    ]
 
     # Case B: [isolated, passed, isolated, healthy] -> resets on passed
     ws_b = _suite_ws(tmp_path / "b", ["C1", "C2", "C3", "C4"], default_device="hdc:dev1")
@@ -388,7 +391,7 @@ def test_consecutive_breaker_trips_resets_and_ignores_ordinary_blocked(tmp_path,
     assert code_d == 2
     assert out_d["completed"] is False
     assert out_d["not_run"] == [{"case": "C3", "device": None}]
-    assert out_d["human_handoffs"] == [{"event_id": out_d["human_handoffs"][0]["event_id"], "source": {"record": "rd2"}}]
+    assert out_d["human_handoffs"] == [{"event_id": out_d["human_handoffs"][0]["event_id"], "source": {"record": f"{out_d['suite_run']}/cases/02_C2"}}]
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +417,7 @@ def test_multidevice_offline_and_global_tool_streak(tmp_path, monkeypatch):
     assert calls1 == [("hdc:off", "C1"), ("hdc:ok", "C1"), ("hdc:ok", "C2")]
     assert out1["not_run"] == [{"case": "C2", "device": "hdc:off"}]
     assert [d["device"] for d in out1["halted_devices"]] == ["hdc:off"]
-    assert out1["human_handoffs"][0]["source"] == {"record": "r-hdc:off-C1"}
+    assert out1["human_handoffs"][0]["source"] == {"record": f"{out1['suite_run']}/cases/01_C1_d1"}
 
     # [dev_a (ok, tool_err), dev_b (tool_err, healthy)] -> consecutive global_tool_streak == 2 trips fatal_suite
     ws2 = _suite_ws(tmp_path / "m2", ["C1", "C2"])
