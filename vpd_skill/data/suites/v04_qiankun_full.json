@@ -1,0 +1,28 @@
+{
+  "id": "v04_qiankun_full",
+  "track": "business",
+  "role": "business_vpd_core",
+  "desc": "v0.4.1 乾崑 APP 全量非控车正式回归套件（全部 20 条已晋级乾崑业务回归用例：14 条日常回归 + 5 条楼层/车位/POI 参数化 Wave 1 回归 TC-QK-251/255/256/257/258 + 1 条收藏车位/路点回归 TC-QK-230；无硬编码车辆或园区，通过 --data 注入车辆尾号与当前园区运行参数）。",
+  "cases": [
+    "TC-QK-240",
+    "TC-QK-241",
+    "TC-QK-243",
+    "TC-QK-244",
+    "TC-QK-245",
+    "TC-QK-246",
+    "TC-QK-247",
+    "TC-QK-248",
+    "TC-QK-249",
+    "TC-QK-250",
+    "TC-QK-252",
+    "TC-QK-253",
+    "TC-QK-254",
+    "TC-QK-230-SPOT-NAME",
+    "TC-QK-251",
+    "TC-QK-255",
+    "TC-QK-256",
+    "TC-QK-257",
+    "TC-QK-258",
+    "TC-QK-230"
+  ]
+}
