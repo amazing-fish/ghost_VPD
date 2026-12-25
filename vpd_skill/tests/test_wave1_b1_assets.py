@@ -548,3 +548,154 @@ def test_tc_qk_250_accepts_overview_btn_both_toggle_states_and_fails_when_absent
             assert a5["result"] == "pass"
         else:
             assert a5["result"] == "fail"
+
+
+def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
+    import re
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    app = ws.app("qiankun_hm")
+    case = ws.load_case("TC-QK-230")
+    steps = {s["id"]: s for s in case["steps"]}
+    assert steps["S_OPEN_WP_PANEL"]["expect_text"] == "添加标签"
+
+    # Real 2.0.5.200 obs-0043 home favorites grid structure
+    obs0043 = UiTree(expand({
+        "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1828, 2584],
+        "children": [
+            {"t": "GridItem", "b": [55, 1867, 914, 1965], "children": [
+                {"t": "Row", "click": True, "b": [77, 1890, 848, 1942], "children": [
+                    {"t": "Text", "text": "4号车位", "b": [121, 1890, 260, 1942]},
+                    {"t": "Row", "b": [271, 1892, 347, 1941], "children": [
+                        {"t": "Text", "text": "默认", "b": [276, 1897, 342, 1936]},
+                    ]},
+                ]},
+                {"t": "Column", "click": True, "b": [848, 1883, 914, 1949], "children": [
+                    {"t": "Text", "text": ":", "b": [875, 1887, 888, 1945]},
+                ]},
+            ]},
+            {"t": "GridItem", "b": [914, 1867, 1773, 1985], "children": [
+                {"t": "Row", "click": True, "b": [939, 1883, 1771, 1979], "children": [
+                    {"t": "Text", "text": "默认上车点", "b": [983, 1883, 1176, 1935]},
+                    {"t": "Text", "text": "点击道路去设置", "b": [983, 1935, 1771, 1979]},
+                ]},
+            ]},
+            {"t": "GridItem", "b": [55, 1995, 914, 2093], "children": [
+                {"t": "Row", "click": True, "b": [77, 2018, 848, 2070], "children": [
+                    {"t": "Flex", "b": [121, 2018, 849, 2070], "children": [
+                        {"t": "Text", "text": "1号停车点", "b": [121, 2018, 298, 2070]},
+                    ]},
+                    {"t": "Row", "b": [309, 2020, 385, 2069], "children": [
+                        {"t": "Text", "text": "默认", "b": [314, 2025, 380, 2064]},
+                    ]},
+                ]},
+                {"t": "Column", "click": True, "b": [848, 2011, 914, 2077], "children": [
+                    {"t": "Text", "text": ":", "b": [875, 2015, 888, 2073]},
+                ]},
+            ]},
+            {"t": "GridItem", "b": [914, 1995, 1773, 2093], "children": [
+                {"t": "Row", "click": True, "b": [939, 2018, 1707, 2070], "children": [
+                    {"t": "Text", "text": "1号停车点", "b": [983, 2018, 1160, 2070]},
+                ]},
+                {"t": "Column", "click": True, "b": [1707, 2011, 1773, 2077], "children": [
+                    {"t": "Text", "text": ":", "b": [1734, 2015, 1747, 2073]},
+                ]},
+            ]},
+        ],
+    }))
+    wp_name_loc = resolve("qk_home_fav_first_waypoint_name", app.targets["qk_home_fav_first_waypoint_name"], obs0043, None, app.dir)
+    assert wp_name_loc["status"] == "found", wp_name_loc
+    wp_name_node = next(a for a in wp_name_loc["attempts"] if a["status"] == "found")["node"]
+    assert wp_name_node["text"] == "1号停车点", wp_name_loc
+    wp_btn_loc = resolve("qk_home_fav_first_waypoint_panel_btn", app.targets["qk_home_fav_first_waypoint_panel_btn"], obs0043, None, app.dir)
+    assert wp_btn_loc["status"] == "found", wp_btn_loc
+    assert wp_btn_loc["bounds"] == [848, 2011, 914, 2077], wp_btn_loc
+
+    # Real 2.0.5.200 obs-0047 waypoint panel (no "编辑", title "L1层-电梯附近")
+    obs0047 = UiTree(expand({
+        "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1828, 2584],
+        "children": [
+            {"t": "Row", "click": True, "b": [55, 1372, 154, 1471], "children": [
+                {"t": "Text", "text": "L1", "b": [70, 1400, 140, 1445]},
+            ]},
+            {"t": "Row", "click": True, "b": [55, 1482, 154, 1581], "children": [
+                {"t": "Text", "text": "B1", "b": [70, 1510, 140, 1555]},
+            ]},
+            {"t": "Column", "b": [44, 1752, 1784, 1934], "children": [
+                {"t": "Text", "text": "L1层-电梯附近", "b": [93, 1811, 386, 1869]},
+            ]},
+            {"t": "Text", "text": "添加标签", "b": [44, 1978, 199, 2023]},
+            {"t": "Text", "text": "电梯口", "b": [117, 2083, 233, 2128]},
+            {"t": "Text", "text": "楼梯口", "b": [346, 2083, 462, 2128]},
+            {"t": "Text", "text": "收藏", "b": [44, 2273, 110, 2312]},
+            {"t": "Text", "text": "发送到车", "b": [143, 2274, 275, 2313]},
+            {"t": "Button", "click": True, "b": [308, 2207, 1784, 2317], "children": [
+                {"t": "Text", "text": "查看路线", "b": [958, 2233, 1134, 2291]},
+            ]},
+        ],
+    }))
+    floor_loc = resolve("qk_waypoint_panel_floor", app.targets["qk_waypoint_panel_floor"], obs0047, None, app.dir)
+    assert floor_loc["status"] == "found", floor_loc
+    floor_node = next(a for a in floor_loc["attempts"] if a["status"] == "found")["node"]
+    assert floor_node["text"] == "L1层-电梯附近", floor_loc
+    m = re.search(steps["R_WP_FLOOR"]["pattern"], floor_node["text"])
+    assert m and m.group(1) == "L1"
+
+
+def test_monitor_until_not_text_waits_past_loading_overlay(monkeypatch):
+    from types import SimpleNamespace
+    from vpdtest.execute import Executor
+
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    app = ws.app("qiankun_hm")
+    polls = [
+        ["4号车位", "开始", "路线规划中，请稍后…", "系统功能启动中4%", "正在加载..."],
+        ["4号车位", "开始", "距离 120m"],
+    ]
+    idx = {"i": 0}
+    now = {"t": 0.0}
+
+    def fake_clock():
+        return now["t"]
+
+    def fake_sleep(secs):
+        now["t"] += secs
+
+    def fake_observe(label, screenshot=True):
+        texts = polls[min(idx["i"], len(polls) - 1)]
+        idx["i"] += 1
+        obs = {
+            "obs_id": f"obs-{idx['i']:04d}",
+            "texts": texts,
+            "process_alive": True,
+            "page": {"state": "unknown", "interrupts": []},
+        }
+        return obs, None
+
+    monkeypatch.setattr(app.states, "environment_blocks", lambda *a, **k: [])
+    ctx = SimpleNamespace(
+        app=app,
+        policy=SimpleNamespace(max_monitor_s=60),
+        clock=fake_clock,
+        sleep=fake_sleep,
+        last_obs={"process_alive": True},
+        observe=fake_observe,
+        motion=SimpleNamespace(armed=False, elapsed=lambda: 0.0, breached_since=lambda mark: False),
+        store=SimpleNamespace(event=lambda *a, **k: None),
+    )
+    exe = Executor(ctx)
+    step = {
+        "id": "S5",
+        "action": "monitor",
+        "duration_s": 15,
+        "interval_s": 3,
+        "until_text": "开始|泊车代驾辅助暂不可用",
+        "until_not_text": "路线规划中|系统功能启动中|正在加载",
+    }
+    att = {}
+    res = exe._monitor(step, att)
+    assert res["status"] == "ok", res
+    assert idx["i"] == 2, f"expected monitor to wait past loading overlay on poll 1: {res}"
+    assert res["monitor"]["timeline"][0]["obs"] == "obs-0001"
+    assert res["monitor"]["timeline"][1]["obs"] == "obs-0002"
+    assert res["obs_after"] == "obs-0002"
+

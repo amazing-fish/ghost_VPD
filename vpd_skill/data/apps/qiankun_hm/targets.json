@@ -1703,6 +1703,24 @@
         }
       ]
     },
+    "qk_home_fav_first_waypoint_name": {
+      "desc": "VPD 首页收藏区首个路点卡片中的完整路点名称（只读，读回后再点开冒号面板读楼层）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "((//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"上车点\" or @text=\"下车点\"] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[1]//Row[@clickable=\"true\"]//Text[not(@text=\":\") and not(@text=\"默认\") and not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.3 校准：优先从首页上车点/下车点收藏卡片读回名称"
+        },
+        {
+          "kind": "xpath",
+          "value": "((//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[contains(@text,\"上车点\") or contains(@text,\"下车点\") or contains(@text,\"停车点\") or contains(@text,\"电梯\")] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[1]//Row[@clickable=\"true\"]//Text[not(@text=\":\") and not(@text=\"默认\") and not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.3 校准（2.0.5.200 obs-0043）：从首页收藏路点卡片（如 1号停车点 + 默认 + :）读回名称，排除「默认」角标与冒号"
+        }
+      ]
+    },
     "qk_waypoint_panel_floor": {
       "desc": "收藏路点信息面板中的所属楼层（只读）",
       "side_effect": "read_only",
@@ -1718,6 +1736,11 @@
           "kind": "xpath",
           "value": "(//Row[Column[Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]] and Column[Text[@text=\"编辑\"]]]/Column[1]/Text[position()>1 and (contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\")][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
           "source": "v0.4.2 自发现：兼容路点信息面板楼层直接挂在 Column[1] 下的布局"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"VPD_HOME_VIEW\"][.//Text[@text=\"添加标签\"] and (.//Text[@text=\"查看路线\"] or .//Text[@text=\"发送到车\"])]//Text[contains(@text,\"层\")][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.3 校准（2.0.5.200 obs-0047）：路点面板含添加标签/查看路线/发送到车且无「编辑」，从标题（如 L1层-电梯附近）提取楼层"
         }
       ]
     }

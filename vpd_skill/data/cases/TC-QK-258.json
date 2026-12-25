@@ -1,6 +1,6 @@
 {
   "id": "TC-QK-258",
-  "version": 2,
+  "version": 3,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-06 L0)：搜索结果右侧点击「路线/去这里」直接算路（免控车参数化）",
@@ -105,7 +105,8 @@
       "watch": {
         "result": "开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败"
       },
-      "desc": "等待直接算路结果卡片终态（兼容健康车与故障车，严禁点击开始）"
+      "desc": "等待直接算路结果卡片终态（排除规划/启动/加载中间态，兼容健康车与故障车，严禁点击开始）",
+      "until_not_text": "路线规划中|系统功能启动中|正在加载"
     }
   ],
   "assertions": [
@@ -239,6 +240,11 @@
       "ts": "2026-12-25T04:10:00Z",
       "to": "regression",
       "why": "v0.4.2 自发现重构：移除手工 spot_query / spot_title / poi_id 运行参数，新增 R_NAME 并在 S4 通过 qk_search_route_btn_by_name 安全注入 target_params，仅保留 vin_tail。"
+    },
+    {
+      "ts": "2026-12-25T06:12:00Z",
+      "to": "regression",
+      "why": "v0.4.3 按 2.0.5.200 真机 obs-0039 校准（v3）：S5 monitor 新增 until_not_text 排除「路线规划中|系统功能启动中|正在加载」，避免在 4% 启动中间态提前命中「开始」而结束监视。"
     }
   ],
   "replays": [

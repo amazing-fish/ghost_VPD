@@ -1,6 +1,6 @@
 {
   "id": "TC-QK-230",
-  "version": 7,
+  "version": 8,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "乾崑 VPD 搜索已收藏车位与路点（原表「搜索收藏信息」L0）",
@@ -113,34 +113,34 @@
       "desc": "先观察当前状态：若 S8 已返回 VPD 首页，直接完成，不再下发 Back；若仍在搜索页，复用既有 qk_vpd_home recipe 冷启动重返首页并独立核验终态（不登出、不切车、不点路线）"
     },
     {
-      "id": "S_OPEN_WP_PANEL",
-      "action": "tap",
-      "target": "qk_home_fav_first_waypoint_panel_btn",
-      "expect_text": "编辑",
-      "timeout_s": 10,
-      "critical": true,
-      "desc": "打开首页收藏区首个路点卡片同 GridItem 内的冒号信息面板"
-    },
-    {
       "id": "R_WP_NAME",
       "action": "read",
-      "target": "qk_waypoint_panel_name",
+      "target": "qk_home_fav_first_waypoint_name",
       "read_scope": "self",
       "measure": "fav_waypoint_name",
       "timeout_s": 10,
       "critical": true,
-      "desc": "从独立路点信息面板读回完整路点名称"
+      "desc": "从 VPD 首页收藏区首个路点卡片读回完整路点名称"
+    },
+    {
+      "id": "S_OPEN_WP_PANEL",
+      "action": "tap",
+      "target": "qk_home_fav_first_waypoint_panel_btn",
+      "expect_text": "添加标签",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "打开首页收藏区首个路点卡片同 GridItem 内的冒号信息面板（2.0.5.200 实测含「添加标签」，无「编辑」）"
     },
     {
       "id": "R_WP_FLOOR",
       "action": "read",
       "target": "qk_waypoint_panel_floor",
       "read_scope": "self",
-      "pattern": "^([A-Za-z0-9]+)(?:层)?$",
+      "pattern": "^([A-Za-z0-9]+)(?:层)?(?:-.*)?$",
       "measure": "fav_waypoint_floor",
       "timeout_s": 10,
       "critical": true,
-      "desc": "从独立路点信息面板读回所属楼层并归一化（L1层 -> L1）"
+      "desc": "从独立路点信息面板读回所属楼层并归一化（L1层-电梯附近 / L1层 / B1 -> L1 / B1）"
     },
     {
       "id": "S_CLOSE_WP_PANEL",
@@ -409,6 +409,11 @@
       "ts": "2026-12-25T04:10:00Z",
       "to": "regression",
       "why": "v0.4.2 自发现重构（v7）：移除手工 fav_spot / fav_spot_floor / fav_waypoint / fav_waypoint_floor 运行参数，改为同轮从首页收藏车位与路点信息面板独立读回名称与楼层，并增加 vehicle_selection + vin_tail 传参。"
+    },
+    {
+      "ts": "2026-12-25T06:12:00Z",
+      "to": "regression",
+      "why": "v0.4.3 按 2.0.5.200 真机 obs-0043/obs-0047 校准（v8）：路点名称改为点开面板前在首页收藏卡片读回（qk_home_fav_first_waypoint_name），S_OPEN_WP_PANEL 后置文本由「编辑」改为实测「添加标签」，R_WP_FLOOR 兼容「L1层-电梯附近」标题格式。"
     }
   ],
   "origin": {
