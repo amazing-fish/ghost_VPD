@@ -1,38 +1,31 @@
 {
   "id": "TC-QK-230",
-  "version": 6,
+  "version": 7,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "乾崑 VPD 搜索已收藏车位与路点（原表「搜索收藏信息」L0）",
-  "purpose": "OneBox 第 59 行按收藏名称搜索，经 2026-12-08 维护者 DEC-230 方案 A 裁定：严格保留同行容器 qk_search_name_result_row 绑定（禁止放宽为整页匹配），不得从被测搜索结果反填 PR01；收藏名称与楼层由本轮首页/基线独立读回并通过 --data 传入，按同一观测的实际查询、同行独立楼层与「路线」入口核对身份；已确认判据 K-QK-TC-059。",
+  "purpose": "OneBox 第 59 行按收藏名称搜索，经 2026-12-08 维护者 DEC-230 方案 A 裁定：严格保留同行容器 qk_search_name_result_row 绑定（禁止放宽为整页匹配），不得从被测搜索结果反填 PR01；v0.4.2 起改为在同轮搜索前从 VPD 首页收藏车位与收藏路点冒号信息面板自发现名称与楼层，仅需 --data vin_tail=<后6位>；已确认判据 K-QK-TC-059。",
   "preconditions": [
-    "乾崑 APP 已登录（前置由 requires_capabilities vpd_ready 确保回到 VPD 首页，不遗留搜索浮层）",
+    "乾崑 APP 已登录（前置由 requires_capabilities vpd_ready 按 --data vin_tail 自动选车并回到 VPD 首页，不遗留搜索浮层）",
     "当前无进行中的 VPD 任务：VPD 首页出现「搜索车位号设为目的地」或「搜索」（有任务时是任务卡片页，搜索入口不可达）",
-    "VPD 园区图已加载：首页显示当前园区名与「泊车代驾 共 N 个」",
-    "DEC-230 方案 A 独立前置口径：本轮通过 VPD 首页/基线独立确认唯一重名无歧义的已收藏车位与已收藏停车点（名称与独立可读楼层），经 run --data 传入 fav_spot / fav_spot_floor / fav_waypoint / fav_waypoint_floor。严禁从被测搜索结果反填 PR01 等仅结果行可见字段；缺任一值在设备创建前停止。",
+    "VPD 园区图已加载：首页显示当前园区名与「泊车代驾 共 N 个」，且首页收藏区存在至少一条已收藏车位与一条已收藏路点",
+    "DEC-230 方案 A 独立前置口径：本轮在搜索前从 VPD 首页收藏车位与收藏路点冒号信息面板独立读回名称与楼层（不从被测搜索结果反填），仅需通过 --data vin_tail=<后6位> 传参。",
     "设备已解锁、亮屏、联网"
   ],
   "env_requirements": {},
   "test_data": {
-    "fav_spot": {
-      "runtime": true
-    },
-    "fav_spot_floor": {
-      "runtime": true
-    },
-    "fav_waypoint": {
-      "runtime": true
-    },
-    "fav_waypoint_floor": {
+    "vin_tail": {
       "runtime": true
     }
   },
   "authorizations": [
-    "vpd_entry"
+    "vpd_entry",
+    "vehicle_selection"
   ],
   "requires_capabilities": [
     {
-      "capability": "vpd_ready"
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
     }
   ],
   "steps": [
@@ -42,6 +35,44 @@
       "duration_s": 0,
       "expect_state": "qk_vpd_home",
       "desc": "前置 vpd_ready 就绪后留存 VPD 首页观察帧供 A3 裁决材料使用"
+    },
+    {
+      "id": "S_OPEN_SPOT_PANEL",
+      "action": "tap",
+      "target": "qk_home_fav_first_spot_panel_btn",
+      "expect_text": "添加标签",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板"
+    },
+    {
+      "id": "R_SPOT_NAME",
+      "action": "read",
+      "target": "qk_spot_panel_name",
+      "read_scope": "self",
+      "measure": "fav_spot_name",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从独立车位信息面板读回完整车位名称"
+    },
+    {
+      "id": "R_SPOT_FLOOR",
+      "action": "read",
+      "target": "qk_spot_panel_floor",
+      "read_scope": "self",
+      "pattern": "^([A-Za-z0-9]+)(?:层)?$",
+      "measure": "fav_spot_floor",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从独立车位信息面板读回所属楼层并归一化（L1层 -> L1）"
+    },
+    {
+      "id": "S_CLOSE_SPOT_PANEL",
+      "action": "back",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "关闭车位信息面板返回 VPD 首页"
     },
     {
       "id": "S5",
@@ -56,13 +87,13 @@
       "id": "S6",
       "action": "input",
       "target": "qk_search_input",
-      "text": "${var:fav_spot}",
+      "text": "${read:R_SPOT_NAME}",
       "clear": true,
       "require_empty_after_clear": true,
       "submit_enter": true,
       "timeout_s": 10,
       "critical": true,
-      "desc": "原步骤 2 之一：清理搜索框并观测为空后输入收藏车位名，随即 ENTER 提交检索（#377）"
+      "desc": "原步骤 2 之一：清理搜索框并观测为空后输入自发现收藏车位名，随即 ENTER 提交检索（#377）"
     },
     {
       "id": "S7",
@@ -82,6 +113,44 @@
       "desc": "先观察当前状态：若 S8 已返回 VPD 首页，直接完成，不再下发 Back；若仍在搜索页，复用既有 qk_vpd_home recipe 冷启动重返首页并独立核验终态（不登出、不切车、不点路线）"
     },
     {
+      "id": "S_OPEN_WP_PANEL",
+      "action": "tap",
+      "target": "qk_home_fav_first_waypoint_panel_btn",
+      "expect_text": "编辑",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "打开首页收藏区首个路点卡片同 GridItem 内的冒号信息面板"
+    },
+    {
+      "id": "R_WP_NAME",
+      "action": "read",
+      "target": "qk_waypoint_panel_name",
+      "read_scope": "self",
+      "measure": "fav_waypoint_name",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从独立路点信息面板读回完整路点名称"
+    },
+    {
+      "id": "R_WP_FLOOR",
+      "action": "read",
+      "target": "qk_waypoint_panel_floor",
+      "read_scope": "self",
+      "pattern": "^([A-Za-z0-9]+)(?:层)?$",
+      "measure": "fav_waypoint_floor",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从独立路点信息面板读回所属楼层并归一化（L1层 -> L1）"
+    },
+    {
+      "id": "S_CLOSE_WP_PANEL",
+      "action": "back",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "关闭路点信息面板返回 VPD 首页"
+    },
+    {
       "id": "S10",
       "action": "tap",
       "target": "qk_search_entry",
@@ -94,13 +163,13 @@
       "id": "S11",
       "action": "input",
       "target": "qk_search_input",
-      "text": "${var:fav_waypoint}",
+      "text": "${read:R_WP_NAME}",
       "clear": true,
       "require_empty_after_clear": true,
       "submit_enter": true,
       "timeout_s": 10,
       "critical": true,
-      "desc": "原步骤 2 之二：清理搜索框并观测为空后输入收藏路点名，随即 ENTER 提交检索（#377）"
+      "desc": "原步骤 2 之二：清理搜索框并观测为空后输入自发现收藏路点名，随即 ENTER 提交检索（#377）"
     },
     {
       "id": "S12",
@@ -128,14 +197,14 @@
       "oracle_refs": [
         "K-QK-TC-059"
       ],
-      "expected": "${var:fav_spot}",
+      "expected": "${read:R_SPOT_NAME}",
       "target": "qk_search_input"
     },
     {
       "id": "A1",
       "at": "S7",
       "type": "text_present",
-      "text": "${var:fav_spot_floor}",
+      "text": "${read:R_SPOT_FLOOR}层",
       "exact": true,
       "desc": "DEC-230 方案 A：同一名称唯一结果行（qk_search_name_result_row）内须出现本轮基线独立确认的楼层，严禁删减同行范围绑定。",
       "oracle_refs": [
@@ -173,14 +242,14 @@
       "oracle_refs": [
         "K-QK-TC-059"
       ],
-      "expected": "${var:fav_waypoint}",
+      "expected": "${read:R_WP_NAME}",
       "target": "qk_search_input"
     },
     {
       "id": "A2",
       "at": "S12",
       "type": "text_present",
-      "text": "${var:fav_waypoint_floor}",
+      "text": "${read:R_WP_FLOOR}层",
       "exact": true,
       "desc": "DEC-230 方案 A：同一名称唯一结果行（qk_search_name_result_row）内须出现本轮基线独立确认的楼层，不得从搜索结果反填 PR01。",
       "oracle_refs": [
@@ -335,6 +404,11 @@
         "run-20261209-110153-785e"
       ],
       "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-25T04:10:00Z",
+      "to": "regression",
+      "why": "v0.4.2 自发现重构（v7）：移除手工 fav_spot / fav_spot_floor / fav_waypoint / fav_waypoint_floor 运行参数，改为同轮从首页收藏车位与路点信息面板独立读回名称与楼层，并增加 vehicle_selection + vin_tail 传参。"
     }
   ],
   "origin": {

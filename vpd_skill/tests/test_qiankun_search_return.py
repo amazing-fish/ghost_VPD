@@ -34,12 +34,21 @@ def test_230_reaches_second_search_without_backing_out_of_home(ws, tmp_path, mon
     monkeypatch.setattr(device, "key", key)
     case = ws.load_case("TC-QK-230")
     ctx = RunContext(ws, app, device, store, ExperienceStore(ws.root, app.id).overlay(), mode="agent")
+    ctx.read_case = case
     ctx.params = Params(case["test_data"], {}, store.run_id)
-    ctx.params.vars.update({"fav_waypoint": "合成回程目标"})
+    ctx.params.vars.update({"vin_tail": "000228"})
+    ctx.step_results["R_WP_NAME"] = {
+        "step_id": "R_WP_NAME",
+        "action": "read",
+        "outcome": "passed",
+        "final_obs": "obs-synthetic-wp",
+        "measurement": {"value": "合成回程目标"},
+        "read_binding": {"status": "available", "obs": "obs-synthetic-wp", "value": "合成回程目标"},
+    }
     executor = Executor(ctx)
     results = []
-    s8_idx = next(i for i, s in enumerate(case["steps"]) if s["id"] == "S8")
-    for step in case["steps"][s8_idx:]:
+    target_ids = ("S8", "S9", "S10", "S11", "S12")
+    for step in [s for s in case["steps"] if s["id"] in target_ids]:
         result = executor.run_step(step, case["id"])
         results.append(result)
         assert result["outcome"] == "passed", (step["id"], result)

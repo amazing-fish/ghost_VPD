@@ -291,29 +291,72 @@ def test_v04_qiankun_full_suite_schema_order_preflight_and_routing():
     case_mod.preflight_batch(ws, expected_cases)
     loaded = [ws.load_case(cid) for cid in expected_cases]
     assert len(loaded) == 20 and all(c["status"] == "regression" for c in loaded)
-    full_data = {
-        "vin_tail": "ABC123",
-        "target_floor": "B1",
-        "floor_query": "L1",
-        "spot_code_query": "001",
-        "spot_code_floor": "L1层",
-        "spot_query": "001",
-        "spot_title": "1号车位",
-        "poi_id": "poi_test_01",
-        "fav_spot": "1号车位",
-        "fav_spot_floor": "L1",
-        "fav_waypoint": "下车点",
-        "fav_waypoint_floor": "L1",
-    }
-    routed = runtime_data.prepare_suite(loaded, full_data, suite_id="v04_qiankun_full")
+    routed = runtime_data.prepare_suite(loaded, {"vin_tail": "ABC123"}, suite_id="v04_qiankun_full")
     assert set(routed) == set(expected_cases)
     assert routed["TC-QK-230-SPOT-NAME"] == {}
-    assert set(routed["TC-QK-230"]) == {"fav_spot", "fav_spot_floor", "fav_waypoint", "fav_waypoint_floor"}
-    assert set(routed["TC-QK-251"]) == {"vin_tail", "target_floor"}
-    assert set(routed["TC-QK-255"]) == {"vin_tail", "spot_code_query", "spot_code_floor"}
-    assert set(routed["TC-QK-256"]) == {"vin_tail", "floor_query"}
-    assert set(routed["TC-QK-257"]) == {"vin_tail", "spot_query", "spot_title", "poi_id"}
-    assert set(routed["TC-QK-258"]) == {"vin_tail", "spot_query", "spot_title", "poi_id"}
+    for cid in expected_cases:
+        if cid != "TC-QK-230-SPOT-NAME":
+            assert routed[cid] == {"vin_tail": "ABC123"}, (cid, routed[cid])
+
+
+def test_suite_isolates_partial_missing_data_without_aborting_ready_cases(ws, capsys, monkeypatch):
+    confirm(ws, "K-MOT-001", "K-MOT-002")
+    ready_case = copy.deepcopy(ws.load_case("TC-MOTOR-HM-001"))
+    ready_case["id"] = "TC-RT-READY"
+    ready_case["test_data"] = {"expect_label": {"runtime": True}}
+    ready_case.pop("test_data_none", None)
+    ready_case["steps"][-1]["expect_text"] = "${var:expect_label}"
+    write_json(ws.case_path("TC-RT-READY"), ready_case)
+
+    missing_case = copy.deepcopy(ws.load_case("TC-MOTOR-HM-001"))
+    missing_case["id"] = "TC-RT-MISSING"
+    missing_case["test_data"] = {"expect_label": {"runtime": True}, "extra_key": {"runtime": True}}
+    missing_case.pop("test_data_none", None)
+    missing_case["steps"][-1]["expect_text"] = "${var:expect_label}"
+    missing_case["assertions"] = [
+        {"id": "A_EXTRA", "at": missing_case["steps"][-1]["id"], "type": "text_present", "text": "${var:extra_key}", "exact": True}
+    ]
+    write_json(ws.case_path("TC-RT-MISSING"), missing_case)
+
+    write_json(ws.root / "suites" / "mixed_missing.json", {
+        "id": "mixed_missing",
+        "cases": ["TC-RT-MISSING", "TC-RT-READY", "TC-MOTOR-HM-002"],
+    })
+
+    # Partial missing key: ready & static cases run normally; missing case is isolated blocked/environment.
+    code, out = _run_cli(
+        ws, capsys, monkeypatch,
+        "suite", "mixed_missing",
+        "--device", world("motor_hm_base.json"),
+        "--data", "expect_label=爱车",
+    )
+    assert code == 0, out
+    assert out["completed"] is True
+    assert out["counts"]["blocked"] == 1
+    assert out["counts"]["passed"] == 2
+    by_case = {r["case"]: r for r in out["results"]}
+    assert by_case["TC-RT-MISSING"]["verdict"] == "blocked"
+    assert by_case["TC-RT-MISSING"]["attribution"] == "environment"
+    assert by_case["TC-RT-MISSING"]["product_failed"] is False
+    assert by_case["TC-RT-MISSING"]["run_id"] is None
+    assert "extra_key" in by_case["TC-RT-MISSING"]["reason"]
+    assert by_case["TC-RT-READY"]["verdict"] == "passed"
+    assert by_case["TC-MOTOR-HM-002"]["verdict"] == "passed"
+    assert out.get("action_required") is None
+
+    # All runtime cases missing required keys -> still fail closed (exit 3) before RunStore/device.
+    code_all, err_all = _run_cli(
+        ws, capsys, monkeypatch,
+        "suite", "mixed_missing",
+        "--device", world("motor_hm_base.json"),
+    )
+    assert code_all == 3 and err_all["error"] == "ValueError" and "expect_label" in err_all["message"]
+
+    # Invalid value on a provided key of an otherwise missing case -> still fail closed (exit 3).
+    with pytest.raises(ValueError, match="extra_key"):
+        runtime_data.prepare_suite_isolated(
+            [missing_case, ready_case], {"extra_key": "${bad}"}, suite_id="mixed_missing"
+        )
 
 
 # ---------------------------------------------------------------------------

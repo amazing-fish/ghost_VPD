@@ -14,34 +14,45 @@ def _replace(raw, mapping):
         _replace(child, mapping)
 
 
-FIXTURE = {"fav_spot": "1号车位", "fav_waypoint": "合成路点", "fav_spot_floor": "L1层", "fav_waypoint_floor": "B2层"}
+READ_FIXTURE = {
+    "${read:R_SPOT_NAME}": "1号车位",
+    "${read:R_SPOT_FLOOR}层": "L1层",
+    "${read:R_WP_NAME}": "合成路点",
+    "${read:R_WP_FLOOR}层": "B2层",
+}
 
 
 def _assertions(case, which, rule):
-    from vpdtest.runtime_data import bind_assertion
-    case = {**case, "assertions": [bind_assertion(a, FIXTURE) for a in case["assertions"]]}
     ids = [f"A{which}-state", f"A{which}-query", f"A{which}", f"A{which}-route"]
-    return [{**next(a for a in case["assertions"] if a["id"] == aid),
-             "at": "S3", "oracle_refs": [rule]} for aid in ids]
+    out = []
+    for aid in ids:
+        item = deepcopy(next(a for a in case["assertions"] if a["id"] == aid))
+        for field in ("text", "expected"):
+            if item.get(field) in READ_FIXTURE:
+                item[field] = READ_FIXTURE[item[field]]
+        item.update(at="S3", oracle_refs=[rule])
+        out.append(item)
+    return out
 
 
 def test_both_production_queries_are_bound_to_their_search_observation(ws):
     case = ws.load_case("TC-QK-230")
+    assert set(case["test_data"]) == {"vin_tail"}
     steps = {step["id"]: step for step in case["steps"]}
-    for i, data, floor_key, input_id, at in [
-        (1, "fav_spot", "fav_spot_floor", "S6", "S7"),
-        (2, "fav_waypoint", "fav_waypoint_floor", "S11", "S12"),
+    for i, name_ref, floor_ref, input_id, at in [
+        (1, "R_SPOT_NAME", "R_SPOT_FLOOR", "S6", "S7"),
+        (2, "R_WP_NAME", "R_WP_FLOOR", "S11", "S12"),
     ]:
         query = steps[input_id]
         assert query["action"] == "input" and query["target"] == "qk_search_input"
-        assert query["text"] == "${var:" + data + "}"
+        assert query["text"] == "${read:" + name_ref + "}"
         assert query["clear"] is True and query["require_empty_after_clear"] is True
         assert query["submit_enter"] is True
         assertions = {a["id"]: a for a in case["assertions"]}
         assert assertions[f"A{i}-state"]["state"] == "qk_spot_search"
-        assert assertions[f"A{i}-query"]["expected"] == "${var:" + data + "}"
+        assert assertions[f"A{i}-query"]["expected"] == "${read:" + name_ref + "}"
         assert assertions[f"A{i}-query"]["target"] == "qk_search_input"
-        assert assertions[f"A{i}"]["text"] == "${var:" + floor_key + "}"
+        assert assertions[f"A{i}"]["text"] == "${read:" + floor_ref + "}层"
         assert assertions[f"A{i}"]["within"] == "qk_search_name_result_row"
         assert assertions[f"A{i}-route"]["text"] == "路线"
         assert assertions[f"A{i}-route"]["within"] == "qk_search_name_result_row"

@@ -817,7 +817,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
     case_ids = [e["id"] if isinstance(e, dict) else e for e in suite["cases"]]
     case_mod.preflight_batch(ws, case_ids)  # 全成员先过闸，不能前几条已执行后才拒绝
     loaded_cases = [ws.load_case(cid) for cid in dict.fromkeys(case_ids)]
-    per_case_data = runtime_data.prepare_suite(loaded_cases, suite_data, suite_id=a.suite)
+    per_case_data, missing_data = runtime_data.prepare_suite_isolated(loaded_cases, suite_data, suite_id=a.suite)
     # 用例集进度写在自己的 events.jsonl（runs/suite-*），每条用例仍是独立的 run-* 目录
     t_suite_start = time.monotonic()
     started = now_iso()
@@ -849,6 +849,23 @@ def cmd_suite(ws: Workspace, a) -> dict:
             device_key = _dev_key(dev)
             if device_key in halted_devices:
                 not_run.append({"case": cid, "device": dev})
+                continue
+            if cid in missing_data:
+                sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
+                row = {
+                    "case": cid,
+                    "run_id": None,
+                    "device": dev or ws.config.get("device"),
+                    "verdict": "blocked",
+                    "product_verdict": "pending",
+                    "product_failed": False,
+                    "attribution": "environment",
+                    "reason": missing_data[cid],
+                    "action_required": None,
+                    "verdict_evidence": [],
+                }
+                sstore.event("case_done", case=cid, device=dev, run_id=None, verdict="blocked")
+                rows.append(row)
                 continue
             env = entry.get("env", {}) if isinstance(entry, dict) else {}
             sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)

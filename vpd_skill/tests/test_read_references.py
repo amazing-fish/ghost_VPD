@@ -401,3 +401,74 @@ def test_target_text_equals_rejects_forward_read_reference(condition_rig, monkey
     with pytest.raises(ValueError, match="read"):
         run_case(ws, case=case, device_spec=spec, propose=False)
 
+
+def _target_param_rig(condition_rig, value="B1"):
+    ws, case, spec = _rig(condition_rig, value=value)
+    targets_path = ws.root / "apps" / APP / "targets.json"
+    tdata = read_json(targets_path)
+    tdata["targets"]["pick_by_label"] = {
+        "side_effect": "read_only",
+        "forbid_tap": True,
+        "strategies": [{"kind": "xpath", "value": '//Text[@id="picked" and @text="${param:label}"]'}],
+    }
+    write_json(targets_path, tdata)
+    world_path = Path(spec.split(":", 1)[1])
+    wdata = read_json(world_path)
+    wdata["screens"]["dashboard"]["root"]["children"].append(
+        {"t": "Text", "id": "picked", "text": value, "b": [0, 260, 100, 320]}
+    )
+    write_json(world_path, wdata)
+    return ws, case, spec
+
+
+def test_target_params_consumes_safe_read_reference(condition_rig):
+    ws, case, spec = _target_param_rig(condition_rig, value="LBL99")
+    case["steps"] = [
+        case["steps"][0],
+        case["steps"][1],
+        {"id": "R2", "action": "read", "target": "pick_by_label",
+         "target_params": {"label": "${read:R1}"}, "read_scope": "self", "measure": "picked"},
+    ]
+    case["assertions"] = []
+    run = run_case(ws, case=case, device_spec=spec, propose=False)
+    assert run["steps"][2]["outcome"] == "passed", run["steps"][2]
+    assert run["steps"][2]["measurement"]["value"] == "LBL99"
+
+
+@pytest.mark.parametrize("bad_value", ['a"b', "a'b", "a[1]", "a\\b", "a<b>c", "${var:x}"])
+def test_target_params_rejects_unsafe_read_value_before_dispatch(condition_rig, bad_value):
+    ws, case, spec = _target_param_rig(condition_rig, value=bad_value)
+    case["steps"] = [
+        case["steps"][0],
+        case["steps"][1],
+        {"id": "R2", "action": "read", "target": "pick_by_label",
+         "target_params": {"label": "${read:R1}"}, "read_scope": "self", "measure": "picked"},
+    ]
+    case["assertions"] = []
+    run = run_case(ws, case=case, device_spec=spec, propose=False)
+    assert run["steps"][2]["outcome"] == "pending", run["steps"][2]
+    assert run["steps"][2]["final_status"] == "read_source_unsafe_param", run["steps"][2]
+    assert run["steps"][2]["attempts"] == []
+    assert _dispatch(run) == []
+
+
+def test_target_params_rejects_undeclared_param_or_inline_target(condition_rig, monkeypatch):
+    ws, case, spec = _target_param_rig(condition_rig, value="LBL99")
+    monkeypatch.setattr(ws, "device", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must preflight first")))
+    # Named target that does NOT declare ${param:unknown}
+    bad1 = {**case, "steps": [
+        case["steps"][0], case["steps"][1],
+        {"id": "R2", "action": "read", "target": "pick_by_label",
+         "target_params": {"unknown": "${read:R1}"}, "read_scope": "self"},
+    ]}
+    with pytest.raises(ValueError, match="param:unknown"):
+        run_case(ws, case=bad1, device_spec=spec, propose=False)
+    # Inline dict target with target_params
+    bad2 = {**case, "steps": [
+        case["steps"][0], case["steps"][1],
+        {"id": "R2", "action": "read",
+         "target": {"strategies": [{"kind": "xpath", "value": '//Text[@text="${param:label}"]'}]},
+         "target_params": {"label": "${read:R1}"}, "read_scope": "self"},
+    ]}
+    with pytest.raises(ValueError, match="read"):
+        run_case(ws, case=bad2, device_spec=spec, propose=False)

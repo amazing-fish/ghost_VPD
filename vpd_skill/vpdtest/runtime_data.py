@@ -163,12 +163,7 @@ def structure_issues(case, app):
     return issues
 
 
-def prepare(case, values=None):
-    """Validate before device creation. Values are declarations, not independent evidence."""
-    declared = declarations(case)
-    values = {} if values is None else values
-    if not isinstance(values, dict) or set(values) != set(declared):
-        raise ValueError("运行参数须完整且仅包含声明的字段：" + ", ".join(sorted(declared)))
+def _validate_values(case, values: dict) -> None:
     vin_keys = _runtime_keys_at_slots(case, _vin_tail_slots(case))
     poi_keys = _runtime_keys_at_slots(case, _poi_id_slots(case))
     xpath_keys = _runtime_keys_at_slots(case, _xpath_param_slots(case))
@@ -181,6 +176,15 @@ def prepare(case, values=None):
             raise ValueError(f"运行参数 {key} 用于 POI 标识，只允许 1-64 位字母、数字、下划线或短横线")
         if key in xpath_keys and _XPATH_UNSAFE_RE.search(value):
             raise ValueError(f"运行参数 {key} 用于目标定位，不能包含引号、方括号、反斜杠或尖括号")
+
+
+def prepare(case, values=None):
+    """Validate before device creation. Values are declarations, not independent evidence."""
+    declared = declarations(case)
+    values = {} if values is None else values
+    if not isinstance(values, dict) or set(values) != set(declared):
+        raise ValueError("运行参数须完整且仅包含声明的字段：" + ", ".join(sorted(declared)))
+    _validate_values(case, values)
     return dict(values)
 
 
@@ -208,6 +212,45 @@ def prepare_suite(cases, values=None, *, suite_id: str = "") -> dict[str, dict[s
         except ValueError as exc:
             raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
     return routed
+
+
+def prepare_suite_isolated(cases, values=None, *, suite_id: str = "") -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    """Route valid per-case --data and isolate partial missing keys instead of aborting the whole suite."""
+    raw = {} if values is None else values
+    if not isinstance(raw, dict):
+        raise ValueError("运行参数须为键值对映射")
+    per_case_decl: list[tuple[str, dict, dict]] = []
+    union_declared: set[str] = set()
+    for idx, case in enumerate(cases or ()):
+        cid = case.get("id") if isinstance(case, dict) and case.get("id") else f"#{idx + 1}"
+        decl = declarations(case) if isinstance(case, dict) else {}
+        per_case_decl.append((cid, case, decl))
+        union_declared.update(decl.keys())
+    unknown = sorted(set(raw) - union_declared)
+    if unknown:
+        label = f"套件 {suite_id} " if suite_id else "该套件"
+        raise ValueError(f"{label}中没有任何用例声明运行参数：{', '.join(unknown)}")
+    routed: dict[str, dict[str, str]] = {}
+    missing: dict[str, str] = {}
+    for cid, case, decl in per_case_decl:
+        subset = {k: raw[k] for k in decl if k in raw}
+        missing_keys = sorted(set(decl) - set(raw))
+        if missing_keys:
+            try:
+                _validate_values(case, subset)
+            except ValueError as exc:
+                raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
+            missing[cid] = "缺少运行参数：" + ", ".join(missing_keys)
+        else:
+            try:
+                routed[cid] = prepare(case, subset)
+            except ValueError as exc:
+                raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
+    runtime_cids = [cid for cid, _, decl in per_case_decl if decl]
+    if runtime_cids and all(cid in missing for cid in runtime_cids):
+        first_cid = runtime_cids[0]
+        raise ValueError(f"用例 {first_cid} 运行参数无效：{missing[first_cid]}（套件中所有需参用例均缺参数，请通过 --data 提供）")
+    return routed, missing
 
 
 def bind_assertion(assertion, values):
