@@ -1,7 +1,7 @@
 {
   "id": "TC-QK-250",
   "version": 2,
-  "status": "candidate",
+  "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-04 L0)：进入 VPD 地图首页展示核验（参数化）",
   "goal": "参数化选车后进入 VPD 首页，核验「泊车代驾」标题、地图视图切换控件（「回自车」或「全览」）、搜索入口可见且无停车场信息加载失败提示",
@@ -149,6 +149,23 @@
       "version": 2,
       "event": "clarify_map_view_toggle_target",
       "why": "2026-12-24 维护者澄清「回自车」与「全览」为同一地图视图切换按钮（overview_btn）的切换态，进入地图预期保持上次退出状态；依据 run-20261224-180040-9bf8 与 run-20261224-181204-104d 将 A5 目标从 qk_ego_view 切换为 qk_map_view_toggle。"
+    },
+    {
+      "ts": "2026-12-25T02:32:18.390+00:00",
+      "from": "candidate",
+      "to": "regression",
+      "by": "amazing-fish",
+      "hash": "aa3b0b9d8122",
+      "verification_mode": "human_verified",
+      "basis": "run-20261224-213443-3ce5 (HOP-AL00 qiankun_hm 2.0.5.200) passed 5/5 (overview_btn=回自车); user reviewed case_spec & report screenshots and confirmed promotion",
+      "product_status": "conforming"
     }
-  ]
+  ],
+  "product_status": {
+    "status": "conforming",
+    "since_hash": "aa3b0b9d8122",
+    "verification_mode": "human_verified",
+    "reviewer": "amazing-fish",
+    "basis": "run-20261224-213443-3ce5 (HOP-AL00 qiankun_hm 2.0.5.200) passed 5/5 (overview_btn=回自车); user reviewed case_spec & report screenshots and confirmed promotion"
+  }
 }
