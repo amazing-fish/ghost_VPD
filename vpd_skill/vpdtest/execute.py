@@ -781,6 +781,7 @@ class Executor:
         until = step.get("until_state")
         until_text = re.compile(step["until_text"]) if step.get("until_text") else None
         until_gone = re.compile(step["until_text_gone"]) if step.get("until_text_gone") else None
+        until_not_text = re.compile(step["until_not_text"]) if step.get("until_not_text") else None
         until_any = until or until_text or until_gone
         shots = step.get("screenshots", True)
         t0, timeline, hits = ctx.clock(), [], {}
@@ -831,6 +832,7 @@ class Executor:
                 prev_texts = texts
             if alive is not None:
                 prev_alive = alive
+            until_blocked = bool(until_not_text and any(until_not_text.search(x) for x in texts))
             if died and not step.get("allow_process_exit"):
                 status, stopped_by = "anomaly", "process_died"
             elif anomalies:
@@ -844,9 +846,9 @@ class Executor:
                 status, stopped_by = "monitor_abort", f"abort_on:{sorted(set(fired) & abort_on)[0]}"
             elif ctx.motion.breached_since(mark):
                 status, stopped_by = "motion_timeout", "motion_timeout"
-            elif until and ctx.app.states.is_state(page, until):
+            elif until and not until_blocked and ctx.app.states.is_state(page, until):
                 status, stopped_by = "ok", f"until_state:{until}"
-            elif until_text and any(until_text.search(x) for x in texts):
+            elif until_text and not until_blocked and any(until_text.search(x) for x in texts):
                 status, stopped_by = "ok", f"until_text:{until_text.pattern}"
             elif until_gone and gone_seen and page["state"] not in ("out_of_app", "undetermined") and \
                     not any(until_gone.search(x) for x in texts):
