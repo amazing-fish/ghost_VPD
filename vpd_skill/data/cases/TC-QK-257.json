@@ -1,28 +1,19 @@
 {
   "id": "TC-QK-257",
-  "version": 1,
+  "version": 2,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-05 L0)：点击搜索结果进入车位信息/编辑面板（参数化只读）",
-  "goal": "搜索指定车位并点击搜索结果行标题跳转至车位信息面板，核验车位标题、收藏/编辑/标签入口与算路入口可见（不改动数据、不控车）",
-  "purpose": "覆盖 10 月基线 OCT-RT-05（进入编辑，L0）。复用 TC-QK-242 已实机校准的参数化目标 qk_k89_a207_result_title 与 poi_id/spot_title/spot_query/vin_tail 参数协议，只读核验车位信息面板入口，绑定候选判据 K-QK-W1-RT05（待 Mode A 签字确认）。",
+  "goal": "从首页收藏车位面板自发现车位名，在搜索页按名称点击结果行标题跳转至车位信息面板，核验车位标题、收藏/编辑/标签入口与算路入口可见（不改动数据、不控车）",
+  "purpose": "覆盖 10 月基线 OCT-RT-05（进入编辑，L0）。v0.4.2 起移除手工 spot_query / spot_title / poi_id，改为首页自发现车位名并按名称定位标题（qk_search_result_title_by_name），仅需 --data vin_tail=<后6位> 即可跨园区运行；绑定已确认判据 K-QK-W1-RT05。",
   "preconditions": [
-    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
-    "本轮通过 --data vin_tail=<后6位> --data spot_query=<车位检索词> --data spot_title=<结果行完整车位标题> --data poi_id=<实体POI编号> 传入参数",
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区，首页收藏区存在至少一条已收藏车位",
+    "本轮仅需通过 --data vin_tail=<后6位> 传入目标车辆尾号；车位名称由用例自发现且无需 poi_id",
     "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
   ],
   "env_requirements": {},
   "test_data": {
     "vin_tail": {
-      "runtime": true
-    },
-    "spot_query": {
-      "runtime": true
-    },
-    "spot_title": {
-      "runtime": true
-    },
-    "poi_id": {
       "runtime": true
     }
   },
@@ -39,6 +30,33 @@
   ],
   "steps": [
     {
+      "id": "S_OPEN_PANEL",
+      "action": "tap",
+      "target": "qk_home_fav_first_spot_panel_btn",
+      "expect_text": "添加标签",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板"
+    },
+    {
+      "id": "R_NAME",
+      "action": "read",
+      "target": "qk_spot_panel_name",
+      "read_scope": "self",
+      "measure": "spot_title",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从车位信息面板自发现完整车位标题"
+    },
+    {
+      "id": "S_CLOSE_PANEL",
+      "action": "back",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "关闭信息面板返回 VPD 首页"
+    },
+    {
       "id": "S1",
       "action": "tap",
       "target": "qk_search_entry",
@@ -51,13 +69,13 @@
       "id": "S2",
       "action": "input",
       "target": "qk_search_input",
-      "text": "${var:spot_query}",
+      "text": "${read:R_NAME}",
       "clear": true,
       "require_empty_after_clear": true,
       "submit_enter": true,
       "timeout_s": 10,
       "critical": true,
-      "desc": "输入车位检索词并 ENTER 提交检索"
+      "desc": "输入自发现车位标题并 ENTER 提交检索"
     },
     {
       "id": "S3",
@@ -68,14 +86,13 @@
     {
       "id": "S4",
       "action": "tap",
-      "target": "qk_k89_a207_result_title",
+      "target": "qk_search_result_title_by_name",
       "target_params": {
-        "poi_id": "${var:poi_id}",
-        "spot_title": "${var:spot_title}"
+        "spot_title": "${read:R_NAME}"
       },
       "timeout_s": 12,
       "critical": true,
-      "desc": "点击目标搜索结果行标题（避开路线按钮）跳转至车位信息/编辑面板"
+      "desc": "按自发现标题点击搜索结果行标题（避开路线按钮）跳转至车位信息/编辑面板"
     }
   ],
   "assertions": [
@@ -83,9 +100,9 @@
       "id": "A1",
       "at": "S4",
       "type": "text_present",
-      "text": "${var:spot_title}",
+      "text": "${read:R_NAME}",
       "exact": true,
-      "desc": "车位信息面板展示所选目标车位标题",
+      "desc": "车位信息面板展示所选目标车位标题（与自发现标题一致）",
       "oracle_refs": [
         "K-QK-W1-RT05"
       ]
@@ -185,6 +202,11 @@
         "run-20261224-182023-26fa"
       ],
       "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-25T04:10:00Z",
+      "to": "regression",
+      "why": "v0.4.2 自发现重构：移除手工 spot_query / spot_title / poi_id 运行参数，新增 R_NAME 并在 S4 通过 qk_search_result_title_by_name 安全注入 target_params，仅保留 vin_tail。"
     }
   ],
   "replays": [

@@ -96,12 +96,18 @@ def _make_wave1_world(tmp_path: Path, *, vin_tail: str = "002685", poi_id: str =
             {"t": "Row", "click": True, "go": "route_result_along", "b": [54, 1560, 1266, 1680], "children": [
                 {"t": "Text", "text": "沿途找车位", "b": [100, 1585, 480, 1655]},
             ]},
+            {"t": "GridItem", "b": [54, 1700, 620, 1840], "children": [
+                {"t": "Text", "text": spot_title, "b": [70, 1720, 480, 1780]},
+                {"t": "Column", "click": True, "go": "fav_spot_panel", "b": [500, 1710, 600, 1820], "children": [
+                    {"t": "Text", "text": ":", "b": [530, 1730, 570, 1800]},
+                ]},
+            ]},
         ]
         if scrolled:
             children.append({
-                "t": "Column", "b": [54, 1740, 1266, 1980], "children": [
-                    {"t": "Text", "text": "停泊位置", "b": [80, 1760, 360, 1820]},
-                    {"t": "Text", "text": "B1层 A207车位", "b": [80, 1840, 560, 1920]},
+                "t": "Column", "b": [54, 1900, 1266, 2140], "children": [
+                    {"t": "Text", "text": "停泊位置", "b": [80, 1920, 360, 1980]},
+                    {"t": "Text", "text": "B1层 A207车位", "b": [80, 2000, 560, 2080]},
                 ],
             })
         return {
@@ -113,6 +119,29 @@ def _make_wave1_world(tmp_path: Path, *, vin_tail: str = "002685", poi_id: str =
                 "children": children,
             },
         }
+
+    fav_spot_panel = {
+        "app": app_bundle,
+        "on_back": "vpd_home_l1",
+        "root": {
+            "t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 0, 1320, 2848],
+            "children": [
+                {"t": "Row", "b": [40, 1400, 1280, 1700], "children": [
+                    {"t": "Column", "b": [60, 1420, 960, 1680], "children": [
+                        {"t": "Text", "text": spot_title, "b": [80, 1440, 640, 1510]},
+                        {"t": "Row", "b": [80, 1530, 640, 1600], "children": [
+                            {"t": "Text", "text": "B1层", "b": [80, 1535, 220, 1595]},
+                            {"t": "Text", "text": "B1-A207车位", "b": [240, 1535, 560, 1595]},
+                        ]},
+                    ]},
+                    {"t": "Column", "b": [980, 1440, 1240, 1580], "children": [
+                        {"t": "Text", "text": "编辑", "b": [1020, 1470, 1200, 1540]},
+                    ]},
+                ]},
+                {"t": "Text", "text": "添加标签", "b": [80, 1740, 340, 1810]},
+            ],
+        },
+    }
 
     search_screen = {
         "app": app_bundle,
@@ -141,6 +170,19 @@ def _make_wave1_world(tmp_path: Path, *, vin_tail: str = "002685", poi_id: str =
                                  "b": [1000, 410, 1240, 520], "children": [
                                      {"t": "Text", "text": "路线", "click": True, "go": "route_result_spot",
                                       "b": [1040, 430, 1200, 500]},
+                                 ]},
+                            ]},
+                        ]},
+                        {"t": "__Common__", "id": f"searchPoiSpot_{poi_id}_l1", "b": [40, 600, 1280, 780], "children": [
+                            {"t": "Row", "b": [40, 600, 1280, 780], "children": [
+                                {"t": "Column", "b": [60, 610, 960, 770], "children": [
+                                    {"t": "Text", "text": "L1层-A101 车位", "b": [60, 620, 620, 685]},
+                                    {"t": "Text", "text": "L1层", "b": [60, 695, 220, 755]},
+                                ]},
+                                {"t": "Column", "click": True, "go": "route_result_spot",
+                                 "b": [1000, 630, 1240, 740], "children": [
+                                     {"t": "Text", "text": "路线", "click": True, "go": "route_result_spot",
+                                      "b": [1040, 650, 1200, 720]},
                                  ]},
                             ]},
                         ]},
@@ -222,6 +264,7 @@ def _make_wave1_world(tmp_path: Path, *, vin_tail: str = "002685", poi_id: str =
             "vpd_home_l1": _vpd_home("L1", scrolled=False),
             "vpd_home_b1": _vpd_home("B1", scrolled=False),
             "vpd_home_scrolled": _vpd_home("L1", scrolled=True),
+            "fav_spot_panel": fav_spot_panel,
             "spot_search": search_screen,
             "spot_panel": spot_panel,
             "route_result_along": route_result_along,
@@ -301,21 +344,27 @@ def test_wave1_runtime_data_fail_closed_on_missing_or_xpath_injection(tmp_path):
     ws = _temp_prod_workspace(tmp_path)
     world = _make_wave1_world(tmp_path)
 
-    # Missing required target_floor fails closed before device creation
-    with pytest.raises(ValueError, match="target_floor"):
+    # Missing required vin_tail fails closed before device creation
+    with pytest.raises(ValueError, match="vin_tail"):
         runner.run_case(
             ws, "TC-QK-251", device_spec=f"replay:{world}",
             authorize=["vehicle_selection"],
-            runtime_values={"vin_tail": "002685"},
+            runtime_values={},
             propose=False,
         )
 
-    # XPath injection payload in target_floor is rejected fail-closed
-    with pytest.raises(ValueError, match="target_floor"):
+    # XPath injection payload in target_params runtime fixture (TC-QK-242) is rejected fail-closed
+    with pytest.raises(ValueError, match="spot_title"):
         runner.run_case(
-            ws, "TC-QK-251", device_spec=f"replay:{world}",
+            ws, "TC-QK-242", device_spec=f"replay:{world}",
             authorize=["vehicle_selection"],
-            runtime_values={"vin_tail": "002685", "target_floor": 'B1"] | //*'},
+            runtime_values={
+                "vin_tail": "002685",
+                "parking_area": "测试园区",
+                "spot_query": "A207",
+                "spot_title": 'B1"] | //*',
+                "poi_id": "4000191310",
+            },
             propose=False,
         )
 
@@ -341,14 +390,14 @@ def test_tc_qk_250_passes_deterministically_with_confirmed_oracles_and_wave0_rep
 @pytest.mark.parametrize(
     "case_id,data",
     [
-        ("TC-QK-251", {"vin_tail": "002685", "target_floor": "B1"}),
+        ("TC-QK-251", {"vin_tail": "002685"}),
         ("TC-QK-252", {"vin_tail": "002685"}),
         ("TC-QK-253", {"vin_tail": "002685"}),
         ("TC-QK-254", {"vin_tail": "002685"}),
-        ("TC-QK-255", {"vin_tail": "002685", "spot_code_query": "A207", "spot_code_floor": "B1层"}),
-        ("TC-QK-256", {"vin_tail": "002685", "floor_query": "B1"}),
-        ("TC-QK-257", {"vin_tail": "002685", "spot_query": "A207", "spot_title": "B1层-A207 车位", "poi_id": "4000191310"}),
-        ("TC-QK-258", {"vin_tail": "002685", "spot_query": "A207", "spot_title": "B1层-A207 车位", "poi_id": "4000191310"}),
+        ("TC-QK-255", {"vin_tail": "002685"}),
+        ("TC-QK-256", {"vin_tail": "002685"}),
+        ("TC-QK-257", {"vin_tail": "002685"}),
+        ("TC-QK-258", {"vin_tail": "002685"}),
     ],
 )
 def test_wave1_new_cases_honestly_pending_before_signoff_and_pass_after_confirmation(tmp_path, case_id, data):

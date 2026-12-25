@@ -1,6 +1,6 @@
-# `ghost_VPD v0.4.1` 用户操作与工作机使用手册
+# `ghost_VPD v0.4.2` 用户操作与工作机使用手册
 
-> 适用版本：`ghost_VPD v0.4.1`（`__version__ = "0.4.1"`，HarmonyOS 优先；乾崑 APP 20 条正式非控车回归 + 探索闭环，鸿蒙智行基础框架冒烟）
+> 适用版本：`ghost_VPD v0.4.2`（`__version__ = "0.4.2"`，HarmonyOS 优先；乾崑 APP 20 条正式非控车回归全部自发现、仅需 `--data vin_tail=<后6位>` + 探索闭环，鸿蒙智行基础框架冒烟）
 > 面向对象：测试工程师 / 项目负责人（人类决策者）与连接真机的 Windows USB 工作机 Agent。
 > 配套深层契约：Agent 执行规则见 [`vpd_skill/SKILL.md`](../vpd_skill/SKILL.md)；审批速查见 [`asset-review-quickstart.md`](../vpd_skill/references/asset-review-quickstart.md)；Console 技术细则见 [`console-monitor.md`](../vpd_skill/references/console-monitor.md)；退出码与宿主接入见 [`host-integration.md`](../vpd_skill/references/host-integration.md)。
 
@@ -8,7 +8,7 @@
 
 ## 一、默认工作模式：人类定目标，工作机执行并汇报
 
-`ghost_VPD v0.4.1` 的设计原则是**尽量把重复命令、设备观测、日志核对和汇总交给工作机 Agent 完成，人类只在关键节点拍板**：
+`ghost_VPD v0.4.2` 的设计原则是**尽量把重复命令、设备观测、日志核对和汇总交给工作机 Agent 完成，人类只在关键节点拍板**：
 
 | 角色 | 负责什么 | 不需要做什么 |
 |---|---|---|
@@ -18,20 +18,20 @@
 
 ### 常用“一句话口令”示例（直接发给已挂载 Skill 的工作机 Agent）
 
-- **日常回归（14 条）**：“同步到 `v0.4.1` 最新主干，用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_regression`，跑完核对 `git status` 并按纯文本表格汇报结果和报告路径。”
-- **全量回归（20 条）**：“同步到 `v0.4.1`，用尾号 `<VIN_TAIL>` 和当前园区楼层/车位/收藏参数跑一遍 `v04_qiankun_full`，跑完汇报结果和报告路径。”
+- **日常回归（14 条）**：“同步到 `v0.4.2` 最新主干，用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_regression`，跑完核对 `git status` 并按纯文本表格汇报结果和报告路径。”
+- **全量回归（20 条）**：“同步到 `v0.4.2`，用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_full`（全部 20 条均已自发现，无需手传场地参数），跑完汇报结果和报告路径。”
 - **单条复测**：“复测 `TC-QK-250`（尾号 `<VIN_TAIL>`），只汇报结论、失败步骤与脱敏文本摘要。”
 - **探索新功能**：“按 `SKILL.md` 探索‘<你的自然语言测试目标>’，有需要我确认的产品判据再停下来问我。”
 - **交接与排障**：“检查设备解锁守卫状态和本地 Console `/api/handoffs` 队列，汇总所有待我人工介入的事件 ID 与原因。”
 
 ---
 
-## 二、Windows 工作机一次性部署与升级到 `v0.4.1`
+## 二、Windows 工作机一次性部署与升级到 `v0.4.2`
 
 **前置要求**：Windows PowerShell 5.1 / 7+、Python `3.12.x`、`hdc` 已加入 `PATH`、HarmonyOS 真机开启开发者模式并已授权 USB 调试。
 
 ```powershell
-# 1. 拉取并升级到 v0.4.1（仓库根目录）
+# 1. 拉取并升级到 v0.4.2（仓库根目录）
 git fetch origin --tags
 git checkout main
 git pull --ff-only origin main
@@ -44,7 +44,7 @@ cd vpd_skill
 # .\install.ps1 -LinkSkill -Python D:\Tool\Python312\python.exe -IndexUrl https://<mirror>/simple -SkillDir <宿主技能目录>\vpd-app-test
 
 # 3. 核对执行器版本
-.venv\Scripts\python.exe -c "import vpdtest; print(vpdtest.__version__)"   # 应输出 0.4.1
+.venv\Scripts\python.exe -c "import vpdtest; print(vpdtest.__version__)"   # 应输出 0.4.2
 
 # 4. （可选）高帧率 Console 投屏依赖（不写入 requirements.txt；未装时自动回退 ~1.5fps snapshot_display）
 .venv\Scripts\python.exe -m pip install hmdriver2==1.4.3
@@ -74,7 +74,7 @@ cd vpd_skill
 
 ---
 
-## 三、工作机如何执行 `v0.4.1` 交付验收
+## 三、工作机如何执行 `v0.4.2` 交付验收
 
 建议直接把验收交由工作机 Agent 自动执行并回报结果，人类只需核对以下两层验收标准：
 
@@ -89,7 +89,7 @@ hdc list targets
 ```
 
 - **通过标准**：
-  1. `vpdtest.__version__ == "0.4.1"`，`case readiness` 报告 `52/52 present`、`0` 分析/检查错误、全库正式回归 `22`（乾崑业务回归 `20/32`）；
+  1. `vpdtest.__version__ == "0.4.2"`，`case readiness` 报告 `52/52 present`、`0` 分析/检查错误、全库正式回归 `22`（乾崑业务回归 `20/32`）；
   2. `doctor` 显示设备在线、锁屏状态可读、目标包版本可识别；
   3. `unlock --status` 退出码 `0`、只读返回守卫状态、不触碰设备；
   4. 启动 `console --no-device` 后，用终端输出 URL 中 `?token=...` 作为 `X-VPD-Token` 请求头访问 `http://127.0.0.1:<PORT>/api/handoffs`，确认历史/新建的原子命令目录（`switch_vehicle-*`、`unlock-*`、`login-*` 等）均为 `source_missing=false` 且含真实标题与原因。
@@ -97,8 +97,8 @@ hdc list targets
 ### 2. 业务交付真机验收（乾崑真机即可，支持折叠屏展开态自动登录与「数字钥匙开通邀请」自动取消）
 
 ```powershell
-# 单命令跑通 v0.4.1 乾崑 14 条日常回归套件（自动登录属于基础能力，无需手传 --authorize account_state）
-.\vpdtest.ps1 suite v04_qiankun_regression --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL>
+# 单命令跑通 v0.4.2 乾崑 20 条全量回归套件（全部自发现，只需 --data vin_tail）
+.\vpdtest.ps1 suite v04_qiankun_full --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL>
 
 # 核验 B1 经验候选隔离：源码仓库保持洁净
 git status --short
@@ -109,18 +109,19 @@ hdc -t <SERIAL> shell power-shell timeout -r
 ```
 
 - **通过标准**：
-  1. `v04_qiankun_regression` 按序跑完 **14 条**用例（前 13 条 `TC-QK-240/241/243–250/252–254` 自动分派 `vin_tail`，第 14 条 `TC-QK-230-SPOT-NAME` 不接收多余参数），产出 `runs/suite-*/report.md` 与 `report.html`；
-  2. 若现场未登录，`vpd_ready` 自动按基础策略完成登录（无需额外 `--authorize account_state`）；若切车/进入爱车页/进 VPD 时弹出「数字钥匙开通邀请」或「数字车钥匙开通邀请」，自动点「取消」关闭（严禁碰「开通」）；
-  3. 若现场车辆位于不支持泊车代驾的停车场，自动归类为 `verdict=blocked` + `attribution=environment`（非 `tool / target_unresolved`，不误触退出码 `2` 或连续工具熔断）；
-  4. 执行完毕 `git status --short` 为空（`vpd_skill/data/experience/` 无脏改动）；
-  5. Console 运行期间 `keep_awake.applied=true`，退出后 `restored=true` 恢复原系统熄屏超时。
+  1. `v04_qiankun_full` 按序跑完 **20 条**用例（19 条自动分派 `vin_tail`，`TC-QK-230-SPOT-NAME` 不接收多余参数；`TC-QK-251/255/256/257/258/230` 同轮从首页自发现楼层、车位与路点，不再需要手传场地或 `poi_id`），产出 `runs/suite-*/report.md` 与 `report.html`；
+  2. 若某个自定义套件中仅部分用例缺少专有 `--data` 参数，缺参用例会单独隔离记为 `blocked / environment`（不调用设备、不触发 D4 熔断），其余参数齐备的用例正常执行；但拼错参数名、非法值或全部需参用例均缺参数时仍以退出码 `3` 提前拦截；
+  3. 若现场未登录，`vpd_ready` 自动按基础策略完成登录（无需额外 `--authorize account_state`）；若切车/进入爱车页/进 VPD 时弹出「数字钥匙开通邀请」或「数字车钥匙开通邀请」，自动点「取消」关闭（严禁碰「开通」）；
+  4. 若现场车辆位于不支持泊车代驾的停车场，自动归类为 `verdict=blocked` + `attribution=environment`（非 `tool / target_unresolved`，不误触退出码 `2` 或连续工具熔断）；
+  5. 执行完毕 `git status --short` 为空（`vpd_skill/data/experience/` 无脏改动）；
+  6. Console 运行期间 `keep_awake.applied=true`，退出后 `restored=true` 恢复原系统熄屏超时。
 
-### 3. `v0.4.1` 已知限制（不阻断验收，已在 `v0.5.0` 与 Backlog 跟踪）
+### 3. `v0.4.2` 已知限制（不阻断验收，已在 `v0.5.0` 与 Backlog 跟踪）
 
 - **乾崑 `v0.5.0` 待收口项**：`#377` / `#344` 真机冒烟验关与 `E2` 真实不支持 VPD 停车场命中复验；`TC-QK-242` v7（`user_data` 标签写回与恢复）与 `#136` 下一批业务扩面；画面层 OCR `#347` 与气泡/停泊中卡片识别 `#346`；精简 `PR-W3`（Console 鉴权交接认领/解决）以及本地报告信息密度/结构精简重构。
 - **鸿蒙智行 `v0.5.0` 待收口项**：`#402` `motor_hm` 未登录态 `settings` 签名与 `3.0.4.241` 已登录冒烟、`#247/#332/#333` 登录闭环。
 - **外部产品缺陷观察（非阻塞）**：[`#413`](https://github.com/amazing-fish/ghost_VPD/issues/413)（乾崑 `2.0.5.200` 自车态退出后重进 VPD 地图，`overview_btn` 错显「回自车」）。
-- **已于 `v0.4.1` 修复关闭的历史限制**：`HOP-AL00` 展开态登录/城市/搜索 `Scroll` 裁切、`account_state` 默认自动登录、「数字钥匙开通邀请」自动点「取消」、Wave 1 `TC-QK-250~258` 晋级（乾崑业务回归达 **`20/32`**）。
+- **已于 `v0.4.1–v0.4.2` 修复关闭的历史限制**：`HOP-AL00` 展开态登录/城市/搜索 `Scroll` 裁切、`account_state` 默认自动登录、「数字钥匙开通邀请」自动点「取消」、Wave 1 `TC-QK-250~258` 晋级（乾崑业务回归达 **`20/32`**）、`v04_qiankun_full` 全部 20 条去场地参数/`poi_id` 自发现与套件缺参单条隔离。
 
 ---
 
@@ -131,24 +132,17 @@ hdc -t <SERIAL> shell power-shell timeout -r
 ### 场景 A：一键批量回归与单条复测
 
 ```powershell
-# 1. 乾崑 v0.4.1 日常回归套件（14 条，只需车辆尾号 --data vin_tail）
+# 1. 乾崑 v0.4.2 日常回归套件（14 条，只需车辆尾号 --data vin_tail）
 .\vpdtest.ps1 suite v04_qiankun_regression --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL> --fail-on failed error
 
-# 2. 乾崑 v0.4.1 全量正式回归套件（20 条，含楼层/车位/POI/收藏参数）
-.\vpdtest.ps1 suite v04_qiankun_full --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection `
-  --data vin_tail=<VIN_TAIL> `
-  --data target_floor=<目标楼层> --data floor_query=<楼层查询词> `
-  --data spot_code_query=<车位号查询词> --data spot_code_floor=<车位楼层> `
-  --data spot_query=<搜索词> --data spot_title=<车位标题> --data poi_id=<POI_ID> `
-  --data fav_spot=<收藏车位名> --data fav_spot_floor=<收藏楼层> `
-  --data fav_waypoint=<收藏路点> --data fav_waypoint_floor=<路点楼层> `
-  --fail-on failed error
+# 2. 乾崑 v0.4.2 全量正式回归套件（20 条全部自发现，只需 --data vin_tail）
+.\vpdtest.ps1 suite v04_qiankun_full --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL> --fail-on failed error
 
 # 3. 单条复测任意回归用例
 .\vpdtest.ps1 run TC-QK-250 --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL>
 
-# 4. 乾崑收藏车位/路点回归（账号已配 4 项收藏参数时单跑）
-.\vpdtest.ps1 run TC-QK-230 --device hdc:<SERIAL> --keep-awake 15 --data fav_spot=<车位名> --data fav_spot_floor=<楼层> --data fav_waypoint=<路点> --data fav_waypoint_floor=<楼层>
+# 4. 乾崑收藏车位/路点回归（v7 已自发现，只需 --data vin_tail）
+.\vpdtest.ps1 run TC-QK-230 --device hdc:<SERIAL> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN_TAIL>
 
 # 5. 鸿蒙智行底层框架冒烟（已登录态下验证执行器、双帧校准与选中态）
 .\vpdtest.ps1 suite cap_framework_smoke --device hdc:<SERIAL> --keep-awake 15

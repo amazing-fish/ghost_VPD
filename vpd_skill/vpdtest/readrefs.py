@@ -5,11 +5,32 @@ Read text is data: it never becomes a selector, parameter, or another template.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from .outcomes import iter_case_steps, stale
 from .safety import TREE_KINDS
 
 READ_REF = re.compile(r"\$\{read:([A-Za-z0-9_-]+)\}")
+_XPATH_UNSAFE_RE = re.compile(r"[\"'\\\[\]<>]")
+_TARGET_PARAM_ACTIONS = frozenset({"tap", "read", "input"})
+
+
+def _target_has_param(app, target_id, param_name: str) -> bool:
+    target = app.targets.get(target_id) if (app is not None and isinstance(target_id, str)) else None
+    if not isinstance(target, dict):
+        return False
+    token = f"${{param:{param_name}}}"
+    return any(isinstance(st, dict) and token in str(st.get("value") or "")
+               for st in (target.get("strategies") or ()))
+
+
+def is_safe_target_param(value) -> bool:
+    return (isinstance(value, str)
+            and bool(value.strip())
+            and len(value) <= 512
+            and "${" not in value
+            and not _XPATH_UNSAFE_RE.search(value)
+            and not any(unicodedata.category(c) in {"Cc", "Cf"} for c in value))
 
 
 def has_read_ref(value):
@@ -33,6 +54,9 @@ def references(text):
 
 def used_sources(case):
     values = [s.get("text") for s in case.get("steps", []) if s.get("action") == "input"]
+    for s in case.get("steps", []):
+        if s.get("action") in _TARGET_PARAM_ACTIONS and isinstance(s.get("target_params"), dict):
+            values.extend(v for v in s["target_params"].values() if isinstance(v, str))
     for assertion in case.get("assertions", []):
         if assertion.get("type") == "text_present_any" and isinstance(assertion.get("any"), list):
             values.extend(assertion.get("any") or [])
@@ -89,11 +113,25 @@ def structure_issues(case, app, *, sources=True):
             for i, child in enumerate(value):
                 scan(child, f"{field}.{i}")
         elif has_read_ref(value) and field not in allowed:
-            issues.append({"field": field, "problem": "read 引用仅支持顶层 input.text、target_text_equals.expected 与终态文本断言的 text/any"})
+            issues.append({"field": field, "problem": "read 引用仅支持顶层 input.text、受支持命名目标的 target_params、target_text_equals.expected 与终态文本断言的 text/any"})
 
     for i, step in enumerate(main):
         if step.get("action") == "input" and has_read_ref(step.get("text")):
             consume(step["text"], f"steps.{i}.text", i)
+        tp = step.get("target_params")
+        if (step.get("action") in _TARGET_PARAM_ACTIONS
+                and isinstance(step.get("target"), str)
+                and isinstance(tp, dict)):
+            for pname, pval in tp.items():
+                if isinstance(pname, str) and isinstance(pval, str) and has_read_ref(pval):
+                    if _target_has_param(app, step["target"], pname):
+                        consume(pval, f"steps.{i}.target_params.{pname}", i)
+                    else:
+                        issues.append({
+                            "field": f"steps.{i}.target_params.{pname}",
+                            "problem": f"目标 {step['target']} 未声明 ${{param:{pname}}}，不支持 read 引用",
+                        })
+                        allowed.add(f"steps.{i}.target_params.{pname}")
     for i, assertion in enumerate(case.get("assertions", [])):
         if assertion.get("type") in ("text_present", "text_absent") and has_read_ref(assertion.get("text")):
             consume(assertion["text"], f"assertions.{i}.text", (positions.get(assertion["at"], -1) if isinstance(assertion.get("at"), str) else -1))

@@ -26,7 +26,8 @@ from .locate import resolve
 from .login import login_app
 from .outcomes import PASSED, collection_error, error_attribution, execution_error, load_observation, usable_tree
 from .params import Params, with_params
-from .readrefs import has_read_ref, qualify, resolve_text, structure_issues as read_reference_issues, used_sources
+from .readrefs import (has_read_ref, is_safe_target_param, qualify, resolve_text,
+                       structure_issues as read_reference_issues, used_sources)
 from .session import (relative_scope_target, relative_swipe_options, swipe_options_error,
                       swipe_scope_definition_error, swipe_scope_target_error)
 from .transient import TransientCapture
@@ -207,12 +208,17 @@ class Executor:
             problems = read_reference_issues({"steps": [step]}, ctx.app, sources=False)
             if declared:
                 problems += read_reference_issues(declared, ctx.app)
-            if (not declared or original is None or original.get("action") != "input"
-                    or original.get("text") != step.get("text") or step.get("_safety")
+            if (not declared or original is None
+                    or original.get("action") not in ("input", "tap", "read")
+                    or original.get("action") != step.get("action")
+                    or original.get("text") != step.get("text")
+                    or original.get("target") != step.get("target")
+                    or original.get("target_params") != step.get("target_params")
+                    or step.get("_safety")
                     or step.get("_flow_params") is not None or problems):
                 result = {"step_id": step["id"], "action": step["action"], "critical": True,
                           "outcome": "blocked", "attribution": "tool", "final_status": "invalid_step",
-                          "reason": "read 引用只允许当前用例声明的顶层输入文本", "attempts": [], "recoveries": [],
+                          "reason": "read 引用只允许当前用例声明的顶层输入文本或命名目标的 target_params", "attempts": [], "recoveries": [],
                           "adapted": False, "oracle_refs": step.get("oracle_refs", [])}
                 ctx.step_results[step["id"]] = result
                 return result
@@ -238,20 +244,48 @@ class Executor:
         # A false operation condition does not need a value. Once selected,
         # missing reads stop before primitive preparation or any device action.
         if has_read_ref(step) and not ctx.safety_hold:
-            binding = resolve_text(step["text"], ctx.step_results,
-                                   subst=(lambda text: ctx.params.subst(text)) if ctx.params else None)
-            ctx.read_inputs[step["id"]] = binding
-            if binding["status"] != "available":
-                result = {"step_id": step["id"], "action": step["action"], "critical": True if conditional_step else bool(step.get("critical", True)),
-                          "outcome": "error" if binding["status"] == "error" else "pending",
-                          "attribution": binding.get("execution_error", {}).get("attribution", "requirement_unclear"),
-                          "final_status": "read_source_" + binding["status"], "reason": binding["reason"],
-                          "attempts": [], "recoveries": [], "adapted": False,
-                          "oracle_refs": step.get("oracle_refs", []), "read_sources": binding["sources"]}
-                if binding.get("execution_error"):
-                    result["execution_error"] = binding["execution_error"]
-                ctx.step_results[step["id"]] = result
-                return result
+            subst_fn = (lambda text: ctx.params.subst(text)) if ctx.params else None
+            if has_read_ref(step.get("text")):
+                binding = resolve_text(step["text"], ctx.step_results, subst=subst_fn)
+                ctx.read_inputs[step["id"]] = binding
+                if binding["status"] != "available":
+                    result = {"step_id": step["id"], "action": step["action"], "critical": True if conditional_step else bool(step.get("critical", True)),
+                              "outcome": "error" if binding["status"] == "error" else "pending",
+                              "attribution": binding.get("execution_error", {}).get("attribution", "requirement_unclear"),
+                              "final_status": "read_source_" + binding["status"], "reason": binding["reason"],
+                              "attempts": [], "recoveries": [], "adapted": False,
+                              "oracle_refs": step.get("oracle_refs", []), "read_sources": binding["sources"]}
+                    if binding.get("execution_error"):
+                        result["execution_error"] = binding["execution_error"]
+                    ctx.step_results[step["id"]] = result
+                    return result
+            if isinstance(step.get("target_params"), dict) and has_read_ref(step["target_params"]):
+                resolved_tp = {}
+                for pname, pval in step["target_params"].items():
+                    if isinstance(pval, str) and has_read_ref(pval):
+                        tp_binding = resolve_text(pval, ctx.step_results, subst=subst_fn)
+                        if tp_binding["status"] != "available":
+                            result = {"step_id": step["id"], "action": step["action"], "critical": True if conditional_step else bool(step.get("critical", True)),
+                                      "outcome": "error" if tp_binding["status"] == "error" else "pending",
+                                      "attribution": tp_binding.get("execution_error", {}).get("attribution", "requirement_unclear"),
+                                      "final_status": "read_source_" + tp_binding["status"], "reason": tp_binding["reason"],
+                                      "attempts": [], "recoveries": [], "adapted": False,
+                                      "oracle_refs": step.get("oracle_refs", []), "read_sources": tp_binding["sources"]}
+                            if tp_binding.get("execution_error"):
+                                result["execution_error"] = tp_binding["execution_error"]
+                            ctx.step_results[step["id"]] = result
+                            return result
+                        if not is_safe_target_param(tp_binding["text"]):
+                            result = {"step_id": step["id"], "action": step["action"], "critical": True if conditional_step else bool(step.get("critical", True)),
+                                      "outcome": "pending", "attribution": "requirement_unclear",
+                                      "final_status": "read_source_unsafe_param",
+                                      "reason": f"target_params.{pname} 读取值含不安全字符或格式非法，拒绝用于目标定位",
+                                      "attempts": [], "recoveries": [], "adapted": False,
+                                      "oracle_refs": step.get("oracle_refs", []), "read_sources": tp_binding["sources"]}
+                            ctx.step_results[step["id"]] = result
+                            return result
+                        resolved_tp[pname] = tp_binding["text"]
+                ctx.read_target_params[step["id"]] = resolved_tp
         # 可选的是分支选择；内联动作与复合能力一旦选中，都必须完成。
         selected = {**step, "_selected_condition": condition}
         if conditional_step:
@@ -1188,9 +1222,14 @@ class Executor:
         tid, target = self.ctx.app.target(step["target"])
         params = getattr(self.ctx, "params", None)
         local = dict(step.get("_flow_params") or {})
-        if isinstance(step.get("target_params"), dict):
-            tp = params.subst(step["target_params"], local) if params is not None else step["target_params"]
-            local.update(tp)
+        raw_tp = step.get("target_params")
+        if isinstance(raw_tp, dict):
+            resolved_tp = getattr(self.ctx, "read_target_params", {}).get(step.get("id")) or {}
+            for k, v in raw_tp.items():
+                if k in resolved_tp:
+                    local[k] = resolved_tp[k]
+                else:
+                    local[k] = params.subst(v, local) if params is not None else v
         target = with_params(target, params, local)
         return tid, target
 

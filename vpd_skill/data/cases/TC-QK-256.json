@@ -1,22 +1,19 @@
 {
   "id": "TC-QK-256",
-  "version": 1,
+  "version": 2,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-RT-03 L2)：搜索页按楼层关键词检索对应楼层车位/路点（参数化）",
-  "goal": "进入 VPD 搜索页输入楼层关键词（如 B1/L1）提交检索，核验结果列表展示归属该楼层的车位/路点行及同行路线入口",
-  "purpose": "覆盖 10 月基线 OCT-RT-03（搜索楼层，L2）。全面参数化 vin_tail 与 floor_query，启用 clear + submit_enter 检索收敛，沿用 #108 口径不强制要求路点行带编号，绑定候选判据 K-QK-W1-RT03（待 Mode A 签字确认）。",
+  "goal": "从 VPD 首页自发现当前园区楼层标签并进入搜索页提交检索，核验结果列表展示归属该楼层的车位/路点行及同行路线入口",
+  "purpose": "覆盖 10 月基线 OCT-RT-03（搜索楼层，L2）。v0.4.2 起改为从首页楼层控件组自发现楼层关键词，仅需 --data vin_tail=<后6位> 即可跨园区运行，启用 clear + submit_enter 检索收敛，沿用 #108 口径不强制要求路点行带编号；绑定已确认判据 K-QK-W1-RT03。",
   "preconditions": [
     "乾崑 APP 已登录且所选车辆位于支持 VPD 的多层园区",
-    "本轮通过 --data vin_tail=<后6位> --data floor_query=<本园区楼层关键词，如B1或L1> 传入参数",
+    "本轮仅需通过 --data vin_tail=<后6位> 传入目标车辆尾号；楼层检索词由用例自发现",
     "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
   ],
   "env_requirements": {},
   "test_data": {
     "vin_tail": {
-      "runtime": true
-    },
-    "floor_query": {
       "runtime": true
     }
   },
@@ -33,6 +30,17 @@
   ],
   "steps": [
     {
+      "id": "R_FLOOR",
+      "action": "read",
+      "target": "qk_home_floor_any_btn",
+      "read_scope": "self",
+      "pattern": "^([A-Za-z0-9]+)(?:层)?$",
+      "measure": "floor_query",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从 VPD 首页楼层控件组自发现首个可用楼层关键词"
+    },
+    {
       "id": "S1",
       "action": "tap",
       "target": "qk_search_entry",
@@ -45,13 +53,13 @@
       "id": "S2",
       "action": "input",
       "target": "qk_search_input",
-      "text": "${var:floor_query}",
+      "text": "${read:R_FLOOR}",
       "clear": true,
       "require_empty_after_clear": true,
       "submit_enter": true,
       "timeout_s": 10,
       "critical": true,
-      "desc": "清空搜索框后输入本轮楼层关键词并 ENTER 提交检索"
+      "desc": "清空搜索框后输入自发现的楼层关键词并 ENTER 提交检索"
     },
     {
       "id": "S3",
@@ -86,8 +94,8 @@
       "at": "S3",
       "type": "target_text_equals",
       "target": "qk_search_input",
-      "expected": "${var:floor_query}",
-      "desc": "搜索输入框实际值与本轮楼层关键词一致",
+      "expected": "${read:R_FLOOR}",
+      "desc": "搜索输入框实际值与本轮自发现楼层关键词一致",
       "oracle_refs": [
         "K-QK-W1-RT03"
       ]
@@ -171,6 +179,11 @@
         "run-20261224-181737-36e2"
       ],
       "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-25T04:10:00Z",
+      "to": "regression",
+      "why": "v0.4.2 自发现重构：移除手工 floor_query 运行参数，新增 R_FLOOR 读取 qk_home_floor_any_btn 供 S2/A2 引用，仅保留 vin_tail。"
     }
   ],
   "replays": [

@@ -1587,6 +1587,139 @@
           "source": "Wave 1 (OCT-RT-06)：限定在 searchPoiSpot_${param:poi_id} 同行内触发算路，避免裸 text=路线 在多行结果下 ambiguous"
         }
       ]
+    },
+    "qk_home_floor_unselected_btn": {
+      "desc": "VPD 首页多层楼层控件组内首个未选中楼层按钮（只读，供自发现切换楼层）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text and not(@selected=\"true\") and not(Text[@selected=\"true\"]) and ../Row[@selected=\"true\" or Text[@selected=\"true\"]]][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：多层楼层控件组中非 selected=true 的首个候选楼层"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text and (@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\" or Text[@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\"]) and ../Row[(@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\") or Text[@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\"]]][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：兼容 2.0.5.200 无 selected=true 时按 backgroundColor 对比识别未选中楼层"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text and not(@selected=\"true\") and not(Text[@selected=\"true\"]) and ../Row[@selected=\"true\" or Text[@selected=\"true\"]]][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：无 VPD_HOME_VIEW 包装时兼容未选中楼层"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text and (@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\" or Text[@backgroundColor=\"#CCFFFFFF\" or @backgroundColor=\"#FFFFFFFF\"]) and ../Row[(@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\") or Text[@backgroundColor and @backgroundColor!=\"#CCFFFFFF\" and @backgroundColor!=\"#FFFFFFFF\" and @backgroundColor!=\"#00000000\"]]][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：无 VPD_HOME_VIEW 包装时兼容 backgroundColor 未选中楼层"
+        }
+      ]
+    },
+    "qk_home_floor_any_btn": {
+      "desc": "VPD 首页多层楼层控件组内首个可见楼层按钮（只读，供自发现楼层检索词）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"VPD_HOME_VIEW\"]//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：从 VPD 首页楼层控件组读回首个可用楼层标签"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//Column[count(Row[Text])>=2 and Row[Text[@text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]]/Row[Text][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：无 VPD_HOME_VIEW 包装时兼容首个楼层标签"
+        }
+      ]
+    },
+    "qk_search_result_title_by_name": {
+      "desc": "搜索结果中标题匹配 ${param:spot_title} 且含同行路线入口的首个结果标题（避开路线按钮，无需 poi_id）",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"SearchPoiPage\"]//*[starts-with(@id,\"searchPoiSpot_\")][.//Text[@text=\"${param:spot_title}\"] and .//Text[@text=\"路线\" or @text=\"去这里\"]][not(ancestor-or-self::*[@visible=\"false\"])])[1]//Text[@text=\"${param:spot_title}\"][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "v0.4.2 自发现：按名称匹配 searchPoiSpot_* 实体行内标题，替代手工 poi_id"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"SearchPoiPage\"]//Column[@id=\"search_list\"]//Row[.//Text[@text=\"${param:spot_title}\"] and .//Text[@text=\"路线\" or @text=\"去这里\"]][not(ancestor-or-self::*[@visible=\"false\"])])[1]//Text[@text=\"${param:spot_title}\"][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "v0.4.2 自发现：无 searchPoiSpot_* id 时兼容 search_list 同行标题匹配"
+        }
+      ]
+    },
+    "qk_search_route_btn_by_name": {
+      "desc": "搜索结果中标题匹配 ${param:spot_title} 的首个实体行右侧「路线/去这里」算路入口（无需 poi_id）",
+      "side_effect": "route_planning",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"SearchPoiPage\"]//*[starts-with(@id,\"searchPoiSpot_\")][.//Text[@text=\"${param:spot_title}\"] and .//Text[@text=\"路线\" or @text=\"去这里\"]][not(ancestor-or-self::*[@visible=\"false\"])])[1]//*[(@text=\"路线\" or @text=\"去这里\")][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "v0.4.2 自发现：按名称限定 searchPoiSpot_* 同行触发算路，替代手工 poi_id"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//*[@id=\"SearchPoiPage\"]//Column[@id=\"search_list\"]//Row[.//Text[@text=\"${param:spot_title}\"] and .//Text[@text=\"路线\" or @text=\"去这里\"]][not(ancestor-or-self::*[@visible=\"false\"])])[1]//*[(@text=\"路线\" or @text=\"去这里\")][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "v0.4.2 自发现：无 searchPoiSpot_* id 时兼容 search_list 同行算路按钮"
+        }
+      ]
+    },
+    "qk_home_fav_first_waypoint_panel_btn": {
+      "desc": "VPD 首页收藏区首个路点（上车点/下车点/停车点/电梯）卡片同 GridItem 内的冒号信息面板入口",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"上车点\" or @text=\"下车点\"] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[1]//Column[@clickable=\"true\"][Text[@text=\":\"]]",
+          "source": "v0.4.2 自发现：优先匹配首页上车点/下车点收藏卡片冒号入口"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[contains(@text,\"上车点\") or contains(@text,\"下车点\") or contains(@text,\"停车点\") or contains(@text,\"电梯\")] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[1]//Column[@clickable=\"true\"][Text[@text=\":\"]]",
+          "source": "v0.4.2 自发现：兼容含上车点/下车点/停车点/电梯标签的收藏路点卡片"
+        }
+      ]
+    },
+    "qk_waypoint_panel_name": {
+      "desc": "收藏路点信息面板中的完整路点名称（只读，不要求车位编号分隔符）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//Row[Column[Row[Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]] and Column[Text[@text=\"编辑\"]]]/Column[1]/Text[1][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "v0.4.2 自发现：收藏路点信息面板（无车位编号格式）名称读取"
+        },
+        {
+          "kind": "xpath",
+          "value": "//Row[Column[Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]] and Column[Text[@text=\"编辑\"]]]/Column[1]/Text[1][not(ancestor-or-self::*[@visible=\"false\"])]",
+          "source": "v0.4.2 自发现：兼容路点信息面板楼层直接挂在 Column[1] 下的布局"
+        }
+      ]
+    },
+    "qk_waypoint_panel_floor": {
+      "desc": "收藏路点信息面板中的所属楼层（只读）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//Row[Column[Row[Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]]] and Column[Text[@text=\"编辑\"]]]/Column[1]/Row[1]/Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：收藏路点信息面板所属楼层读取"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//Row[Column[Text[contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\"]] and Column[Text[@text=\"编辑\"]]]/Column[1]/Text[position()>1 and (contains(@text,\"层\") or @text=\"L1\" or @text=\"B1\" or @text=\"B2\" or @text=\"L2\" or @text=\"B3\" or @text=\"1F\" or @text=\"2F\")][not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.2 自发现：兼容路点信息面板楼层直接挂在 Column[1] 下的布局"
+        }
+      ]
     }
   }
 }

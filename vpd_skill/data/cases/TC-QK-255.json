@@ -1,25 +1,19 @@
 {
   "id": "TC-QK-255",
-  "version": 1,
+  "version": 2,
   "status": "regression",
   "app": "qiankun_hm",
-  "title": "Wave 1 (OCT-RT-01 L1)：搜索页按真实车位号检索并核对同行结果（参数化）",
-  "goal": "进入 VPD 搜索页输入本园区真实车位号提交检索，核验结果列表展示匹配该车位号、所属楼层及同行路线入口",
-  "purpose": "覆盖 10 月基线 OCT-RT-01（搜索车位号，L1）。去硬编码并全面参数化 vin_tail / spot_code_query / spot_code_floor（同时可用于本层与未加载楼层车位号传参复跑），启用 clear + submit_enter 检索收敛，绑定候选判据 K-QK-W1-RT01（待 Mode A 签字确认）。",
+  "title": "Wave 1 (OCT-RT-01 L1)：搜索页按自发现收藏车位检索并核对同行结果（参数化）",
+  "goal": "从 VPD 首页收藏车位信息面板自发现车位名与楼层，进入搜索页提交检索，核验结果列表展示匹配车位、所属楼层及同行路线入口",
+  "purpose": "覆盖 10 月基线 OCT-RT-01（搜索车位号/收藏车位，L1）。v0.4.2 起改为从首页首个收藏车位冒号面板自发现名称与楼层，仅需 --data vin_tail=<后6位> 即可跨园区运行，启用 clear + submit_enter 检索收敛；绑定已确认判据 K-QK-W1-RT01。",
   "preconditions": [
-    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
-    "本轮通过 --data vin_tail=<后6位> --data spot_code_query=<真实车位号> --data spot_code_floor=<预期楼层，如B1层或L1层> 传入参数",
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区，首页收藏区存在至少一条已收藏车位",
+    "本轮仅需通过 --data vin_tail=<后6位> 传入目标车辆尾号；车位名称与楼层由用例自发现",
     "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
   ],
   "env_requirements": {},
   "test_data": {
     "vin_tail": {
-      "runtime": true
-    },
-    "spot_code_query": {
-      "runtime": true
-    },
-    "spot_code_floor": {
       "runtime": true
     }
   },
@@ -36,6 +30,44 @@
   ],
   "steps": [
     {
+      "id": "S_OPEN_PANEL",
+      "action": "tap",
+      "target": "qk_home_fav_first_spot_panel_btn",
+      "expect_text": "添加标签",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板"
+    },
+    {
+      "id": "R_NAME",
+      "action": "read",
+      "target": "qk_spot_panel_name",
+      "read_scope": "self",
+      "measure": "spot_name",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从车位信息面板自发现完整车位名称"
+    },
+    {
+      "id": "R_FLOOR",
+      "action": "read",
+      "target": "qk_spot_panel_floor",
+      "read_scope": "self",
+      "pattern": "^([A-Za-z0-9]+)(?:层)?$",
+      "measure": "spot_floor",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从车位信息面板自发现所属楼层并归一化（L1层 -> L1）"
+    },
+    {
+      "id": "S_CLOSE_PANEL",
+      "action": "back",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "关闭信息面板返回 VPD 首页"
+    },
+    {
       "id": "S1",
       "action": "tap",
       "target": "qk_search_entry",
@@ -48,19 +80,19 @@
       "id": "S2",
       "action": "input",
       "target": "qk_search_input",
-      "text": "${var:spot_code_query}",
+      "text": "${read:R_NAME}",
       "clear": true,
       "require_empty_after_clear": true,
       "submit_enter": true,
       "timeout_s": 10,
       "critical": true,
-      "desc": "清空搜索框后输入本轮参数化车位号并 ENTER 提交检索"
+      "desc": "清空搜索框后输入自发现的车位名称并 ENTER 提交检索"
     },
     {
       "id": "S3",
       "action": "wait",
       "duration_s": 3,
-      "desc": "等待车位号搜索结果列表稳定渲染"
+      "desc": "等待车位搜索结果列表稳定渲染"
     },
     {
       "id": "S4",
@@ -70,7 +102,7 @@
       "measure": "matched_spot_row",
       "timeout_s": 10,
       "critical": true,
-      "desc": "读取命中当前车位号查询词且含同行路线入口的可见结果实体行"
+      "desc": "读取命中当前查询词且含同行路线入口的可见结果实体行"
     }
   ],
   "assertions": [
@@ -89,8 +121,8 @@
       "at": "S3",
       "type": "target_text_equals",
       "target": "qk_search_input",
-      "expected": "${var:spot_code_query}",
-      "desc": "搜索输入框实际值与本轮注入车位号一致",
+      "expected": "${read:R_NAME}",
+      "desc": "搜索输入框实际值与本轮自发现车位名称一致",
       "oracle_refs": [
         "K-QK-W1-RT01"
       ]
@@ -109,10 +141,10 @@
       "id": "A4",
       "at": "S4",
       "type": "text_present",
-      "text": "${var:spot_code_floor}",
+      "text": "${read:R_FLOOR}层",
       "exact": true,
       "within": "qk_search_query_matched_spot_row",
-      "desc": "匹配结果行内同时展示预期所属楼层（跨园区参数绑定）",
+      "desc": "匹配结果行内同时展示预期所属楼层（与自发现面板楼层一致）",
       "oracle_refs": [
         "K-QK-W1-RT01"
       ]
@@ -186,6 +218,11 @@
         "run-20261224-181858-31b3"
       ],
       "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-25T04:10:00Z",
+      "to": "regression",
+      "why": "v0.4.2 自发现重构：移除手工 spot_code_query / spot_code_floor 运行参数，复用首页收藏车位冒号面板自发现 R_NAME / R_FLOOR，仅保留 vin_tail。"
     }
   ],
   "replays": [

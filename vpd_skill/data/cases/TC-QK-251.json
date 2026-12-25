@@ -1,22 +1,19 @@
 {
   "id": "TC-QK-251",
-  "version": 1,
+  "version": 2,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "Wave 1 (OCT-UI-20 L0)：VPD 首页楼层控件切换楼层（参数化）",
-  "goal": "进入多层 VPD 地图首页后，读取楼层控件组并点击指定目标楼层，验证楼层控件选中态成功切换",
-  "purpose": "覆盖 10 月基线 OCT-UI-20（VPD图切换楼层，L0）控制层子范围。通过 vpd_ready 与 --data target_floor=<楼层> 参数化执行，绑定候选判据 K-QK-W1-UI20（待 Mode A 签字确认）。",
+  "goal": "进入多层 VPD 地图首页后，自发现首个未选中楼层并点击切换，验证楼层控件选中态成功切换",
+  "purpose": "覆盖 10 月基线 OCT-UI-20（VPD图切换楼层，L0）控制层子范围。v0.4.2 起改为从当前页面自发现未选中楼层，仅需 --data vin_tail=<后6位> 即可跨园区运行；绑定已确认判据 K-QK-W1-UI20。",
   "preconditions": [
     "乾崑 APP 已登录且所选车辆位于多层支持 VPD 园区（如包含 L1/B1）",
-    "本轮通过 --data vin_tail=<后6位> --data target_floor=<目标非当前楼层，如B1> 传入参数",
+    "本轮仅需通过 --data vin_tail=<后6位> 传入目标车辆尾号；目标非当前楼层由用例自发现",
     "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
   ],
   "env_requirements": {},
   "test_data": {
     "vin_tail": {
-      "runtime": true
-    },
-    "target_floor": {
       "runtime": true
     }
   },
@@ -43,28 +40,39 @@
       "desc": "进入 VPD 首页后读取多楼层控件组文本，确认存在多层入口"
     },
     {
+      "id": "R_FLOOR",
+      "action": "read",
+      "target": "qk_home_floor_unselected_btn",
+      "read_scope": "self",
+      "pattern": "^([A-Za-z0-9层-]+)$",
+      "measure": "target_floor",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "从楼层控件组自发现首个未选中楼层标签"
+    },
+    {
       "id": "S2",
       "action": "tap",
       "target": "qk_home_floor_btn",
       "target_params": {
-        "target_floor": "${var:target_floor}"
+        "target_floor": "${read:R_FLOOR}"
       },
       "timeout_s": 10,
       "critical": true,
-      "desc": "点击楼层控件组中的参数化目标楼层按钮"
+      "desc": "点击自发现的未选中楼层按钮"
     },
     {
       "id": "S3",
       "action": "read",
       "target": "qk_home_floor_selected_btn",
       "target_params": {
-        "target_floor": "${var:target_floor}"
+        "target_floor": "${read:R_FLOOR}"
       },
       "read_scope": "self",
       "measure": "selected_floor",
       "timeout_s": 10,
       "critical": true,
-      "desc": "核验目标楼层按钮已切换为选中态并读取其文本"
+      "desc": "核验自发现的目标楼层按钮已切换为选中态并读取其文本"
     }
   ],
   "assertions": [
@@ -167,6 +175,11 @@
         "run-20261224-181633-c227"
       ],
       "product_status": "conforming"
+    },
+    {
+      "ts": "2026-12-25T04:10:00Z",
+      "to": "regression",
+      "why": "v0.4.2 自发现重构：移除手工 target_floor 运行参数，新增 R_FLOOR 读取 qk_home_floor_unselected_btn 并通过 target_params 安全注入 S2/S3，仅保留 vin_tail。"
     }
   ],
   "replays": [

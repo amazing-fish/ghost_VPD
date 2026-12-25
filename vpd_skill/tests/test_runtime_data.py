@@ -7,13 +7,36 @@ from vpdtest.params import Params
 from vpdtest.runner import run_case
 VALUES = {"fav_spot": "Q-test spot", "fav_waypoint": "R-test point", "fav_spot_floor": "L1层", "fav_waypoint_floor": "B2层"}
 
+
+def _synthetic_runtime_case():
+    return {
+        "id": "TC-SYN-RT-4",
+        "app": "qiankun_hm",
+        "test_data": {k: {"runtime": True} for k in VALUES},
+        "steps": [
+            {"id": "S6", "action": "input", "target": "qk_search_input", "text": "${var:fav_spot}"},
+            {"id": "S7", "action": "wait", "duration_s": 0},
+            {"id": "S11", "action": "input", "target": "qk_search_input", "text": "${var:fav_waypoint}"},
+            {"id": "S12", "action": "wait", "duration_s": 0},
+        ],
+        "assertions": [
+            {"id": "A1-query", "at": "S7", "type": "target_text_equals", "target": "qk_search_input", "expected": "${var:fav_spot}"},
+            {"id": "A1", "at": "S7", "type": "text_present", "text": "${var:fav_spot_floor}", "exact": True, "within": "qk_search_name_result_row"},
+            {"id": "A2-query", "at": "S12", "type": "target_text_equals", "target": "qk_search_input", "expected": "${var:fav_waypoint}"},
+            {"id": "A2", "at": "S12", "type": "text_present", "text": "${var:fav_waypoint_floor}", "exact": True, "within": "qk_search_name_result_row"},
+        ],
+        "cleanup": [],
+    }
+
+
 def test_missing_fixture_is_rejected_before_any_device(ws, monkeypatch):
     monkeypatch.setattr(ws, 'device', lambda *a, **k: pytest.fail('device must not be created'))
     with pytest.raises(ValueError, match='运行参数'):
-        run_case(ws, 'TC-QK-230')
+        run_case(ws, case=_synthetic_runtime_case())
+
 
 def test_data_is_run_only_and_does_not_change_case_hash(ws):
-    case = ws.load_case('TC-QK-230'); original = deepcopy(case)
+    case = _synthetic_runtime_case(); original = deepcopy(case)
     values = runtime_data.prepare(case, VALUES)
     assert execution_structure_issues(case, ws.app(case['app'])) == []
     params = Params(case['test_data'], {}, 'run-synthetic'); params.vars.update(values)
@@ -25,32 +48,39 @@ def test_data_is_run_only_and_does_not_change_case_hash(ws):
     assert assertions['A1']['within'] == 'qk_search_name_result_row'
     assert case == original and content_hash(case) == content_hash(original)
 
+
 @pytest.mark.parametrize('bad', ['', '  ', None, 7, {}, '${var:other}', '${read:R1}', 'a\nb', '\x7f', '\u200b', 'a'*513])
 def test_invalid_values_rejected(ws, bad):
-    with pytest.raises(ValueError): runtime_data.prepare(ws.load_case('TC-QK-230'), {**VALUES, 'fav_spot': bad})
+    with pytest.raises(ValueError): runtime_data.prepare(_synthetic_runtime_case(), {**VALUES, 'fav_spot': bad})
+
 
 @pytest.mark.parametrize('key', ['target', 'expect_state', 'when', 'side_effect', 'text_suffix'])
 def test_cannot_use_runtime_data_to_change_step_semantics(ws, key):
-    c=ws.load_case('TC-QK-230'); next(s for s in c['steps'] if s['id'] == 'S6')[key]='${var:fav_spot}'
+    c = _synthetic_runtime_case(); next(s for s in c['steps'] if s['id'] == 'S6')[key] = '${var:fav_spot}'
     assert runtime_data.structure_issues(c, ws.app(c['app']))
 
+
 def test_cannot_bind_runtime_data_in_target_strategy(ws):
-    c=ws.load_case('TC-QK-230'); app=ws.app(c['app'])
-    app.targets['qk_search_input']['strategies'][0]['value']='${var:fav_spot}'
+    c = _synthetic_runtime_case(); app = ws.app(c['app'])
+    app.targets['qk_search_input']['strategies'][0]['value'] = '${var:fav_spot}'
     assert runtime_data.structure_issues(c, app)
+
 
 @pytest.mark.parametrize('change', [{'unknown':'x'}, {'fav_spot':'x'}])
 def test_unknown_or_partial_values_are_rejected(ws, change):
-    with pytest.raises(ValueError): runtime_data.prepare(ws.load_case('TC-QK-230'), change)
+    with pytest.raises(ValueError): runtime_data.prepare(_synthetic_runtime_case(), change)
+
 
 def test_static_data_cannot_be_overridden(ws):
     with pytest.raises(ValueError): runtime_data.prepare({'test_data': {'name':'fixed'}}, {'name':'other'})
 
+
 def test_existing_non_runtime_cases_require_no_new_data():
     assert runtime_data.prepare({'test_data': {'name':'fixed'}}) == {}
 
+
 def test_nonexact_text_match_is_not_a_runtime_sink(ws):
-    c=ws.load_case('TC-QK-230'); c['assertions'][2]['exact']=False
+    c = _synthetic_runtime_case(); c['assertions'][1]['exact'] = False
     assert runtime_data.structure_issues(c, ws.app(c['app']))
 
 from test_condition_runner import condition_rig, COMMON_RULE
@@ -98,7 +128,7 @@ def test_cli_duplicate_runtime_values_fail_before_run(ws, monkeypatch):
 
 
 def test_truthy_nonboolean_runtime_declaration_is_rejected(ws):
-    case=ws.load_case('TC-QK-230'); case['test_data']['fav_spot']={'runtime':1}
+    case = _synthetic_runtime_case(); case['test_data']['fav_spot'] = {'runtime': 1}
     assert runtime_data.structure_issues(case, ws.app(case['app']))
 
 
@@ -140,7 +170,7 @@ def test_tc242_parameterization_and_injection_guards(ws):
 
 
 def test_defect5_fail_closed_hardcoded_test_data_or_unbound_assertion(ws):
-    c = ws.load_case('TC-QK-230')
+    c = _synthetic_runtime_case()
     c['test_data']['fav_spot'] = '20号车位'  # static string instead of {"runtime": true}
     issues = runtime_data.structure_issues(c, ws.app(c['app']))
     assert any('fav_spot' in i['problem'] and 'runtime' in i['problem'] for i in issues), issues
@@ -154,6 +184,7 @@ def test_defect5_fail_closed_hardcoded_test_data_or_unbound_assertion(ws):
         runtime_data.bind_assertion({'id': 'A1', 'type': 'text_present', 'text': '${var:fav_spot}'}, {})
     with pytest.raises(ValueError, match='未解析变量引用'):
         runtime_data.bind_assertion({'id': 'A_ANY', 'type': 'text_present_any', 'any': ['${var:missing}']}, {})
+
 
 
 def test_dec214_knowledge_confirmed_and_tc214_lint_clean(ws):

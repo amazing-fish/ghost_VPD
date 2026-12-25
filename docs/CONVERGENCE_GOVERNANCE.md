@@ -186,4 +186,11 @@
   - **`Backlog / Frozen (v0.6+)`（11 单）**：6 条冻结 Stop-Doing（`#54/#58/#82/#134/#142/#254`）、2 条暂缓（`#109/#56`）与 3 条历史尾单（`#64/#111/#135`）。
   - **无里程碑外部产品观察单**：[`#413`](https://github.com/amazing-fish/ghost_VPD/issues/413)（乾崑 `2.0.5.200` 自车态重进按钮错显「回自车」，不阻塞 `v0.5.0`）。
 
+---
 
+## 13. 2026-12-25 `v0.4.2` 全量回归自发现与套件缺参隔离
+
+- **根因收口（`__version__ = "0.4.2"`）**：针对 `v0.4.1` 验收暴露的 4 层参数化与套件耦合缺陷（`v04_qiankun_full` 因 `TC-QK-230` 缺少 2 个收藏参数而整体拒跑）：
+  1. **安全引用扩展**：顶层命名目标 `target_params`（仅限 `tap`/`read`/`input` 且目标策略显式声明 `${param:<k>}`）支持 `${read:<step_id>}`，并在设备动作前强制执行 XPath 注入/控制字符 fail-closed 护栏（`read_source_unsafe_param`）；继续拒收前向引用、内联 `target`、`within`、`test_data`、`cleanup` 与 `flow` 子步骤引用。
+  2. **套件缺参单条隔离**：新增 `runtime_data.prepare_suite_isolated()` 并接入 `cmd_suite()`；仅当部分用例缺少专有 `--data` 参数时将其单独隔离为 `blocked / environment`（零设备调用、不触发 D4 熔断），其余就绪用例正常执行；未知参数名、非法参数值及所有需参用例均缺参数时仍以退出码 `3` 提前拦截。
+  3. **6 条回归用例全自发现**：新增 7 个通用自发现定位目标（`qk_home_floor_unselected_btn`、`qk_home_floor_any_btn`、`qk_search_result_title_by_name`、`qk_search_route_btn_by_name`、`qk_home_fav_first_waypoint_panel_btn`、`qk_waypoint_panel_name`、`qk_waypoint_panel_floor`），升级 `TC-QK-251/255/256/257/258`（v2）与 `TC-QK-230`（v7），移除全部 11 个手工场地/`poi_id` 参数。**`v04_qiankun_full`（全部 20 条）现仅需 `--data vin_tail=<尾号>` 一键执行**（19 条接收 `vin_tail`，`TC-QK-230-SPOT-NAME` 接收 `{}`）。
