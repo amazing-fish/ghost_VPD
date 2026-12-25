@@ -233,6 +233,10 @@ def test_e1b_v04_qiankun_regression_suite_schema_order_and_preflight():
         "TC-QK-247",
         "TC-QK-248",
         "TC-QK-249",
+        "TC-QK-250",
+        "TC-QK-252",
+        "TC-QK-253",
+        "TC-QK-254",
         "TC-QK-230-SPOT-NAME",
     ]
     assert suite["id"] == "v04_qiankun_regression"
@@ -240,14 +244,76 @@ def test_e1b_v04_qiankun_regression_suite_schema_order_and_preflight():
     assert suite["role"] == "business_vpd_core"
     assert suite["cases"] == expected_cases
     # Vehicle-agnostic description: no K89/VIN/park literals.
-    for forbidden in ("000228", "K89", "金闽园", "练秋湖"):
+    for forbidden in ("000228", "S00133", "K89", "金闽园", "练秋湖", "金桥"):
         assert forbidden not in suite["desc"]
-    # Preflight batch passes (9 approved + 1 not_required, all regression).
+    # Preflight batch passes (9 approved + 5 not_required, all regression).
     case_mod.preflight_batch(ws, expected_cases)
     loaded = [ws.load_case(cid) for cid in expected_cases]
     assert all(c["status"] == "regression" for c in loaded)
     routed = runtime_data.prepare_suite(loaded, {"vin_tail": "ABC123"}, suite_id="v04_qiankun_regression")
     assert set(routed) == set(expected_cases)
+    assert routed["TC-QK-230-SPOT-NAME"] == {}
+    for cid in expected_cases[:-1]:
+        assert routed[cid] == {"vin_tail": "ABC123"}
+
+
+def test_v04_qiankun_full_suite_schema_order_preflight_and_routing():
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    suite = ws.load_suite("v04_qiankun_full")
+    expected_cases = [
+        "TC-QK-240",
+        "TC-QK-241",
+        "TC-QK-243",
+        "TC-QK-244",
+        "TC-QK-245",
+        "TC-QK-246",
+        "TC-QK-247",
+        "TC-QK-248",
+        "TC-QK-249",
+        "TC-QK-250",
+        "TC-QK-252",
+        "TC-QK-253",
+        "TC-QK-254",
+        "TC-QK-230-SPOT-NAME",
+        "TC-QK-251",
+        "TC-QK-255",
+        "TC-QK-256",
+        "TC-QK-257",
+        "TC-QK-258",
+        "TC-QK-230",
+    ]
+    assert suite["id"] == "v04_qiankun_full"
+    assert suite["track"] == "business"
+    assert suite["role"] == "business_vpd_core"
+    assert suite["cases"] == expected_cases
+    for forbidden in ("000228", "S00133", "K89", "金闽园", "练秋湖", "金桥"):
+        assert forbidden not in suite["desc"]
+    case_mod.preflight_batch(ws, expected_cases)
+    loaded = [ws.load_case(cid) for cid in expected_cases]
+    assert len(loaded) == 20 and all(c["status"] == "regression" for c in loaded)
+    full_data = {
+        "vin_tail": "ABC123",
+        "target_floor": "B1",
+        "floor_query": "L1",
+        "spot_code_query": "001",
+        "spot_code_floor": "L1层",
+        "spot_query": "001",
+        "spot_title": "1号车位",
+        "poi_id": "poi_test_01",
+        "fav_spot": "1号车位",
+        "fav_spot_floor": "L1",
+        "fav_waypoint": "下车点",
+        "fav_waypoint_floor": "L1",
+    }
+    routed = runtime_data.prepare_suite(loaded, full_data, suite_id="v04_qiankun_full")
+    assert set(routed) == set(expected_cases)
+    assert routed["TC-QK-230-SPOT-NAME"] == {}
+    assert set(routed["TC-QK-230"]) == {"fav_spot", "fav_spot_floor", "fav_waypoint", "fav_waypoint_floor"}
+    assert set(routed["TC-QK-251"]) == {"vin_tail", "target_floor"}
+    assert set(routed["TC-QK-255"]) == {"vin_tail", "spot_code_query", "spot_code_floor"}
+    assert set(routed["TC-QK-256"]) == {"vin_tail", "floor_query"}
+    assert set(routed["TC-QK-257"]) == {"vin_tail", "spot_query", "spot_title", "poi_id"}
+    assert set(routed["TC-QK-258"]) == {"vin_tail", "spot_query", "spot_title", "poi_id"}
 
 
 # ---------------------------------------------------------------------------

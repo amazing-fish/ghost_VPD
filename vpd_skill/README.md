@@ -4,9 +4,9 @@
 确定性执行器 `vpdtest`（Python，零服务依赖）负责设备操作、观测、超时、证据、判定与安全边界。
 当前工程能力、业务缺口和工作机分工见[项目方向](../docs/PROJECT_DIRECTION.md)；历史初版 Skill v0.1 交付清单与边界见[v0.1 交付清单（历史基线）](../docs/V01_SKILL_DELIVERY.md)；下述阶段与验证记录保留各自历史范围。
 
-- **v0.4.0 交付范围（Harmony 优先，后续演进 iOS / Android）**：**HarmonyOS NEXT + 乾崑 APP（`com.yinwang.qiankunapp.hm`）**已在真机达成 `11/32` 正式业务回归（全库 52 条用例：K89 地图 `9/10` + VPD 核心 `2/22`，`cap_adopted=12/52`，`TC-QK-230` v6 搭载 `requires_capabilities: vpd_ready` 真机 4/4 通过）；**鸿蒙智行（`app.huawei.hmos.motor`）**保持基础冒烟 `TC-HM-S01`（PR `#395` 修复 `module:ability` 启动）与 `TC-MOTOR-HM-002`（PR `#398` A1 已解除 `K-MOT-001/002` 过严 `3.0.3.200` 版本锁定；智行登录能力 `#247/#332/#333` 后置 v0.5）。
-- **Wave 0 / NK3 与 v0.4.0 收口能力（PR `#389` + `#391–#400`）**：`run` / `suite` / `explore` 及 `observe` / `act`（亮屏解锁态）默认自动提升息屏时间至 **15 分钟（>10min，`--keep-awake`）**；`suite` 支持 D4 分级熔断（`case_isolated` / `fatal_device` / `fatal_suite`）与 `--data KEY=VAL` 自动路由（`v04_qiankun_regression` 10 条车架号无关基线套件，`E1`/`E1b`）；`report_model.py`（`PR-W1` + `E3-2`）单源同步产出 5 类 **`report.md` + 单文件离线 `report.html`**（含 D4 熔断与完整 64 位可领取 `event_id` 摘要、关键点 `verdict_evidence`、损坏观测回退横幅与轻量 `metrics`，严格隔离于 `report-for-human@v2.1.0`）；`B1`（PR `#398`）将运行期经验候选隔离至 `runs/.experience-candidates/`（零工作树污染）；`E2`（PR `#399`）将不支持停车场声明式归类为 `blocked / environment`；`E3-3`（PR `#398`）提供 `unlock --status`/`--clear-guard`；Console（`PR-W2` + PR `#396/#400`）提供只读工作台、`verify=delta` 锚点增量扫描、沙箱 `report.html`、支持原子能力 `events.jsonl` 有界回退的只读 `/api/handoffs` 及 `FRAME_SOURCE_FACTORIES`；PR `#400` 同步补齐 `login_block_texts` 未登录识别与 `_ensure_car_tab` `out_of_app`/前台查询失败止损护栏。
-- **v0.4.0 已验证与已知限制（诚实边界）**：真机已核验 SGT-AL10 K89 9/9 + `switch-vehicle` + `TC-QK-230` v6 4/4，及 `HOP-AL00`（`#390` c10）D4 / `B1` / `E1`/`E1b` / `E3-2` / `E3-3`（`unlock --status`）/ Console `keep_awake` 覆盖与恢复；离线 CI 全量通过结构熵棘轮、`case readiness`、`A1` 跨版本规则解锁、`E2`、`E3-3`（`--status`/`--clear-guard`）与 PR `#400`。已知限制转入 **v0.5**：`#343/#376` 纯 Image 车名待任意真机实采核销（不绑定折叠屏）、`#377/#344` 与 `E2` 现场不支持停车场真机补测、`HOP-AL00` 展开态登录面板 `Scroll` 裁切（`visible_fraction ≈ 0.295`）、`motor_hm` 未登录态 `settings` / `3.0.4.241` 已登录冒烟（跨版本 `A1` 真机签收）与登录能力（`#247/#332/#333`）、`TC-QK-242` v7 / Wave 1 `B1` 晋级、OCR `#347` 及精简 `PR-W3`。
+- **v0.4.1 交付范围（Harmony 优先，后续演进 iOS / Android）**：**HarmonyOS NEXT + 乾崑 APP（`com.yinwang.qiankunapp.hm`）**已在真机达成 **`20/32`** 正式业务回归（全库 52 条用例：K89 地图 `9/10` + VPD 核心 `11/22`，含 Wave 1 `TC-QK-250~258` 全量晋级，`cap_adopted=12/52`）；**鸿蒙智行（`app.huawei.hmos.motor`）**保持基础冒烟 `TC-HM-S01` 与 `TC-MOTOR-HM-002`（登录闭环 `#247/#332/#333` 与 `motor_hm` 未登录态 `settings` / `3.0.4.241` 冒烟归入 `v0.5.0`）。
+- **v0.4.1 打包与核心能力增量（PR `#389–#417`）**：新增双层乾崑回归套件 **`v04_qiankun_regression`（14 条免场地参数日常回归，只需 `--data vin_tail=<尾号>`）**与 **`v04_qiankun_full`（全部 20 条正式回归）**；`account_state` 纳入基础默认授权并默认 `auto_login=True`（PR `#415`）；`qiankun_hm` 支持「数字钥匙开通邀请」/「数字车钥匙开通邀请」自动点「取消」并在回爱车页、切车、进 VPD 路径安全重试（PR `#416`）；修复 `HOP-AL00` 展开态登录/城市/搜索 `Scroll` 裁切（PR `#404/#406/#407/#408`）与 `TC-QK-250` 视图按钮切换态口径（PR `#412`）；新增轻量人工看图直通晋级 `case promote --to regression --human-verified` 与顶部「用例审阅卡」（PR `#414`）；保留 `keep_awake`（15min）、D4 分级熔断、`report_model.py` 双态同构、`B1` 经验隔离、`E2` 不支持停车场环境阻塞、Console 只读工作台与原子 `/api/handoffs` 回退。
+- **v0.4.1 已验证与 v0.5.0 范围**：离线 CI 与 AST 棘轮持续全绿，真机已核验 `SGT-AL10`（K89 9/9 + `TC-QK-230` v6 4/4）与 `HOP-AL00`（自动登录、`TC-QK-240..258`、D4/`B1`/`keep_awake`/Console）；`v0.5.0` 聚焦四条主线：报告精简重构 + 精简 `PR-W3`、乾崑 `#377/#344/#136/#347/#346`（含 `TC-QK-242` v7 / `E2` 现场复验）、鸿蒙智行 `#247/#332/#333/#402`。外部产品缺陷 [`#413`](https://github.com/amazing-fish/ghost_VPD/issues/413) 独立跟踪，冻结/暂缓 11 单已分流至 `Backlog / Frozen (v0.6+)`。
 - 登录、切车、改收藏等受控副作用按当前policy申请运行时`--authorize`；进入VPD和算路（含沿途找车位、唤醒车辆，见 DEC-214）沿已委派任务许可，仍核真实控件语义。车辆运动另需`--supervisor`与用例`safety`；自动探索不带运动授权。
 - 首版选型依据：当时连接Harmony真机（SGT-AL10，OpenHarmony 7.0，已装3.0.3.200），原工程Harmony选择器最完整（`MOTOR_HARMONY_CONFIG`）；首版切片覆盖页面切换、状态识别、弹窗和定位变化，不需要车辆授权。
 - 与原工程的关系：从未 import 原 `app` 包；原工程代码已从主干删除，只保留在提交 `90545b9`。当时的复用边界见 [references/repo-reuse.md](references/repo-reuse.md)。
@@ -81,15 +81,18 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .\vpdtest.ps1 unlock --status --device hdc:<serial>
 .\vpdtest.ps1 case readiness
 
-# 2. 乾崑 v0.4.0 核心非控车回归套件（10 条，参数化选车，默认不写 data/experience/）
+# 2. 乾崑 v0.4.1 回归套件（默认不写 data/experience/）
+# 2a. 日常回归（14 条，只需车辆尾号 --data vin_tail）：
 .\vpdtest.ps1 suite v04_qiankun_regression --device hdc:<serial> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN尾号> --fail-on failed error
+# 2b. 全量回归（20 条，另需楼层/车位/POI/收藏运行参数，完整示例见 docs/USER_MANUAL.md）：
+.\vpdtest.ps1 suite v04_qiankun_full --device hdc:<serial> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN尾号> --data ... --fail-on failed error
 # 乾崑单条复测与收藏车位用例（需 4 项收藏参数时单跑）：
-.\vpdtest.ps1 run TC-QK-240 --device hdc:<serial> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN尾号>
+.\vpdtest.ps1 run TC-QK-250 --device hdc:<serial> --keep-awake 15 --authorize vehicle_selection --data vin_tail=<VIN尾号>
 .\vpdtest.ps1 run TC-QK-230 --device hdc:<serial> --keep-awake 15 --data fav_spot=<车位名> --data fav_spot_floor=<楼层> --data fav_waypoint=<路点> --data fav_waypoint_floor=<楼层>
 
 # 3. 单命令原子能力（登录 / 切车 / 进 VPD / 搜车位 / 算路，凭据经 VPD_SECRET_* 或 config.local.json 注入）
 $env:VPD_SECRET_QIANKUN_PHONE = '<账号>'; $env:VPD_SECRET_QIANKUN_PASSWORD = '<密码>'
-.\vpdtest.ps1 login --app qiankun_hm --device hdc:<serial> --authorize account_state
+.\vpdtest.ps1 login --app qiankun_hm --device hdc:<serial>
 .\vpdtest.ps1 switch-vehicle --app qiankun_hm --device hdc:<serial> --vin-tail <VIN尾号> --authorize vehicle_selection
 .\vpdtest.ps1 enter-vpd --app qiankun_hm --device hdc:<serial> --vin-tail <VIN尾号> --authorize vehicle_selection --ensure-home
 
