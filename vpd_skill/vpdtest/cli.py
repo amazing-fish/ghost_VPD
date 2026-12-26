@@ -169,8 +169,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--supervisor", help="在场监护人（姓名或工号）：授予 vehicle_motion/vehicle_control 时必填，记入报告")
     r.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
                    help="开始测试后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
-    r.add_argument("--restore-keep-awake", action="store_true",
-                   help="测试结束时尝试恢复覆盖前的熄屏时间（默认保持至自动超时，避免连续命令间隙锁屏）")
+    r.add_argument("--restore-keep-awake", dest="restore_keep_awake", action="store_true", default=True,
+                   help="测试结束时自动恢复覆盖前的熄屏时间（默认开启）")
+    r.add_argument("--no-restore-keep-awake", dest="restore_keep_awake", action="store_false",
+                   help="测试结束时不恢复熄屏时间覆盖（保留至自动超时）")
     r.add_argument("--propose", action="store_true",
                    help="运行完成后将定位/等待经验候选写入 runs/.experience-candidates/（默认关闭，不污染 data/experience/）")
     r.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
@@ -185,8 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--supervisor", help="同 run：授予 vehicle_motion/vehicle_control 时必填")
     s.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
                    help="开始套件后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
-    s.add_argument("--restore-keep-awake", action="store_true",
-                   help="套件结束时尝试恢复覆盖前的熄屏时间")
+    s.add_argument("--restore-keep-awake", dest="restore_keep_awake", action="store_true", default=True,
+                   help="套件结束时自动恢复覆盖前的熄屏时间（默认开启）")
+    s.add_argument("--no-restore-keep-awake", dest="restore_keep_awake", action="store_false",
+                   help="套件结束时不恢复熄屏时间覆盖（保留至自动超时）")
     s.add_argument("--propose", action="store_true",
                    help="套件内每条用例完成后将经验候选写入 runs/.experience-candidates/（默认关闭）")
     s.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
@@ -200,8 +204,10 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--prefer", nargs="*", help="优先尝试包含这些文字的元素（Agent 的路径选择）")
     e.add_argument("--keep-awake", type=float, default=15.0, metavar="MIN",
                    help="开始探索后把熄屏时间覆盖为 MIN 分钟（默认 15 分钟 > 10min；传 0 关闭）")
-    e.add_argument("--restore-keep-awake", action="store_true",
-                   help="探索结束时尝试恢复覆盖前的熄屏时间")
+    e.add_argument("--restore-keep-awake", dest="restore_keep_awake", action="store_true", default=True,
+                   help="探索结束时自动恢复覆盖前的熄屏时间（默认开启）")
+    e.add_argument("--no-restore-keep-awake", dest="restore_keep_awake", action="store_false",
+                   help="探索结束时不恢复熄屏时间覆盖（保留至自动超时）")
 
     cs = sub.add_parser("case", help="用例 lint / 探索转候选 / 晋级")
     csub = cs.add_subparsers(dest="case_cmd", required=True)

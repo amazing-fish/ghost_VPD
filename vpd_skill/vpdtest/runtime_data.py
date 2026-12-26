@@ -7,17 +7,23 @@ REF = re.compile(r"\$\{(?:var|secret):([A-Za-z0-9_.-]+)\}")
 _VIN_TAIL_RE = re.compile(r"^[A-Za-z0-9]{1,6}$")
 _POI_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _XPATH_UNSAFE_RE = re.compile(r"[\"'\\\[\]<>]")
+_POSITIVE_INDEX_RE = re.compile(r"^[1-9][0-9]?$")
+_INDEX_PARAMS = frozenset({"spot_index", "waypoint_index"})
 _VIN_CAPABILITIES = frozenset({"vehicle_vin", "vpd_ready", "search_spot", "start_plan"})
 _FLOW_RUNTIME_PARAMS = {
     "switch_vehicle": frozenset({"vin_tail"}),
     "restore_k89_a207_stair": frozenset({"vin_tail", "spot_query", "spot_title", "poi_id"}),
 }
-_TARGET_RUNTIME_PARAMS = frozenset({"parking_area", "spot_title", "poi_id", "target_floor"})
+_TARGET_RUNTIME_PARAMS = frozenset({"parking_area", "spot_title", "poi_id", "target_floor", "spot_index", "waypoint_index"})
 
 
 def declarations(case):
     return {k: v for k, v in (case.get("test_data") or {}).items()
             if isinstance(v, dict) and "runtime" in v}
+
+
+def defaults(case) -> dict[str, str]:
+    return {k: v["default"] for k, v in declarations(case).items() if "default" in v}
 
 
 def _target_has_param(app, target_id, param_name: str) -> bool:
@@ -93,6 +99,19 @@ def _runtime_keys_at_slots(case, slots: set[tuple]) -> set[str]:
     return keys
 
 
+def _index_slots(case) -> set[tuple]:
+    slots: set[tuple] = set()
+    for phase in ("steps", "cleanup"):
+        for i, step in enumerate(case.get(phase, [])):
+            if not isinstance(step, dict):
+                continue
+            if isinstance(step.get("target_params"), dict):
+                for pname in step["target_params"]:
+                    if pname in _INDEX_PARAMS:
+                        slots.add((phase, i, "target_params", pname))
+    return slots
+
+
 def structure_issues(case, app):
     declared = declarations(case)
     issues = []
@@ -114,8 +133,13 @@ def structure_issues(case, app):
         return issues
     allowed = _vin_tail_slots(case)
     for key, spec in declared.items():
-        if set(spec) != {"runtime"} or spec.get("runtime") is not True or not re.fullmatch(r"[A-Za-z0-9_.-]+", key):
-            issues.append({"field": f"test_data.{key}", "problem": '运行参数须声明为 {"runtime": true}'})
+        if not (set(spec) <= {"runtime", "default"}) or spec.get("runtime") is not True or not re.fullmatch(r"[A-Za-z0-9_.-]+", key):
+            issues.append({"field": f"test_data.{key}", "problem": '运行参数须声明为 {"runtime": true} 或 {"runtime": true, "default": "..."}'})
+        elif "default" in spec:
+            try:
+                _validate_values(case, {key: spec["default"]})
+            except ValueError as exc:
+                issues.append({"field": f"test_data.{key}.default", "problem": str(exc)})
     for phase in ("steps", "cleanup"):
         for i, step in enumerate(case.get(phase, [])):
             if not isinstance(step, dict):
@@ -167,6 +191,7 @@ def _validate_values(case, values: dict) -> None:
     vin_keys = _runtime_keys_at_slots(case, _vin_tail_slots(case))
     poi_keys = _runtime_keys_at_slots(case, _poi_id_slots(case))
     xpath_keys = _runtime_keys_at_slots(case, _xpath_param_slots(case))
+    index_keys = _runtime_keys_at_slots(case, _index_slots(case))
     for key, value in values.items():
         if not isinstance(value, str) or not value.strip() or len(value) > 512 or "${" in value or any(unicodedata.category(c) in {"Cc", "Cf"} for c in value):
             raise ValueError(f"运行参数 {key} 须为非空、无模板或控制字符的字符串（最多512字符）")
@@ -174,6 +199,8 @@ def _validate_values(case, values: dict) -> None:
             raise ValueError(f"运行参数 {key} 用于 vin_tail 选车，须为 1-6 位字母数字车架号尾号")
         if key in poi_keys and not _POI_ID_RE.fullmatch(value):
             raise ValueError(f"运行参数 {key} 用于 POI 标识，只允许 1-64 位字母、数字、下划线或短横线")
+        if key in index_keys and not _POSITIVE_INDEX_RE.fullmatch(value):
+            raise ValueError(f"运行参数 {key} 须为 1-99 的正整数序号")
         if key in xpath_keys and _XPATH_UNSAFE_RE.search(value):
             raise ValueError(f"运行参数 {key} 用于目标定位，不能包含引号、方括号、反斜杠或尖括号")
 
@@ -182,10 +209,37 @@ def prepare(case, values=None):
     """Validate before device creation. Values are declarations, not independent evidence."""
     declared = declarations(case)
     values = {} if values is None else values
-    if not isinstance(values, dict) or set(values) != set(declared):
+    if not isinstance(values, dict):
+        raise ValueError("运行参数须为键值对映射")
+    unknown = set(values) - set(declared)
+    if unknown:
         raise ValueError("运行参数须完整且仅包含声明的字段：" + ", ".join(sorted(declared)))
-    _validate_values(case, values)
-    return dict(values)
+    merged = {**defaults(case), **values}
+    if set(merged) != set(declared):
+        raise ValueError("运行参数须完整且仅包含声明的字段：" + ", ".join(sorted(declared)))
+    _validate_values(case, merged)
+    return dict(merged)
+
+
+def prepare_suite_entry(case, suite_values: dict | None = None, entry_data: dict | None = None) -> tuple[dict[str, str] | None, str | None]:
+    """Resolve one suite case entry's runtime data (suite --data < entry.data over defaults)."""
+    decl = declarations(case) if isinstance(case, dict) else {}
+    raw_suite = {} if suite_values is None else suite_values
+    raw_entry = {} if entry_data is None else entry_data
+    if not isinstance(raw_entry, dict):
+        raise ValueError("套件条目 data 须为键值对映射")
+    unknown_entry = sorted(set(raw_entry) - set(decl))
+    if unknown_entry:
+        cid = case.get("id") if isinstance(case, dict) else ""
+        raise ValueError(f"用例 {cid} 未声明套件条目运行参数：{', '.join(unknown_entry)}")
+    subset = {k: raw_suite[k] for k in decl if k in raw_suite}
+    subset.update(raw_entry)
+    case_defaults = defaults(case) if isinstance(case, dict) else {}
+    missing_keys = sorted(set(decl) - set(case_defaults) - set(subset))
+    if missing_keys:
+        _validate_values(case, subset)
+        return None, "缺少运行参数：" + ", ".join(missing_keys)
+    return prepare(case, subset), None
 
 
 def prepare_suite(cases, values=None, *, suite_id: str = "") -> dict[str, dict[str, str]]:
@@ -232,23 +286,22 @@ def prepare_suite_isolated(cases, values=None, *, suite_id: str = "") -> tuple[d
         raise ValueError(f"{label}中没有任何用例声明运行参数：{', '.join(unknown)}")
     routed: dict[str, dict[str, str]] = {}
     missing: dict[str, str] = {}
+    required_cids: list[str] = []
     for cid, case, decl in per_case_decl:
-        subset = {k: raw[k] for k in decl if k in raw}
-        missing_keys = sorted(set(decl) - set(raw))
-        if missing_keys:
-            try:
-                _validate_values(case, subset)
-            except ValueError as exc:
-                raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
-            missing[cid] = "缺少运行参数：" + ", ".join(missing_keys)
+        case_defaults = defaults(case) if isinstance(case, dict) else {}
+        req_keys = set(decl) - set(case_defaults)
+        if req_keys:
+            required_cids.append(cid)
+        try:
+            resolved, miss_msg = prepare_suite_entry(case, raw, None)
+        except ValueError as exc:
+            raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
+        if miss_msg is not None:
+            missing[cid] = miss_msg
         else:
-            try:
-                routed[cid] = prepare(case, subset)
-            except ValueError as exc:
-                raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
-    runtime_cids = [cid for cid, _, decl in per_case_decl if decl]
-    if runtime_cids and all(cid in missing for cid in runtime_cids):
-        first_cid = runtime_cids[0]
+            routed[cid] = resolved or {}
+    if required_cids and all(cid in missing for cid in required_cids):
+        first_cid = required_cids[0]
         raise ValueError(f"用例 {first_cid} 运行参数无效：{missing[first_cid]}（套件中所有需参用例均缺参数，请通过 --data 提供）")
     return routed, missing
 
