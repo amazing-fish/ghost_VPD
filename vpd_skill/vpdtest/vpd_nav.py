@@ -32,6 +32,9 @@ from .outcomes import error_attribution
 from .workspace import RunContext
 
 
+_VEHICLE_LIST_MAX_SWIPES = 10
+
+
 def _vpd_nav_cfg(app) -> dict:
     return (app.meta.get("capabilities") or {}).get("vpd_nav") or {}
 
@@ -324,7 +327,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
     if app.states.is_state(obs.get("page"), "qk_vehicle_list"):
         hit_top, obs, tree, halted = rt.scroll_to_edge(
             "down", step_prefix="scroll_top", obs_prefix="sv_scroll_top",
-            max_swipes=6, settle_unchanged=2, interval_s=0.35, sig_fn=_vin_sig,
+            max_swipes=_VEHICLE_LIST_MAX_SWIPES, settle_unchanged=2, interval_s=0.35, sig_fn=_vin_sig,
             stage="回滚车辆列表顶部", obs=obs, tree=tree,
         )
         if halted is not None:
@@ -459,13 +462,13 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
 
     hit_bottom, obs, tree, scan_halted = rt.bounded_scroll_scan(
         "up", step_prefix="scroll_vin", obs_prefix="sv_after_scroll",
-        on_page=_scan_page, obs=obs, tree=tree, max_swipes=6, settle_unchanged=2,
+        on_page=_scan_page, obs=obs, tree=tree, max_swipes=_VEHICLE_LIST_MAX_SWIPES, settle_unchanged=2,
         interval_s=0.35, sig_fn=_vin_sig, stage="滚动扫描车辆列表",
     )
     if scan_halted is not None:
         return scan_halted
     if not hit_bottom:
-        return finish("inconclusive", reason=f"车辆列表扫描 6 页仍未确认触底,无法确认尾号 {vin} 唯一性",
+        return finish("inconclusive", reason=f"车辆列表扫描 {_VEHICLE_LIST_MAX_SWIPES} 页仍未确认触底,无法确认尾号 {vin} 唯一性",
                       action_required=True, final_shot=True)
     matched_card = scan_state["matched_card"]
     if matched_card is None:
