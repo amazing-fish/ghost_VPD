@@ -261,8 +261,9 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
 
 def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                        timeout_s: float = 15.0, store: Optional[RunStore] = None,
-                       sleep=None, _ctx: Optional[RunContext] = None) -> dict:
-    """原子按 VIN 尾号切车能力（配置由 app.json capabilities.vpd_nav 声明）。"""
+                       sleep=None, _ctx: Optional[RunContext] = None,
+                       verify_unique: bool = False) -> dict:
+    """原子按 VIN 尾号切车能力（默认假定尾号唯一、命中即点选；verify_unique=True 时全列表查重）。"""
     t0 = time.monotonic()
     nav = _require_vpd_nav(app, "vehicle_vin")
     vin = validate_vin_tail(vin_tail)
@@ -324,60 +325,7 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         vins = {x for x in all_t if "车架号" in x}
         return vins if vins else all_t
 
-    if app.states.is_state(obs.get("page"), "qk_vehicle_list"):
-        hit_top, obs, tree, halted = rt.scroll_to_edge(
-            "down", step_prefix="scroll_top", obs_prefix="sv_scroll_top",
-            max_swipes=_VEHICLE_LIST_MAX_SWIPES, settle_unchanged=2, interval_s=0.35, sig_fn=_vin_sig,
-            stage="回滚车辆列表顶部", obs=obs, tree=tree,
-        )
-        if halted is not None:
-            return halted
-        if not hit_top:
-            return finish("blocked", reason="车辆列表未能回到顶部,无法保证全列表扫描",
-                          action_required=True, final_shot=True)
-    else:
-        obs, tree, halted = _ensure_car_tab(rt, obs, tree, timeout)
-        if halted is not None:
-            return halted
-        if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
-            ok, rec = rt.send_tap("open_vehicle_list", nav["car_select_target"], tree, obs)
-            if not ok and ("sent" not in rec or rec.get("sent") is False):
-                chk_obs, chk_tree = rt.observe_fast("sv_open_blocked_check")
-                if rt.classify(app, chk_obs, chk_tree)[0] == "benign_dialog":
-                    obs, tree, halted = rt.clear_benign_dialogs(
-                        chk_obs, chk_tree, prefix="open_dismiss",
-                        check_logged_out=True, logged_out_reason="当前处于未登录状态，无法切换车辆",
-                    )
-                    if halted is not None:
-                        return halted
-                    if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
-                        ok, rec = rt.send_tap("open_vehicle_list_retry", nav["car_select_target"], tree, obs)
-                    else:
-                        ok = True
-            if not ok:
-                return finish("blocked", reason=f"打开车辆列表失败: {rec['status']}",
-                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
-            if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
-                opened = [None, None, None]
-
-                def _wait_list(o, t, k, d, pn):
-                    if app.states.is_state(o.get("page"), "qk_vehicle_list"):
-                        opened[0], opened[1] = o, t
-                        return {"_opened": True}
-                    return None
-
-                res_open = rt.poll_until(
-                    "sv_wait_list", min(8.0, timeout), 0.35, _wait_list,
-                    replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="list_dismiss",
-                    challenge_stage="打开车辆列表",
-                    on_timeout=lambda o, t, k, d: finish("blocked", reason="未能打开车辆列表页面",
-                                                         action_required=False, final_shot=True),
-                )
-                if not res_open.get("_opened"):
-                    return res_open
-                obs, tree = opened[0], opened[1]
-
-    # 全列表扫描确认 VIN 尾号唯一性（需连续两次未变化才确认触底；先判 inconclusive 再判 not_found）
+    # 默认假定 VIN 尾号唯一：当前页或下滑命中即选；仅 verify_unique=True 时回滚顶部并全列表查重。
     _, vin_target = _build_vin_target(app, vin)
     scan_state = {"matched_card": None, "matched_y": None, "matched_clipped": False,
                   "match_missing_between": False, "swipes_past_match": 0, "prev_swipe": -1,
@@ -435,6 +383,13 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
                 )
             cur_y = (t.visible_rect(hit) or (0, 0, 0, 0))[1] if hit else 0
             cur_clipped = _card_edge_clipped(t, hit)
+            if not verify_unique:
+                scan_state["matched_card"] = card
+                scan_state["matched_clipped"] = cur_clipped
+                scan_state["matched_y"] = cur_y
+                scan_state["swipes_past_match"] = 0
+                scan_state["prev_swipe"] = swipe_i
+                return {"_matched_early": True, "obs": o, "tree": t}
             prev = scan_state["matched_card"]
             if prev is not None:
                 prev_y = scan_state["matched_y"]
@@ -460,16 +415,88 @@ def switch_vehicle_app(ws, app, device, *, vin_tail: str, authorize=None,
         scan_state["prev_swipe"] = swipe_i
         return None
 
-    hit_bottom, obs, tree, scan_halted = rt.bounded_scroll_scan(
-        "up", step_prefix="scroll_vin", obs_prefix="sv_after_scroll",
-        on_page=_scan_page, obs=obs, tree=tree, max_swipes=_VEHICLE_LIST_MAX_SWIPES, settle_unchanged=2,
-        interval_s=0.35, sig_fn=_vin_sig, stage="滚动扫描车辆列表",
-    )
-    if scan_halted is not None:
-        return scan_halted
-    if not hit_bottom:
-        return finish("inconclusive", reason=f"车辆列表扫描 {_VEHICLE_LIST_MAX_SWIPES} 页仍未确认触底,无法确认尾号 {vin} 唯一性",
-                      action_required=True, final_shot=True)
+    early_match = None
+    if app.states.is_state(obs.get("page"), "qk_vehicle_list"):
+        if not verify_unique:
+            cur_res = _scan_page(obs, tree, 0)
+            if cur_res is not None:
+                if not cur_res.get("_matched_early"):
+                    return cur_res
+                early_match = cur_res
+        if early_match is None:
+            hit_top, obs, tree, halted = rt.scroll_to_edge(
+                "down", step_prefix="scroll_top", obs_prefix="sv_scroll_top",
+                max_swipes=_VEHICLE_LIST_MAX_SWIPES, settle_unchanged=2, interval_s=0.35, sig_fn=_vin_sig,
+                stage="回滚车辆列表顶部", obs=obs, tree=tree,
+            )
+            if halted is not None:
+                return halted
+            if not hit_top:
+                return finish("blocked", reason="车辆列表未能回到顶部,无法保证全列表扫描",
+                              action_required=True, final_shot=True)
+    else:
+        obs, tree, halted = _ensure_car_tab(rt, obs, tree, timeout)
+        if halted is not None:
+            return halted
+        if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
+            ok, rec = rt.send_tap("open_vehicle_list", nav["car_select_target"], tree, obs)
+            if not ok and ("sent" not in rec or rec.get("sent") is False):
+                chk_obs, chk_tree = rt.observe_fast("sv_open_blocked_check")
+                if rt.classify(app, chk_obs, chk_tree)[0] == "benign_dialog":
+                    obs, tree, halted = rt.clear_benign_dialogs(
+                        chk_obs, chk_tree, prefix="open_dismiss",
+                        check_logged_out=True, logged_out_reason="当前处于未登录状态，无法切换车辆",
+                    )
+                    if halted is not None:
+                        return halted
+                    if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
+                        ok, rec = rt.send_tap("open_vehicle_list_retry", nav["car_select_target"], tree, obs)
+                    else:
+                        ok = True
+            if not ok:
+                return finish("blocked", reason=f"打开车辆列表失败: {rec['status']}",
+                              action_required=needs_human(rec), final_shot=True, extra=handoff_extra(rec))
+            if not app.states.is_state(obs.get("page"), "qk_vehicle_list"):
+                opened = [None, None, None]
+
+                def _wait_list(o, t, k, d, pn):
+                    if app.states.is_state(o.get("page"), "qk_vehicle_list"):
+                        opened[0], opened[1] = o, t
+                        return {"_opened": True}
+                    return None
+
+                res_open = rt.poll_until(
+                    "sv_wait_list", min(8.0, timeout), 0.35, _wait_list,
+                    replay_max_polls=3, handle_benign_dialogs=True, dismiss_prefix="list_dismiss",
+                    challenge_stage="打开车辆列表",
+                    on_timeout=lambda o, t, k, d: finish("blocked", reason="未能打开车辆列表页面",
+                                                         action_required=False, final_shot=True),
+                )
+                if not res_open.get("_opened"):
+                    return res_open
+                obs, tree = opened[0], opened[1]
+
+    if early_match is not None:
+        obs, tree = early_match["obs"], early_match["tree"]
+    else:
+        hit_bottom, obs, tree, scan_halted = rt.bounded_scroll_scan(
+            "up", step_prefix="scroll_vin", obs_prefix="sv_after_scroll",
+            on_page=_scan_page, obs=obs, tree=tree, max_swipes=_VEHICLE_LIST_MAX_SWIPES, settle_unchanged=2,
+            interval_s=0.35, sig_fn=_vin_sig, stage="滚动扫描车辆列表",
+        )
+        if scan_halted is not None:
+            if scan_halted.get("_matched_early"):
+                early_match = scan_halted
+                obs, tree = scan_halted["obs"], scan_halted["tree"]
+            else:
+                return scan_halted
+        if early_match is None and not hit_bottom:
+            miss_reason = (
+                f"车辆列表扫描 {_VEHICLE_LIST_MAX_SWIPES} 页仍未确认触底,无法确认尾号 {vin} 唯一性"
+                if verify_unique
+                else f"车辆列表扫描 {_VEHICLE_LIST_MAX_SWIPES} 页仍未确认触底，未找到尾号 {vin}"
+            )
+            return finish("inconclusive", reason=miss_reason, action_required=True, final_shot=True)
     matched_card = scan_state["matched_card"]
     if matched_card is None:
         return finish("not_found", reason=f"车辆列表中未唯一找到尾号 {vin} [not_found]",

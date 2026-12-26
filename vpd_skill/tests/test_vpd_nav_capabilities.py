@@ -290,7 +290,7 @@ def test_switch_vehicle_scans_full_list_detects_cross_page_duplicate_and_inconcl
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_to_p2)
     dev = ws.device(spec)
     dev.launch(app.bundle, app.ability)
-    res_dup = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"])
+    res_dup = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"], verify_unique=True)
     assert res_dup["status"] == "ambiguous", res_dup
 
     # Non-terminating scroll list (never reaches bottom within max_scrolls) -> inconclusive
@@ -314,7 +314,7 @@ def test_switch_vehicle_scans_full_list_detects_cross_page_duplicate_and_inconcl
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_infinite)
     dev2 = ws.device(spec)
     dev2.launch(app.bundle, app.ability)
-    res_inc = switch_vehicle_app(ws, app, dev2, vin_tail="000228", authorize=["vehicle_selection"])
+    res_inc = switch_vehicle_app(ws, app, dev2, vin_tail="000228", authorize=["vehicle_selection"], verify_unique=True)
     assert res_inc["status"] == "inconclusive", res_inc
     assert res_inc["action_required"] is True
 
@@ -343,7 +343,7 @@ def test_switch_vehicle_scans_to_bottom_and_scrolls_back_to_unique_match(ws, tmp
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_both)
     dev = ws.device(spec)
     dev.launch(app.bundle, app.ability)
-    res = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"])
+    res = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"], verify_unique=True)
     assert res["status"] == "switched", res
     assert res["current_vehicle"] == "问界K89"
     assert any(s.get("step", "").startswith("scroll_back_") for s in res["steps"])
@@ -602,7 +602,7 @@ def test_switch_vehicle_bottom_start_normalizes_to_top_and_verifies_rollback_car
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_two_pages)
     dev = ws.device(spec)
     dev.launch(app.bundle, app.ability)
-    res_dup = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"])
+    res_dup = switch_vehicle_app(ws, app, dev, vin_tail="000228", authorize=["vehicle_selection"], verify_unique=True)
     assert res_dup["status"] == "ambiguous", res_dup
 
     # 2) Rollback sees a different card with same VIN -> return ambiguous without tapping
@@ -632,7 +632,7 @@ def test_switch_vehicle_bottom_start_normalizes_to_top_and_verifies_rollback_car
     dev2.state["stack"] = ["veh_list"]
     dev2.state["foreground"] = app.bundle
     dev2.state["alive"] = True
-    res_rb = switch_vehicle_app(ws, app, dev2, vin_tail="000228", authorize=["vehicle_selection"])
+    res_rb = switch_vehicle_app(ws, app, dev2, vin_tail="000228", authorize=["vehicle_selection"], verify_unique=True)
     assert res_rb["status"] == "ambiguous", res_rb
     assert not any(s.get("step") == "select_vin" for s in res_rb["steps"])
 
@@ -640,7 +640,7 @@ def test_switch_vehicle_bottom_start_normalizes_to_top_and_verifies_rollback_car
 def test_switch_vehicle_swipe_revealing_challenge_stops_immediately(ws, tmp_path, monkeypatch):
     from vpdtest.vpd_nav import switch_vehicle_app
 
-    spec = _nav_world(tmp_path, start="veh_list", post_vin_screen="car_tab_k89")
+    spec = _nav_world(tmp_path, start="veh_list", scrolled_vin=True, post_vin_screen="car_tab_k89")
     app = ws.app("qiankun_hm")
     dev = ws.device(spec)
     dev.launch(app.bundle, app.ability)
@@ -939,7 +939,7 @@ def test_issue353_switch_vehicle_list_item_scope_and_clipped_rollback(ws, tmp_pa
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_clipped_flow)
     dev = ws.device(spec)
     dev.launch(app.bundle, app.ability)
-    res = switch_vehicle_app(ws, app, dev, vin_tail="S00133", authorize=["vehicle_selection"])
+    res = switch_vehicle_app(ws, app, dev, vin_tail="S00133", authorize=["vehicle_selection"], verify_unique=True)
     assert res["status"] == "switched", res
     assert res["current_vehicle"] == "问界 F3"
 
@@ -956,7 +956,7 @@ def test_issue353_switch_vehicle_list_item_scope_and_clipped_rollback(ws, tmp_pa
     dev_rev = ws.device(spec)
     dev_rev.launch(app.bundle, app.ability)
     dev_rev.state["stack"] = ["veh_list_clipped"]
-    res_rev = switch_vehicle_app(ws, app, dev_rev, vin_tail="S00133", authorize=["vehicle_selection"])
+    res_rev = switch_vehicle_app(ws, app, dev_rev, vin_tail="S00133", authorize=["vehicle_selection"], verify_unique=True)
     assert res_rev["status"] == "switched", res_rev
     assert res_rev["current_vehicle"] == "问界 F3"
 
@@ -981,7 +981,7 @@ def test_issue353_switch_vehicle_list_item_scope_and_clipped_rollback(ws, tmp_pa
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_to_mid_other)
     dev_dup = ws.device(spec)
     dev_dup.launch(app.bundle, app.ability)
-    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"])
+    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"], verify_unique=True)
     assert res_dup["status"] == "ambiguous", res_dup
 
 
@@ -1043,7 +1043,7 @@ def test_issue376_cross_page_identical_vin_card_fails_closed_and_upward_scroll_s
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_to_dup)
     dev_dup = ws.device(spec)
     dev_dup.launch(app.bundle, app.ability)
-    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"])
+    res_dup = switch_vehicle_app(ws, app, dev_dup, vin_tail="S00133", authorize=["vehicle_selection"], verify_unique=True)
     assert res_dup["status"] == "ambiguous", res_dup
 
     def swipe_up_same_card(d, x1, y1, x2, y2, speed=2000):
@@ -1057,7 +1057,7 @@ def test_issue376_cross_page_identical_vin_card_fails_closed_and_upward_scroll_s
     monkeypatch.setattr(ReplayDevice, "swipe", swipe_up_same_card)
     dev_ok = ws.device(spec)
     dev_ok.launch(app.bundle, app.ability)
-    res_ok = switch_vehicle_app(ws, app, dev_ok, vin_tail="S00133", authorize=["vehicle_selection"])
+    res_ok = switch_vehicle_app(ws, app, dev_ok, vin_tail="S00133", authorize=["vehicle_selection"], verify_unique=True)
     assert res_ok["status"] == "switched", res_ok
     assert res_ok["current_vehicle"] == "问界 F3"
 
