@@ -1060,22 +1060,24 @@ input[type=text] { flex: 1; min-width: 120px; }
       box.replaceChildren(el("p", { class: "wb-badge-bad" }, "工作台视图读取失败：" + e.message));
     }
   }
-  window.addEventListener("vpd:select-run", (ev) => {
-    const rid = ev && ev.detail && ev.detail.runId;
-    if (rid) loadView(rid, "delta");
-  });
   let autoSelectedOnce = false;
-  window.addEventListener("vpd:runs-loaded", (ev) => {
-    if (autoSelectedOnce || activeRun) return;
-    const runs = ev && ev.detail && Array.isArray(ev.detail.runs) ? ev.detail.runs : [];
-    if (!runs.length || !runs[0] || typeof runs[0].run_id !== "string") return;
-    autoSelectedOnce = true;
-    const firstId = runs[0].run_id;
-    const esc = (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(firstId) : firstId;
-    const btn = $("runs") && $("runs").querySelector(`[data-id="${esc}"]`);
-    if (btn && typeof btn.click === "function") btn.click();
-    else loadView(firstId, "delta");
-  });
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("vpd:select-run", (ev) => {
+      const rid = ev && ev.detail && ev.detail.runId;
+      if (rid) loadView(rid, "delta");
+    });
+    window.addEventListener("vpd:runs-loaded", (ev) => {
+      if (autoSelectedOnce || activeRun) return;
+      const runs = ev && ev.detail && Array.isArray(ev.detail.runs) ? ev.detail.runs : [];
+      if (!runs.length || !runs[0] || typeof runs[0].run_id !== "string") return;
+      autoSelectedOnce = true;
+      const firstId = runs[0].run_id;
+      const esc = (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(firstId) : firstId;
+      const btn = $("runs") && $("runs").querySelector(`[data-id="${esc}"]`);
+      if (btn && typeof btn.click === "function") btn.click();
+      else loadView(firstId, "delta");
+    });
+  }
 
   async function wbPost(path, payload) {
     const r = await fetch(path, {
