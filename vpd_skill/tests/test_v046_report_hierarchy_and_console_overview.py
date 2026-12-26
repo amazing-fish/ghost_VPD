@@ -117,7 +117,7 @@ def _shared_frame_run(tmp_path: Path, *, verdict: str = "passed", label: str = "
 
 
 def test_version_is_046():
-    assert vpdtest.__version__ == "0.4.6"
+    assert vpdtest.__version__ == "0.4.7"
 
 
 def test_group_evidence_items_merges_shared_frames_and_preserves_unavailable(tmp_path):
