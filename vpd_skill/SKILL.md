@@ -93,7 +93,7 @@ description: VPD 手机 APP 智能自动化测试（v0.4，HarmonyOS：鸿蒙智
   `unlock_secrets` 按设备描述映射 secret 名（例如 `"hdc:<serial>": "LOCK_PIN_TEST"`），值从 `secrets` 或
   `VPD_SECRET_<名称>` 读取；不默认选择 LOCK_PIN。CLI 的 `--lock-secret` 仅用于显式指定键名。
   每位 PIN 输入前必须确认仍锁屏；状态为 False 或未知就停止，记录已输入位数。被拒或输入效果未知会保留
-  `runs/unlock-guard-<设备摘要>.json`，该设备不再自动尝试；人工核对后清除此记录，不影响其他设备。
+  `runs/unlock-guard-<设备摘要>.json`，暂停对同一未变 PIN 的重复尝试以防锁机；手动解锁手机（观察到 `screen_locked=false`）或更新配置的 PIN 后会自动清除并恢复（`unlock --clear-guard` 仅作崩溃/损坏守卫的异常兜底），不影响其他设备。
   按 #32 裁决，树、事件、运行汇总和截图按原文取证；系统覆盖物、输入内容及窗口查询未知不拦截采集。
   截图保留 APP 白名单边界；空业务树采集独立整屏诊断，整屏树不能代替业务断言。
   前台变化后旧业务树失效，不能凭旧树下发动作或制造通过；真机 `input` 输入文字仍不能含空白。
