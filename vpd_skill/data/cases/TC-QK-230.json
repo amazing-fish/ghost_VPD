@@ -1,6 +1,6 @@
 {
   "id": "TC-QK-230",
-  "version": 9,
+  "version": 10,
   "status": "regression",
   "app": "qiankun_hm",
   "title": "乾崑 VPD 搜索已收藏车位与路点（原表「搜索收藏信息」L0）",
@@ -16,6 +16,14 @@
   "test_data": {
     "vin_tail": {
       "runtime": true
+    },
+    "spot_index": {
+      "runtime": true,
+      "default": "1"
+    },
+    "waypoint_index": {
+      "runtime": true,
+      "default": "1"
     }
   },
   "authorizations": [
@@ -39,14 +47,17 @@
     {
       "id": "S_OPEN_SPOT_PANEL",
       "action": "tap",
-      "target": "qk_home_fav_first_spot_panel_btn",
+      "target": "qk_home_fav_spot_panel_btn_by_index",
       "expect_text": "编辑",
       "timeout_s": 10,
       "critical": true,
       "desc": "打开首页收藏区首个车位卡片同 GridItem 内的冒号信息面板",
       "oracle_refs": [
         "K-QK-FAV-001"
-      ]
+      ],
+      "target_params": {
+        "spot_index": "${var:spot_index}"
+      }
     },
     {
       "id": "R_SPOT_NAME",
@@ -118,24 +129,30 @@
     {
       "id": "R_WP_NAME",
       "action": "read",
-      "target": "qk_home_fav_first_waypoint_name",
+      "target": "qk_home_fav_waypoint_name_by_index",
       "read_scope": "self",
       "measure": "fav_waypoint_name",
       "timeout_s": 10,
       "critical": true,
-      "desc": "从 VPD 首页收藏区首个路点卡片读回完整路点名称"
+      "desc": "从 VPD 首页收藏区首个路点卡片读回完整路点名称",
+      "target_params": {
+        "waypoint_index": "${var:waypoint_index}"
+      }
     },
     {
       "id": "S_OPEN_WP_PANEL",
       "action": "tap",
-      "target": "qk_home_fav_first_waypoint_panel_btn",
+      "target": "qk_home_fav_waypoint_panel_btn_by_index",
       "expect_text": "编辑",
       "timeout_s": 10,
       "critical": true,
       "desc": "打开首页收藏区首个路点卡片同 GridItem 内的冒号信息面板（依据已确认规则 K-QK-FAV-001，须出现「编辑」入口）",
       "oracle_refs": [
         "K-QK-FAV-001"
-      ]
+      ],
+      "target_params": {
+        "waypoint_index": "${var:waypoint_index}"
+      }
     },
     {
       "id": "R_WP_FLOOR",
@@ -435,6 +452,11 @@
       "ts": "2026-12-25T07:11:21Z",
       "to": "regression",
       "why": "v0.4.4 回退 v8 将 S_OPEN_WP_PANEL 误放宽为「添加标签」的兼容规避，S_OPEN_SPOT_PANEL 与 S_OPEN_WP_PANEL 统一要求「编辑」并绑定维护者已确认产品规则 K-QK-FAV-001（命中退化缺陷时明确判 failed/product）。"
+    },
+    {
+      "ts": "2026-12-26T02:15:00Z",
+      "to": "regression",
+      "why": "v0.4.5 参数化收藏车位与路点序号（spot_index / waypoint_index，默认均为 1，兼容零额外参数调用），支持同一用例按 --data waypoint_index=2 或多场景套件 v04_qk230_waypoints 同轮核验多个路点；保持 K-QK-FAV-001 规则与「编辑」预期不变。"
     }
   ],
   "origin": {

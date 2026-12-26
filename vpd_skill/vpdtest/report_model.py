@@ -1408,6 +1408,7 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
             })
         results.append({
             "case": clean_str(row.get("case")),
+            "scenario": clean_str(row.get("scenario")),
             "case_title": clean_str(row.get("case_title")),
             "case_spec": _normalize_case_spec(row.get("case_spec")),
             "device": clean_str(row.get("device")),

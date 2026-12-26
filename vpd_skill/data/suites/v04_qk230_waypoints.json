@@ -1,0 +1,10 @@
+{
+  "id": "v04_qk230_waypoints",
+  "track": "business",
+  "role": "business_vpd_core",
+  "desc": "TC-QK-230 多路点场景核验套件：同轮依次核验第 1 个收藏路点（wp1，保留首个路点缺陷暴露）与第 2 个收藏路点（wp2，验证其他收藏路点端到端搜索链路），仅需 --data vin_tail=<尾号>。",
+  "cases": [
+    {"id": "TC-QK-230", "scenario": "wp1", "data": {"waypoint_index": "1"}},
+    {"id": "TC-QK-230", "scenario": "wp2", "data": {"waypoint_index": "2"}}
+  ]
+}

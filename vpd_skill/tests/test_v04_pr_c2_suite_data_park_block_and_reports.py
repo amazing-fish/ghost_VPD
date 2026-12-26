@@ -295,7 +295,9 @@ def test_v04_qiankun_full_suite_schema_order_preflight_and_routing():
     assert set(routed) == set(expected_cases)
     assert routed["TC-QK-230-SPOT-NAME"] == {}
     for cid in expected_cases:
-        if cid != "TC-QK-230-SPOT-NAME":
+        if cid == "TC-QK-230":
+            assert routed[cid] == {"vin_tail": "ABC123", "spot_index": "1", "waypoint_index": "1"}, (cid, routed[cid])
+        elif cid != "TC-QK-230-SPOT-NAME":
             assert routed[cid] == {"vin_tail": "ABC123"}, (cid, routed[cid])
 
 

@@ -1,6 +1,6 @@
-# `ghost_VPD v0.4.4` 用户操作与工作机使用手册
+# `ghost_VPD v0.4.5` 用户操作与工作机使用手册
 
-> 适用版本：`ghost_VPD v0.4.4`（`__version__ = "0.4.4"`，HarmonyOS 优先；乾崑 APP 20 条正式非控车回归全部自发现、仅需 `--data vin_tail=<后6位>`、套件集中归档于 `runs/<suite_id>/cases/<01_CASE_ID>/` 并生成单页离线可筛选 `suite/report.html`，`K-QK-FAV-001` 确认收藏点冒号面板必须包含「编辑」否则判 `failed / product`）
+> 适用版本：`ghost_VPD v0.4.5`（`__version__ = "0.4.5"`，HarmonyOS 优先；支持同一用例多场景/多路点参数化套件 `v04_qk230_waypoints`、单页离线报告截图去重与大图 JPEG 缩放压缩、`run`/`suite`/`explore` 默认结束自动恢复熄屏保活）
 > 面向对象：测试工程师 / 项目负责人（人类决策者）与连接真机的 Windows USB 工作机 Agent。
 > 配套深层契约：Agent 执行规则见 [`vpd_skill/SKILL.md`](../vpd_skill/SKILL.md)；审批速查见 [`asset-review-quickstart.md`](../vpd_skill/references/asset-review-quickstart.md)；Console 技术细则见 [`console-monitor.md`](../vpd_skill/references/console-monitor.md)；退出码与宿主接入见 [`host-integration.md`](../vpd_skill/references/host-integration.md)。
 

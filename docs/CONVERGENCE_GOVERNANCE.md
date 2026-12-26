@@ -204,3 +204,12 @@
   2. **单页离线套件总览报告**：`suite/report.html` 升级为单文件审阅中心：汇总表点击用例 ID 直达对应展开卡片，内置筛选按钮（`全部 / 仅看异常 / 通过` + `全部展开 / 全部折叠`），异常用例默认展开、通过默认折叠，每张卡片内嵌判定依据、用例审阅卡（目标/前提/步骤/预期）、关键实读数据、逐条断言结果与 base64 内联截图（支持灯箱放大），并保留子报告 `cases/<child>/report.html` / `report.md` 相对链接。
   3. **产品缺陷显式判定与回退规避**：基于维护者 2026-12-25 在 `HOP-AL00`（`qiankun_hm 2.0.5.200`）真机复核确认（「1号停车点」点击冒号无法选中并退化为无「编辑」的未收藏 POI 面板属产品缺陷），新增并签字确认规则 **`K-QK-FAV-001`**；移除 `qk_waypoint_panel_floor` 的 `v0.4.3` 兼容回退策略 3（保留 `qk_home_fav_first_waypoint_name` 与 `TC-QK-258` `until_not_text`），并将 `TC-QK-230`（v9）、`TC-QK-230-SPOT-NAME`（v3）、`TC-QK-255`（v3）、`TC-QK-257`（v3）、`TC-QK-258`（v4）的收藏面板开启步骤统一设为 `expect_text: "编辑"` + `oracle_refs: ["K-QK-FAV-001"]`。命中退化缺陷时稳定输出 `failed / product` 而非 `pending`。
   4. **小幅健壮性完善**：`verdict.py` 无规则兜底理由明确注明「动作已下发但无已确认产品规则，保守判待确认」；`execute.py` `_monitor` 的 `until_text_gone` 分支补充 `not until_blocked` 守卫（回应 Gemini PR `#422` 审查备注）。
+
+---
+
+## 15. 2026-12-26 `v0.4.5` 多场景/多路点支持、单页报告瘦身与保活默认自动恢复
+
+- **交付内容（`__version__ = "0.4.5"`）**：
+  1. **同一用例多场景/多路点核验**：`runtime_data.py` 支持可选运行参数默认值（`{"runtime": true, "default": "..."}`）及 `spot_index` / `waypoint_index`（正整数 `1..99`）；`targets.json` 新增 `qk_home_fav_spot_panel_btn_by_index`、`qk_home_fav_waypoint_name_by_index`、`qk_home_fav_waypoint_panel_btn_by_index`；`TC-QK-230` 升至 `v10`（默认 `1`，兼容零额外参数调用）；`cmd_suite()` 支持 dict 条目 `{"id", "scenario", "data"}`（子目录形如 `01_TC-QK-230__wp1` / `02_TC-QK-230__wp2`），新增 `v04_qk230_waypoints.json` 同轮并列验证第 1 与第 2 个收藏路点（严禁掩盖第 1 个已知缺陷）。
+  2. **离线 HTML 报告瘦身（约 120 MB → ~2–3 MB）**：`report_html.py` 的 `render_evidence_gallery()` 按 `(obs_id, screenshot, status)` 合并去重同一观测帧的多条证据卡片；`_encode_inline_image()` 对超过 `120 KiB` 的截图在内联时缩放至最长边 `≤ 960px` 并转 JPEG（质量 `78`），磁盘原始 PNG 保持无损、小图（`≤ 120 KiB`）保持原样。
+  3. **熄屏保活默认自动恢复**：`cli.py` 与 `commands.py` 将 `run` / `suite` / `explore` 的 `restore_keep_awake` 默认设为 `True`（保留 `--restore-keep-awake` 并新增 `--no-restore-keep-awake` 可选关闭），避免长套件结束后残留 `OverrideTimeout`。

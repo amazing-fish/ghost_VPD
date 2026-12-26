@@ -561,12 +561,17 @@ def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
     assert knowledge.oracle_status(["K-QK-FAV-001"], facts={"app": "qiankun_hm"})["status"] == "confirmed"
 
     case = ws.load_case("TC-QK-230")
-    assert case["version"] == 9
+    assert case["version"] == 10
+    assert case["test_data"]["spot_index"] == {"runtime": True, "default": "1"}
+    assert case["test_data"]["waypoint_index"] == {"runtime": True, "default": "1"}
     steps = {s["id"]: s for s in case["steps"]}
     assert steps["S_OPEN_SPOT_PANEL"]["expect_text"] == "编辑"
     assert steps["S_OPEN_SPOT_PANEL"]["oracle_refs"] == ["K-QK-FAV-001"]
+    assert steps["S_OPEN_SPOT_PANEL"]["target"] == "qk_home_fav_spot_panel_btn_by_index"
+    assert steps["R_WP_NAME"]["target"] == "qk_home_fav_waypoint_name_by_index"
     assert steps["S_OPEN_WP_PANEL"]["expect_text"] == "编辑"
     assert steps["S_OPEN_WP_PANEL"]["oracle_refs"] == ["K-QK-FAV-001"]
+    assert steps["S_OPEN_WP_PANEL"]["target"] == "qk_home_fav_waypoint_panel_btn_by_index"
     assert any(x.get("id") == "K-QK-FAV-001" for x in case.get("knowledge_used", []))
 
     for other_id, panel_step in (
@@ -617,7 +622,7 @@ def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
             ]},
             {"t": "GridItem", "b": [914, 1995, 1773, 2093], "children": [
                 {"t": "Row", "click": True, "b": [939, 2018, 1707, 2070], "children": [
-                    {"t": "Text", "text": "1号停车点", "b": [983, 2018, 1160, 2070]},
+                    {"t": "Text", "text": "2号停车点", "b": [983, 2018, 1160, 2070]},
                 ]},
                 {"t": "Column", "click": True, "b": [1707, 2011, 1773, 2077], "children": [
                     {"t": "Text", "text": ":", "b": [1734, 2015, 1747, 2073]},
@@ -632,6 +637,23 @@ def test_tc230_waypoint_discovery_matches_real_205200_obs0043_and_obs0047():
     wp_btn_loc = resolve("qk_home_fav_first_waypoint_panel_btn", app.targets["qk_home_fav_first_waypoint_panel_btn"], obs0043, None, app.dir)
     assert wp_btn_loc["status"] == "found", wp_btn_loc
     assert wp_btn_loc["bounds"] == [848, 2011, 914, 2077], wp_btn_loc
+
+    # Indexed waypoint targets select GridItem 3 for waypoint_index=1 and GridItem 4 for waypoint_index=2
+    from vpdtest.params import with_params
+    for idx_val, exp_name, exp_bounds in (
+        ("1", "1号停车点", [848, 2011, 914, 2077]),
+        ("2", "2号停车点", [1707, 2011, 1773, 2077]),
+    ):
+        t_name = with_params(app.targets["qk_home_fav_waypoint_name_by_index"], None, {"waypoint_index": idx_val})
+        loc_n = resolve("qk_home_fav_waypoint_name_by_index", t_name, obs0043, None, app.dir)
+        assert loc_n["status"] == "found", (idx_val, loc_n)
+        node_n = next(a for a in loc_n["attempts"] if a["status"] == "found")["node"]
+        assert node_n["text"] == exp_name, (idx_val, node_n)
+
+        t_btn = with_params(app.targets["qk_home_fav_waypoint_panel_btn_by_index"], None, {"waypoint_index": idx_val})
+        loc_b = resolve("qk_home_fav_waypoint_panel_btn_by_index", t_btn, obs0043, None, app.dir)
+        assert loc_b["status"] == "found", (idx_val, loc_b)
+        assert loc_b["bounds"] == exp_bounds, (idx_val, loc_b)
 
     # Buggy 2.0.5.200 obs-0047 panel (degraded unfavorited POI, no "编辑") must NOT match qk_waypoint_panel_floor
     obs0047_buggy = UiTree(expand({

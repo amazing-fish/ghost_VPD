@@ -638,15 +638,19 @@ def cmd_run(ws: Workspace, a) -> dict:
                    propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                    supervisor=a.supervisor, runtime_values=runtime_values,
                    keep_awake_min=getattr(a, "keep_awake", None),
-                   restore_screen_off=bool(getattr(a, "restore_keep_awake", False)))
+                   restore_screen_off=bool(getattr(a, "restore_keep_awake", True)))
     if a.record_replay:
         case_mod.record_replay(ws, a.case, run)
     return _run_brief(run)
 
 
-def _suite_child_dir_name(seq: int, cid: str, dev_idx: int, multi_device: bool) -> str:
+def _suite_child_dir_name(seq: int, cid: str, dev_idx: int, multi_device: bool, scenario: str = "") -> str:
     safe_cid = re.sub(r"[^A-Za-z0-9._-]+", "_", cid).strip("_.") or "case"
     base = f"{seq:02d}_{safe_cid}"
+    if scenario:
+        safe_sc = re.sub(r"[^A-Za-z0-9._-]+", "_", scenario).strip("_.")
+        if safe_sc:
+            base = f"{base}__{safe_sc}"
     return f"{base}_d{dev_idx}" if multi_device else base
 
 
@@ -844,7 +848,7 @@ def _write_suite_reports(sstore: RunStore, summary: dict) -> dict:
 
 def cmd_suite(ws: Workspace, a) -> dict:
     keep_awake_min = validate_keep_awake_min(getattr(a, "keep_awake", None))
-    restore_ka = bool(getattr(a, "restore_keep_awake", False))
+    restore_ka = bool(getattr(a, "restore_keep_awake", True))
     suite_data = _parse_data_args(getattr(a, "data", None))
     suite = ws.load_suite(a.suite)
     devices = a.device or [None]
@@ -852,17 +856,47 @@ def cmd_suite(ws: Workspace, a) -> dict:
     case_mod.preflight_batch(ws, case_ids)  # 全成员先过闸，不能前几条已执行后才拒绝
     loaded_cases = [ws.load_case(cid) for cid in dict.fromkeys(case_ids)]
     loaded_by_id = {c["id"]: c for c in loaded_cases}
-    per_case_data, missing_data = runtime_data.prepare_suite_isolated(loaded_cases, suite_data, suite_id=a.suite)
+    union_declared: set[str] = set()
+    for cdef in loaded_cases:
+        union_declared.update(runtime_data.declarations(cdef).keys())
+    unknown_suite = sorted(set(suite_data) - union_declared)
+    if unknown_suite:
+        raise ValueError(f"套件 {a.suite} 中没有任何用例声明运行参数：{', '.join(unknown_suite)}")
+    entry_plans: list[tuple[str, str, dict, Optional[dict], Optional[str]]] = []
+    required_slots = 0
+    missing_required_slots = 0
+    for entry in suite["cases"]:
+        cid = entry["id"] if isinstance(entry, dict) else entry
+        scenario = entry.get("scenario", "") if isinstance(entry, dict) else ""
+        if not isinstance(scenario, str):
+            raise ValueError(f"用例 {cid} 的 scenario 须为字符串")
+        scenario = scenario.strip()
+        env = entry.get("env", {}) if isinstance(entry, dict) else {}
+        entry_data = entry.get("data") if isinstance(entry, dict) else None
+        cdef = loaded_by_id[cid]
+        has_req = bool(set(runtime_data.declarations(cdef)) - set(runtime_data.defaults(cdef)))
+        if has_req:
+            required_slots += 1
+        try:
+            resolved_data, miss_msg = runtime_data.prepare_suite_entry(cdef, suite_data, entry_data)
+        except ValueError as exc:
+            raise ValueError(f"用例 {cid} 运行参数无效：{exc}") from exc
+        if has_req and miss_msg is not None:
+            missing_required_slots += 1
+        entry_plans.append((cid, scenario, env, resolved_data, miss_msg))
+    if required_slots > 0 and missing_required_slots == required_slots:
+        first_cid, _, _, _, first_miss = next(x for x in entry_plans if x[4] is not None)
+        raise ValueError(f"用例 {first_cid} 运行参数无效：{first_miss}（套件中所有需参用例均缺参数，请通过 --data 提供）")
     # 用例集进度写在自己的 events.jsonl（runs/suite-*），每条子用例集中归档在 runs/suite-*/cases/<01_CID>/
     t_suite_start = time.monotonic()
     started = now_iso()
     sstore = RunStore(ws.runs_dir, kind="suite")
     suite_cases_dir = sstore.dir / "cases"
-    sstore.event("suite_start", suite=a.suite, total=len(suite["cases"]) * len(devices),
-                 cases=[e["id"] if isinstance(e, dict) else e for e in suite["cases"]], devices=devices)
+    sstore.event("suite_start", suite=a.suite, total=len(entry_plans) * len(devices),
+                 cases=case_ids, devices=devices)
     rows = []
     multi_device = len(devices) > 1
-    plan = [(dev_idx, dev, entry) for dev_idx, dev in enumerate(devices, 1) for entry in suite["cases"]]
+    plan = [(dev_idx, dev, item) for dev_idx, dev in enumerate(devices, 1) for item in entry_plans]
     applied_ka: dict[str, tuple[Optional[str], dict]] = {}
     suite_ka: Optional[dict] = None
     halted_action_required = None
@@ -877,21 +911,19 @@ def cmd_suite(ws: Workspace, a) -> dict:
     def _dev_key(d: Optional[str]) -> str:
         return d or ws.config.get("device") or "default"
 
-    def _cid_of(e) -> str:
-        return e["id"] if isinstance(e, dict) else e
-
     try:
-        for index, (dev_idx, dev, entry) in enumerate(plan):
-            cid = _cid_of(entry)
+        for index, (dev_idx, dev, (cid, scenario, env, resolved_data, miss_msg)) in enumerate(plan):
             device_key = _dev_key(dev)
             if device_key in halted_devices:
-                not_run.append({"case": cid, "device": dev})
+                not_run.append({"case": cid, "device": dev, **({"scenario": scenario} if scenario else {})})
                 continue
-            if cid in missing_data:
+            if miss_msg is not None:
                 cdef = loaded_by_id.get(cid) or {}
-                sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1)
+                sstore.event("case_start", case=cid, device=dev, index=len(rows) + 1,
+                             **({"scenario": scenario} if scenario else {}))
                 row = {
                     "case": cid,
+                    **({"scenario": scenario} if scenario else {}),
                     "case_title": cdef.get("title") or "",
                     "case_spec": build_case_spec_dict(cdef) if cdef else None,
                     "run_id": None,
@@ -901,23 +933,24 @@ def cmd_suite(ws: Workspace, a) -> dict:
                     "product_verdict": "pending",
                     "product_failed": False,
                     "attribution": "environment",
-                    "reason": missing_data[cid],
+                    "reason": miss_msg,
                     "action_required": None,
                     "verdict_evidence": [],
                 }
-                sstore.event("case_done", case=cid, device=dev, run_id=None, verdict="blocked")
+                sstore.event("case_done", case=cid, device=dev, run_id=None, verdict="blocked",
+                             **({"scenario": scenario} if scenario else {}))
                 rows.append(row)
                 continue
-            env = entry.get("env", {}) if isinstance(entry, dict) else {}
             seq = len(rows) + 1
-            child_dir_name = _suite_child_dir_name(seq, cid, dev_idx, multi_device)
-            sstore.event("case_start", case=cid, device=dev, index=seq)
+            child_dir_name = _suite_child_dir_name(seq, cid, dev_idx, multi_device, scenario)
+            sstore.event("case_start", case=cid, device=dev, index=seq,
+                         **({"scenario": scenario} if scenario else {}))
             # 授权与 run 同一语义：run_case 只授予用例自己申请的部分，监护人缺失时该用例阻塞
             raw_run = run_case(ws, cid, device_spec=dev, env=env,
                                run_id=child_dir_name, runs_dir=suite_cases_dir,
                                propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                                supervisor=a.supervisor, require_asset_review=True,
-                               runtime_values=per_case_data.get(cid, {}),
+                               runtime_values=resolved_data or {},
                                keep_awake_min=keep_awake_min, restore_screen_off=False)
             raw_verdict = raw_run.get("verdict") if isinstance(raw_run.get("verdict"), dict) else {}
             halt = classify_suite_halt(
@@ -926,6 +959,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
                 safety_active=bool(raw_run.get("safety_hold") or raw_run.get("safety_stops")),
             )
             row = _run_brief(raw_run)
+            if scenario:
+                row["scenario"] = scenario
             row["run_rel"] = f"cases/{child_dir_name}"
             row["run_id"] = f"{sstore.run_id}/cases/{child_dir_name}"
             row["device"] = dev or ws.config.get("device")
@@ -935,7 +970,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
                     suite_ka = dict(ka)
                 if ka.get("applied") and device_key not in applied_ka:
                     applied_ka[device_key] = (dev, ka)
-            sstore.event("case_done", case=cid, device=dev, run_id=row["run_id"], verdict=row["verdict"])
+            sstore.event("case_done", case=cid, device=dev, run_id=row["run_id"], verdict=row["verdict"],
+                         **({"scenario": scenario} if scenario else {}))
             rows.append(row)
 
             scope = halt["halt_scope"]
@@ -952,8 +988,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
                     "trigger_device": row["device"],
                     "summary": halted_action_required,
                 }
-                not_run.extend({"case": _cid_of(e), "device": d}
-                               for _, d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
+                not_run.extend({"case": p_cid, "device": d, **({"scenario": p_sc} if p_sc else {})}
+                               for _, d, (p_cid, p_sc, _, _, _) in plan[index + 1:] if _dev_key(d) not in halted_devices)
                 break
 
             if scope == "fatal_device":
@@ -1011,8 +1047,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
                         "trigger_device": row["device"],
                         "summary": halted_action_required,
                     }
-                    not_run.extend({"case": _cid_of(e), "device": d}
-                                   for _, d, e in plan[index + 1:] if _dev_key(d) not in halted_devices)
+                    not_run.extend({"case": p_cid, "device": d, **({"scenario": p_sc} if p_sc else {})}
+                                   for _, d, (p_cid, p_sc, _, _, _) in plan[index + 1:] if _dev_key(d) not in halted_devices)
                     break
 
                 if device_streak[device_key] >= DEFAULT_CONSECUTIVE_ERROR_LIMIT:
@@ -1137,7 +1173,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
 def cmd_explore(ws: Workspace, a) -> dict:
     exp = explore(ws, a.app, a.start, a.device, a.budget, a.goal or "", a.prefer,
                   keep_awake_min=getattr(a, "keep_awake", None),
-                  restore_screen_off=bool(getattr(a, "restore_keep_awake", False)))
+                  restore_screen_off=bool(getattr(a, "restore_keep_awake", True)))
     return {"run_id": exp["run_id"], "verdict": (exp.get("verdict") or {}).get("verdict"),
             "label": (exp.get("verdict") or {}).get("label"),
             "exit": exp["exit"], "coverage": exp["coverage"],

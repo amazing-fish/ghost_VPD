@@ -517,8 +517,9 @@ def render_suite(summary: dict) -> str:
         dms = row["duration_ms"]
         dur_cell = f"{dms / 1000:.2f}s" if isinstance(dms, (int, float)) else "—"
         rep_links = _suite_sibling_links_md(rid, run_rel) if (rid or run_rel) else "—"
+        case_label = f"{row['case']} [{row['scenario']}]" if row.get("scenario") else row["case"]
         out.append(
-            f"| {idx} | `{_esc(row['case'])}` | `{_esc(row['device'] or '—')}` "
+            f"| {idx} | `{_esc(case_label)}` | `{_esc(row['device'] or '—')}` "
             f"| **{_esc(row['verdict_label'])}** "
             f"| {_esc(row['attribution'] or '—')} | {dur_cell} | {shot_cell} | {rep_links} | {_esc(row['findings_summary'] or '—')} |"
         )

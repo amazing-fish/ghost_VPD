@@ -1738,6 +1738,53 @@
           "source": "v0.4.2 自发现：兼容路点信息面板楼层直接挂在 Column[1] 下的布局"
         }
       ]
+    },
+    "qk_home_fav_spot_panel_btn_by_index": {
+      "desc": "VPD 首页收藏区第 ${param:spot_index} 个车位卡片同 GridItem 内的冒号信息面板入口（排除上车点/下车点，兼容宽屏双 Grid）",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[not(.//Text[@text=\"上车点\" or @text=\"下车点\"]) and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[${param:spot_index}]//Column[@clickable=\"true\"][Text[@text=\":\"]]",
+          "source": "v0.4.5 多场景参数化：按 spot_index（1..99）选择首页收藏车位卡片冒号入口"
+        }
+      ]
+    },
+    "qk_home_fav_waypoint_name_by_index": {
+      "desc": "VPD 首页收藏区第 ${param:waypoint_index} 个路点卡片中的完整路点名称（只读，读回后再点开冒号面板读楼层）",
+      "side_effect": "read_only",
+      "forbid_tap": true,
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "((//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"上车点\" or @text=\"下车点\"] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[${param:waypoint_index}]//Row[@clickable=\"true\"]//Text[not(@text=\":\") and not(@text=\"默认\") and not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.5 多场景参数化：按 waypoint_index（1..99）从首页上车点/下车点收藏卡片读回名称"
+        },
+        {
+          "kind": "xpath",
+          "value": "((//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[contains(@text,\"上车点\") or contains(@text,\"下车点\") or contains(@text,\"停车点\") or contains(@text,\"电梯\")] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[${param:waypoint_index}]//Row[@clickable=\"true\"]//Text[not(@text=\":\") and not(@text=\"默认\") and not(ancestor-or-self::*[@visible=\"false\"])])[1]",
+          "source": "v0.4.5 多场景参数化：按 waypoint_index（1..99）从首页收藏路点卡片读回名称，排除「默认」角标与冒号"
+        }
+      ]
+    },
+    "qk_home_fav_waypoint_panel_btn_by_index": {
+      "desc": "VPD 首页收藏区第 ${param:waypoint_index} 个路点（上车点/下车点/停车点/电梯）卡片同 GridItem 内的冒号信息面板入口",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "(//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[@text=\"上车点\" or @text=\"下车点\"] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[${param:waypoint_index}]//Column[@clickable=\"true\"][Text[@text=\":\"]]",
+          "source": "v0.4.5 多场景参数化：按 waypoint_index（1..99）匹配首页上车点/下车点收藏卡片冒号入口"
+        },
+        {
+          "kind": "xpath",
+          "value": "(//Stack[@id=\"VPD_HOME_VIEW\"]//GridItem[.//Text[contains(@text,\"上车点\") or contains(@text,\"下车点\") or contains(@text,\"停车点\") or contains(@text,\"电梯\")] and .//Column[@clickable=\"true\"][Text[@text=\":\"]]])[${param:waypoint_index}]//Column[@clickable=\"true\"][Text[@text=\":\"]]",
+          "source": "v0.4.5 多场景参数化：按 waypoint_index（1..99）兼容含上车点/下车点/停车点/电梯标签的收藏路点卡片"
+        }
+      ]
     }
   }
 }

@@ -14,6 +14,13 @@ from pathlib import Path, PurePosixPath
 import re
 from typing import Any, Optional
 
+try:
+    import cv2
+    import numpy as np
+except Exception:  # pragma: no cover - optional fallback
+    cv2 = None
+    np = None
+
 from .evidence import safe_rel_evidence_path
 from .report_model import (
     EvidenceItem,
@@ -39,6 +46,9 @@ _NESTED_SUITE_SHOT_RE = re.compile(
 )
 
 MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MiB safeguard per conclusive screenshot
+INLINE_COMPRESS_MIN_BYTES = 120 * 1024  # keep small/synthetic PNGs untouched as lossless PNG
+INLINE_MAX_EDGE_PX = 960
+INLINE_JPEG_QUALITY = 78
 
 _TONE = {
     "passed": "ok",
@@ -291,6 +301,32 @@ def _wrap_section(
     )
 
 
+def _encode_inline_image(raw: bytes, mime: str) -> tuple[str, bytes]:
+    """Downscale and JPEG-compress large screenshots for HTML embedding only (disk originals stay untouched)."""
+    if len(raw) <= INLINE_COMPRESS_MIN_BYTES or cv2 is None or np is None:
+        return mime, raw
+    try:
+        arr = np.frombuffer(raw, dtype=np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is None:
+            return mime, raw
+        h, w = img.shape[:2]
+        max_edge = max(h, w)
+        if max_edge > INLINE_MAX_EDGE_PX:
+            scale = INLINE_MAX_EDGE_PX / float(max_edge)
+            nw = max(1, int(round(w * scale)))
+            nh = max(1, int(round(h * scale)))
+            img = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), INLINE_JPEG_QUALITY])
+        if ok:
+            compressed = buf.tobytes()
+            if len(compressed) < len(raw):
+                return "image/jpeg", compressed
+    except Exception:  # pragma: no cover - defensive fallback to original bytes
+        return mime, raw
+    return mime, raw
+
+
 def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optional[str], bool]:
     """Return (img_src, is_inlined). Inline local PNG/JPG/WEBP when under MAX_INLINE_IMAGE_BYTES."""
     if not rel_path or not isinstance(rel_path, str):
@@ -323,7 +359,8 @@ def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optio
                 size = full.stat().st_size
                 if 0 < size <= MAX_INLINE_IMAGE_BYTES:
                     raw = full.read_bytes()
-                    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}", True
+                    out_mime, out_bytes = _encode_inline_image(raw, mime)
+                    return f"data:{out_mime};base64,{base64.b64encode(out_bytes).decode('ascii')}", True
         except OSError:
             return None, False
     safe = _safe_href(norm)
@@ -333,55 +370,88 @@ def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optio
 def render_evidence_gallery(entries: list[Any], base_dir: Optional[Path] = None) -> str:
     if not entries:
         return '<p class="mono">本次运行未收集到结论依据截图记录。</p>'
-    cards = []
+    grouped: list[tuple[Optional[tuple[str, str, str]], list[dict[str, Any]]]] = []
+    group_idx: dict[tuple[str, str, str], int] = {}
     for raw in entries:
         e = raw.to_dict() if isinstance(raw, EvidenceItem) else (raw if isinstance(raw, dict) else {})
-        role = clean_str(e.get("role"), "evidence")
-        res = clean_str(e.get("result") or e.get("verdict"), "pending")
-        res_label = clean_str(e.get("result_label"), res)
         oid = clean_str(e.get("obs_id"), "—")
         status = clean_str(e.get("screenshot_status"), "unavailable")
         rel = e.get("screenshot") if isinstance(e.get("screenshot"), str) else None
+        if status == "ok" and rel:
+            key = (oid, rel.replace("\\", "/"), status)
+            if key in group_idx:
+                grouped[group_idx[key]][1].append(e)
+            else:
+                group_idx[key] = len(grouped)
+                grouped.append((key, [e]))
+        else:
+            grouped.append((None, [e]))
+
+    cards = []
+    for _, group in grouped:
+        lead = group[0]
+        oid = clean_str(lead.get("obs_id"), "—")
+        status = clean_str(lead.get("screenshot_status"), "unavailable")
+        rel = lead.get("screenshot") if isinstance(lead.get("screenshot"), str) else None
         src, inlined = _image_src(rel, base_dir) if status == "ok" and rel else (None, False)
+        head_parts = []
+        reason_lines = []
+        seen_reasons: set[tuple[str, str]] = set()
+        for e in group:
+            r_name = clean_str(e.get("role"), "evidence")
+            r_res = clean_str(e.get("result") or e.get("verdict"), "pending")
+            r_label = clean_str(e.get("result_label"), r_res)
+            head_parts.append(f'<code class="mono">{_h(r_name)}</code>{_badge(r_label, r_res)}')
+            r_reason = clean_str(e.get("reason"))
+            if r_reason and (r_name, r_reason) not in seen_reasons:
+                seen_reasons.add((r_name, r_reason))
+                if len(group) == 1:
+                    reason_lines.append(f'<div><strong>依据说明：</strong>{_h(r_reason)}</div>')
+                else:
+                    reason_lines.append(f'<div><code>{_h(r_name)}</code>：{_h(r_reason)}</div>')
+        if len(group) == 1:
+            head_html = f'<div class="ev-head">{head_parts[0]}</div>'
+        else:
+            head_html = f'<div class="ev-head" style="flex-wrap:wrap;gap:6px">{"".join(head_parts)}</div>'
+        alt_role = clean_str(lead.get("role"), "evidence")
         if src:
             media = (
                 f'<div class="ev-img-wrap" data-zoom-src="{_h(src)}" title="点击放大查看">'
-                f'<img src="{_h(src)}" alt="{_h(role)} {_h(oid)}"></div>'
+                f'<img src="{_h(src)}" alt="{_h(alt_role)} {_h(oid)}"></div>'
             )
         else:
-            cover = e.get("screen_cover") if isinstance(e.get("screen_cover"), dict) else {}
+            cover = lead.get("screen_cover") if isinstance(lead.get("screen_cover"), dict) else {}
             cover_txt = f" · 整屏诊断：{clean_str(cover.get('matched') or cover.get('screen_tree'))}" if cover else ""
             media = (
                 '<div class="ev-placeholder">'
                 f'<strong>无可用截图（{_h(status)}）</strong>'
-                f'<span>{_h(clean_str(e.get("screenshot_reason"), "未捕获截图"))}{_h(cover_txt)}</span>'
+                f'<span>{_h(clean_str(lead.get("screenshot_reason"), "未捕获截图"))}{_h(cover_txt)}</span>'
                 '</div>'
             )
         meta_bits = [f"观测：<code>{_h(oid)}</code>"]
-        if e.get("state"):
-            meta_bits.append(f"页面：<code>{_h(e['state'])}</code>")
-        if e.get("foreground"):
-            meta_bits.append(f"前台：<code>{_h(e['foreground'])}</code>")
-        if e.get("sha256"):
-            meta_bits.append(f"SHA256：<code>{_h(e['sha256'])}</code>")
+        if lead.get("state"):
+            meta_bits.append(f"页面：<code>{_h(lead['state'])}</code>")
+        if lead.get("foreground"):
+            meta_bits.append(f"前台：<code>{_h(lead['foreground'])}</code>")
+        if lead.get("sha256"):
+            meta_bits.append(f"SHA256：<code>{_h(lead['sha256'])}</code>")
         if rel:
             mode_note = "已内联" if inlined else "相对路径"
             meta_bits.append(f"文件：<code>{_h(rel)}</code>（{mode_note}）")
         warn_html = ""
-        raw_skipped = e.get("corrupt_observations_skipped")
+        raw_skipped = lead.get("corrupt_observations_skipped")
         skipped_list = [str(x) for x in raw_skipped if x is not None and str(x) != ""] if isinstance(raw_skipped, (list, tuple)) else []
-        if e.get("fallback_from_corrupt") or skipped_list:
+        if lead.get("fallback_from_corrupt") or skipped_list:
             skipped = ", ".join(skipped_list)
             warn_html = (
                 f'<div>{_badge("已从损坏观测回退", "warn")} '
                 f'<span class="mono">跳过不可读观测：{_h(skipped or "未知")}</span></div>'
             )
-        reason_html = f'<div><strong>依据说明：</strong>{_h(e.get("reason"))}</div>' if e.get("reason") else ""
         cards.append(
             '<div class="ev-card">'
-            f'<div class="ev-head"><code class="mono">{_h(role)}</code>{_badge(res_label, res)}</div>'
+            f'{head_html}'
             f'{media}'
-            f'<div class="ev-body">{warn_html}{reason_html}<div>{" · ".join(meta_bits)}</div></div>'
+            f'<div class="ev-body">{warn_html}{"".join(reason_lines)}<div>{" · ".join(meta_bits)}</div></div>'
             '</div>'
         )
     return f'<div class="gallery">{"".join(cards)}</div>'
@@ -1111,10 +1181,11 @@ def _render_suite_case_card(idx: int, row: dict[str, Any], suite_dir: Optional[P
         if h_href and m_href else ""
     )
     title_html = f'<span class="case-card-title">{_h(row["case_title"])}</span>' if row.get("case_title") else ""
+    scenario_html = f' {_badge(row["scenario"], "info", mini=True)}' if row.get("scenario") else ""
     attr_html = f'<code>{_h(row["attribution"])}</code>' if row.get("attribution") else ""
     summary_html = (
         f'<span class="case-card-head">'
-        f'<strong>#{idx}</strong> <code>{_h(row["case"])}</code> {title_html} '
+        f'<strong>#{idx}</strong> <code>{_h(row["case"])}</code>{scenario_html} {title_html} '
         f'{_badge(row["verdict_label"], verdict)} {attr_html} '
         f'<span class="case-links">{dtxt}</span>'
         f'</span>'
@@ -1223,9 +1294,10 @@ def render_suite_html(summary: dict, suite_dir: Optional[Path] = None) -> str:
             f'<a href="{_h(h_href)}">HTML</a> / <a href="{_h(m_href)}">MD</a>'
             if h_href and m_href else "—"
         )
+        sc_badge = f' {_badge(row["scenario"], "info", mini=True)}' if row.get("scenario") else ""
         case_rows.append(
             f'<tr><td>{idx}</td>'
-            f'<td><a href="#case-{idx}" data-case-jump="case-{idx}"><code>{_h(row["case"])}</code></a></td>'
+            f'<td><a href="#case-{idx}" data-case-jump="case-{idx}"><code>{_h(row["case"])}</code></a>{sc_badge}</td>'
             f'<td><code>{_h(row["device"] or "—")}</code></td>'
             f'<td>{_badge(row["verdict_label"], row["verdict"])}</td><td>{_h(row["attribution"] or "—")}</td><td>{dtxt}</td>'
             f'<td>{sub_links}</td><td>{_h(row["findings_summary"] or "—")}</td></tr>'
