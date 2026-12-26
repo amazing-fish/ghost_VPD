@@ -213,3 +213,18 @@
   1. **同一用例多场景/多路点核验**：`runtime_data.py` 支持可选运行参数默认值（`{"runtime": true, "default": "..."}`）及 `spot_index` / `waypoint_index`（正整数 `1..99`）；`targets.json` 新增 `qk_home_fav_spot_panel_btn_by_index`、`qk_home_fav_waypoint_name_by_index`、`qk_home_fav_waypoint_panel_btn_by_index`；`TC-QK-230` 升至 `v10`（默认 `1`，兼容零额外参数调用）；`cmd_suite()` 支持 dict 条目 `{"id", "scenario", "data"}`（子目录形如 `01_TC-QK-230__wp1` / `02_TC-QK-230__wp2`），新增 `v04_qk230_waypoints.json` 同轮并列验证第 1 与第 2 个收藏路点（严禁掩盖第 1 个已知缺陷）。
   2. **离线 HTML 报告瘦身（约 120 MB → ~2–3 MB）**：`report_html.py` 的 `render_evidence_gallery()` 按 `(obs_id, screenshot, status)` 合并去重同一观测帧的多条证据卡片；`_encode_inline_image()` 对超过 `120 KiB` 的截图在内联时缩放至最长边 `≤ 960px` 并转 JPEG（质量 `78`），磁盘原始 PNG 保持无损、小图（`≤ 120 KiB`）保持原样。
   3. **熄屏保活默认自动恢复**：`cli.py` 与 `commands.py` 将 `run` / `suite` / `explore` 的 `restore_keep_awake` 默认设为 `True`（保留 `--restore-keep-awake` 并新增 `--no-restore-keep-awake` 可选关闭），避免长套件结束后残留 `OverrideTimeout`。
+
+---
+
+## 16. 2026-12-26 `v0.4.6`（Stage A）与 `v0.5.0` P0–P3 节奏定标
+
+- **交付内容（`__version__ = "0.4.6"`）**：
+  1. **单源证据分组与报告精简分层（关单 `#419`）**：`report_model.py` 新增纯视图辅助函数 `group_evidence_items()`，`report.py` 与 `report_html.py` 复用同一分组逻辑（共享同帧的多条断言合并为单行/单卡）；`report.py` 将摘要、审阅卡、截图与发现前置，元数据表后移并省略空 `首次异常`；`report_html.py` 将元数据、已完成清理、空发现（通过态）与空 `首次异常` 默认折叠。
+  2. **Console「结果总览优先」视图（`console/page.html`）**：首次加载自动选中最新运行/套件；`suite` 概览替换为结构化 KPI 胶囊、筛选条（`全部 / 仅看异常 / 通过`）、着色结果表（含 `scenario` 标签）与 D4 提示块；`run` 概览展示精简审阅卡；主报告按钮升为 `btn-primary`；关键点画廊按同帧去重。
+  3. **精简日常自然语言 `SKILL.md` 与护栏说明**：新增 4 步日常自然语言工作流（探查 → 人话确认卡 → 执行与探索判断 → 控制台看结果），明确探索态重名自主选择 vs 回归同行绑定 vs `user_data` 重命名确认护栏；工作机固定目录约定收敛至 `C:\work\ghost_VPD`。
+- **`v0.5.0` 确认节奏（P0 → P1 → P2 → P3）**：
+  - **P0**：Stage B 控制台「任务确认卡 + 受控启动/停止」（[`#425`](https://github.com/amazing-fish/ghost_VPD/issues/425)）；
+  - **P1**：乾崑 `TC-QK-230` 重名收藏搜索结果行消歧（[`#426`](https://github.com/amazing-fish/ghost_VPD/issues/426)）与 `#377/#344` / `E2` 边界验关；
+  - **P2**：鸿蒙智行登录与状态闭环（`#247/#332/#333/#402`）+ 乾崑扩面（`#136`，含 `TC-QK-242` v7）；
+  - **P3**：画面层离线 OCR（`#347/#346`）。
+

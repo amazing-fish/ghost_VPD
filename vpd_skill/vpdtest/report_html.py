@@ -33,6 +33,7 @@ from .report_model import (
     build_suite_model,
     clean_str,
     compact_json,
+    group_evidence_items,
     safe_rel_href,
     safe_sibling_report_href,
     safe_suite_child_report_href,
@@ -370,78 +371,58 @@ def _image_src(rel_path: Optional[str], base_dir: Optional[Path]) -> tuple[Optio
 def render_evidence_gallery(entries: list[Any], base_dir: Optional[Path] = None) -> str:
     if not entries:
         return '<p class="mono">本次运行未收集到结论依据截图记录。</p>'
-    grouped: list[tuple[Optional[tuple[str, str, str]], list[dict[str, Any]]]] = []
-    group_idx: dict[tuple[str, str, str], int] = {}
-    for raw in entries:
-        e = raw.to_dict() if isinstance(raw, EvidenceItem) else (raw if isinstance(raw, dict) else {})
-        oid = clean_str(e.get("obs_id"), "—")
-        status = clean_str(e.get("screenshot_status"), "unavailable")
-        rel = e.get("screenshot") if isinstance(e.get("screenshot"), str) else None
-        if status == "ok" and rel:
-            key = (oid, rel.replace("\\", "/"), status)
-            if key in group_idx:
-                grouped[group_idx[key]][1].append(e)
-            else:
-                group_idx[key] = len(grouped)
-                grouped.append((key, [e]))
-        else:
-            grouped.append((None, [e]))
-
+    groups = group_evidence_items(entries)
     cards = []
-    for _, group in grouped:
-        lead = group[0]
-        oid = clean_str(lead.get("obs_id"), "—")
-        status = clean_str(lead.get("screenshot_status"), "unavailable")
-        rel = lead.get("screenshot") if isinstance(lead.get("screenshot"), str) else None
+    for grp in groups:
+        group = grp["items"]
+        oid = grp["obs_id"]
+        status = grp["screenshot_status"]
+        rel = grp["screenshot"]
         src, inlined = _image_src(rel, base_dir) if status == "ok" and rel else (None, False)
         head_parts = []
-        reason_lines = []
-        seen_reasons: set[tuple[str, str]] = set()
         for e in group:
             r_name = clean_str(e.get("role"), "evidence")
             r_res = clean_str(e.get("result") or e.get("verdict"), "pending")
             r_label = clean_str(e.get("result_label"), r_res)
             head_parts.append(f'<code class="mono">{_h(r_name)}</code>{_badge(r_label, r_res)}')
-            r_reason = clean_str(e.get("reason"))
-            if r_reason and (r_name, r_reason) not in seen_reasons:
-                seen_reasons.add((r_name, r_reason))
-                if len(group) == 1:
-                    reason_lines.append(f'<div><strong>依据说明：</strong>{_h(r_reason)}</div>')
-                else:
-                    reason_lines.append(f'<div><code>{_h(r_name)}</code>：{_h(r_reason)}</div>')
+        reason_lines = []
+        for r_name, r_reason in grp["reasons"]:
+            if len(group) == 1:
+                reason_lines.append(f'<div><strong>依据说明：</strong>{_h(r_reason)}</div>')
+            else:
+                reason_lines.append(f'<div><code>{_h(r_name)}</code>：{_h(r_reason)}</div>')
         if len(group) == 1:
             head_html = f'<div class="ev-head">{head_parts[0]}</div>'
         else:
             head_html = f'<div class="ev-head" style="flex-wrap:wrap;gap:6px">{"".join(head_parts)}</div>'
-        alt_role = clean_str(lead.get("role"), "evidence")
+        alt_role = grp["roles"][0] if grp["roles"] else "evidence"
         if src:
             media = (
                 f'<div class="ev-img-wrap" data-zoom-src="{_h(src)}" title="点击放大查看">'
                 f'<img src="{_h(src)}" alt="{_h(alt_role)} {_h(oid)}"></div>'
             )
         else:
-            cover = lead.get("screen_cover") if isinstance(lead.get("screen_cover"), dict) else {}
+            cover = grp["screen_cover"]
             cover_txt = f" · 整屏诊断：{clean_str(cover.get('matched') or cover.get('screen_tree'))}" if cover else ""
             media = (
                 '<div class="ev-placeholder">'
                 f'<strong>无可用截图（{_h(status)}）</strong>'
-                f'<span>{_h(clean_str(lead.get("screenshot_reason"), "未捕获截图"))}{_h(cover_txt)}</span>'
+                f'<span>{_h(grp["screenshot_reason"] or "未捕获截图")}{_h(cover_txt)}</span>'
                 '</div>'
             )
         meta_bits = [f"观测：<code>{_h(oid)}</code>"]
-        if lead.get("state"):
-            meta_bits.append(f"页面：<code>{_h(lead['state'])}</code>")
-        if lead.get("foreground"):
-            meta_bits.append(f"前台：<code>{_h(lead['foreground'])}</code>")
-        if lead.get("sha256"):
-            meta_bits.append(f"SHA256：<code>{_h(lead['sha256'])}</code>")
+        if grp["state"]:
+            meta_bits.append(f"页面：<code>{_h(grp['state'])}</code>")
+        if grp["foreground"]:
+            meta_bits.append(f"前台：<code>{_h(grp['foreground'])}</code>")
+        if grp["sha256"]:
+            meta_bits.append(f"SHA256：<code>{_h(grp['sha256'])}</code>")
         if rel:
             mode_note = "已内联" if inlined else "相对路径"
             meta_bits.append(f"文件：<code>{_h(rel)}</code>（{mode_note}）")
         warn_html = ""
-        raw_skipped = lead.get("corrupt_observations_skipped")
-        skipped_list = [str(x) for x in raw_skipped if x is not None and str(x) != ""] if isinstance(raw_skipped, (list, tuple)) else []
-        if lead.get("fallback_from_corrupt") or skipped_list:
+        skipped_list = grp["corrupt_observations_skipped"]
+        if grp["fallback_from_corrupt"] or skipped_list:
             skipped = ", ".join(skipped_list)
             warn_html = (
                 f'<div>{_badge("已从损坏观测回退", "warn")} '
@@ -621,10 +602,13 @@ def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
         )
 
     # 2. findings + metadata
-    meta_html = '<div class="meta-grid">' + "".join(
-        f'<div class="meta-row"><span>{_h(row["label"])}：</span><code>{_h(row["value"])}</code></div>'
-        for row in m.meta
-    ) + '</div>'
+    meta_html = (
+        '<details class="fold" style="margin-top:10px"><summary>运行环境与元数据</summary>'
+        '<div class="meta-grid">' + "".join(
+            f'<div class="meta-row"><span>{_h(row["label"])}：</span><code>{_h(row["value"])}</code></div>'
+            for row in m.meta
+        ) + '</div></details>'
+    )
     finding_rows = []
     for f in m.findings:
         finding_rows.append(
@@ -644,10 +628,11 @@ def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
         '<div class="tbl-wrap"><table><thead><tr>'
         '<th>结果</th><th>定位项</th><th>归属</th><th>说明</th>'
         f'</tr></thead><tbody>{"".join(finding_rows)}</tbody></table></div>'
-        if finding_rows else f'<p class="muted-note">无附加发现；结论 <code>{_h(h["verdict"])}</code>，逐项断言与覆盖见下文。</p>'
+        if finding_rows else f'<p class="muted-note">无附加发现；结论 <code>{_h(h["verdict"])}</code>。</p>'
     )
     add_section(
-        "findings", "发现", "运行上下文与判定发现", meta_html + findings_tbl,
+        "findings", "发现", "判定依据与发现", findings_tbl + meta_html,
+        collapsible=True, open_by_default=(bool(m.findings) or h["verdict"] != "passed"),
         badge_txt=str(len(m.findings)) if m.findings else "", badge_tone="warn",
     )
 
@@ -681,7 +666,11 @@ def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
                 for e in cs["cleanup_errors"]
             )
             body += f'<ul>{err_items}</ul>'
-        add_section("cleanup", "清理", "清理", body, badge_txt="未完成" if not cs["ok"] else "", badge_tone="warn")
+        add_section(
+            "cleanup", "清理", "清理", body,
+            collapsible=True, open_by_default=(not cs["ok"]),
+            badge_txt="未完成" if not cs["ok"] else "", badge_tone="warn",
+        )
 
     # 5. preflight_env
     if m.section_presence["preflight_env"]:
@@ -846,7 +835,11 @@ def render_run_html(run: dict, run_dir: Optional[Path] = None) -> str:
         fa_body = "".join(fa_parts)
     else:
         fa_body = '<p class="muted-note">无</p>'
-    add_section("first_anomaly", "首次异常", "首次异常", fa_body, badge_txt="有" if fa else "", badge_tone="warn")
+    add_section(
+        "first_anomaly", "首次异常", "首次异常", fa_body,
+        collapsible=True, open_by_default=bool(fa),
+        badge_txt="有" if fa else "", badge_tone="warn",
+    )
 
     # 12. capability_preconditions (collapsible)
     if m.section_presence["capability_preconditions"]:
