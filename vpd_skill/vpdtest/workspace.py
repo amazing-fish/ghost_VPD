@@ -7,7 +7,7 @@ from typing import Optional
 
 from . import unlock as _unlock
 from .conditions import definitions as condition_definitions
-from .devices import create_device
+from .devices import create_device, list_online_devices
 from .dispatch import Dispatcher
 from .observe import Observer
 from .policy import Policy
@@ -77,16 +77,51 @@ class Workspace:
                 return p.resolve()
         raise ValueError(f"找不到回放 world: {arg}")
 
-    def device(self, spec: Optional[str], state_path=None):
-        spec = spec or self.config.get("device")
-        if not spec:
+    def resolve_device_spec(self, spec: Optional[str]) -> tuple[str, Optional[dict]]:
+        requested = spec if spec is not None else self.config.get("device")
+        source = "cli" if spec is not None else ("config" if requested else "auto")
+        if isinstance(requested, str) and requested and not requested.startswith("hdc:"):
+            return requested, None
+        if requested == "hdc:":
+            return "hdc:", None
+        online = list_online_devices("hdc")
+        if not requested:
+            if online is not None and len(online) == 1:
+                resolved = f"hdc:{online[0]}"
+                return resolved, {
+                    "requested": None,
+                    "source": source,
+                    "resolved": resolved,
+                    "reason": "sole_online_device",
+                    "online_targets": list(online),
+                }
+            if online is not None and len(online) > 1:
+                choices = ", ".join(f"hdc:{s}" for s in online)
+                raise ValueError(f"未指定设备：检测到多台在线设备（{choices}），请用 --device 明确指定")
             raise ValueError("未指定设备：--device hdc:<serial> 或 replay:<world.json>")
+        req_serial = requested.split(":", 1)[1].strip()
+        if req_serial and online is not None and req_serial not in online and len(online) == 1:
+            resolved = f"hdc:{online[0]}"
+            return resolved, {
+                "requested": requested,
+                "source": source,
+                "resolved": resolved,
+                "reason": "requested_offline_sole_online_fallback",
+                "online_targets": list(online),
+            }
+        return requested, None
+
+    def device(self, spec: Optional[str], state_path=None):
+        resolved, switch = self.resolve_device_spec(spec)
         layouts = self.config.get("unlock_pin_layouts")
-        layout = (layouts.get(spec) if isinstance(layouts, dict) and spec.startswith("hdc:")
-                  and spec.split(":", 1)[1].strip() else None)
-        if spec.startswith("replay:"):
-            spec = "replay:" + str(self.resolve_world(spec.split(":", 1)[1]))
-        return create_device(spec, state_path=state_path, pin_pad_layout=layout)
+        layout = (layouts.get(resolved) if isinstance(layouts, dict) and resolved.startswith("hdc:")
+                  and resolved.split(":", 1)[1].strip() else None)
+        if resolved.startswith("replay:"):
+            resolved = "replay:" + str(self.resolve_world(resolved.split(":", 1)[1]))
+        dev = create_device(resolved, state_path=state_path, pin_pad_layout=layout)
+        if switch is not None:
+            dev.device_switch = switch
+        return dev
 
 
 def _observation_breaks_account_session(obs: dict, bundle: str) -> bool:

@@ -127,6 +127,9 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         diagnostic.phase = "device"
         spec = device_spec or ws.config.get("device")
         device = ws.device(spec, state_path=store.dir / "replay_state.json")
+        device_switch = getattr(device, "device_switch", None)
+        if isinstance(device_switch, dict):
+            store.event("device_auto_switched", **device_switch)
         xstore = ExperienceStore(ws.root, app.id, runs_dir=ws.runs_dir)
         overlay = overlay or xstore.overlay()
         diagnostic.phase = "context"
@@ -447,6 +450,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                "asset_review": {**asset_review, "use": "batch" if require_asset_review else "single"},
                "app": {"id": app.id, "bundle": app.bundle, "version": pre.get("app_version")},
                "device": pre.get("device") or device.info(), "device_spec": device.spec,
+               **({"device_switch": device_switch} if isinstance(device_switch, dict) else {}),
                "policy": {"version": ctx.policy.version, "hash": ctx.policy.hash}, "overlay": overlay.describe(),
                "layout": {"display": pre.get("display"), "profile": pre_layout,
                           "seen": ctx.observer.layouts_seen},

@@ -248,3 +248,13 @@
   2. **默认 VIN 尾号唯一、命中即选（`vpd_nav.py`）**：`switch_vehicle_app` 新增可选参数 `verify_unique: bool = False`。默认模式下保留同页歧义/单卡多 VIN 与点击接收容器安全校验以及同名/纯图片回读核验，但不再强制回滚顶部和全列表查重；已在列表页命中目标时 0 次滚动直接点击，否则下滑找到即停即选，仅在显式传入 `verify_unique=True` 时执行全列表查重。
   3. **取消强制中文要求（`SKILL.md`）**：移除 `SKILL.md` 中“与用户提问语言保持一致（中文提问则用中文回复）”的强制约束；保留控制台默认不加 `--view-only`。
 
+---
+
+## 19. 2026-12-26 `v0.4.9` 单在线手机自动切换与全链路留痕
+
+- **`v0.4.9` 交付内容（`__version__ = "0.4.9"`）**：
+  1. **只读在线设备枚举（`devices/harmony_hdc.py` & `devices/__init__.py`）**：新增 `list_hdc_targets()`（复用脱敏子进程边界，过滤空输出/`Empty`/`Offline`，发现失败返回 `None`）及顶层导出 `list_online_devices(backend="hdc")`。
+  2. **唯一在线设备自动切换（`workspace.py`）**：`Workspace.resolve_device_spec()` 在未指定设备或指定/配置 `hdc:<serial>` 离线且当前仅 1 台手机在线时，自动切换至该设备并附带 `device_switch` 元数据（绝不继承离线设备的 `unlock_pin_layouts`）；多台在线时拒绝猜测。`replay:` 与 `hdc:` 精确路径保持原行为不变；`unlock --status/--clear-guard` 仍保持离线精确守卫查询不自动切换。
+  3. **全链路留痕**：`runner.py`、`commands.py`（`doctor`、`unlock`、`login`、`switch-vehicle`、`enter-vpd`、`search-spot`、`start-plan`、`sysdiag`、`observe`、`act`、`suite`、`console`）、`explore.py` 与 `report_model.py`（新增「设备自动切换」元数据行）统一写入 `device_auto_switched` 事件与 `device_switch` / `device_switches` 字段。
+
+

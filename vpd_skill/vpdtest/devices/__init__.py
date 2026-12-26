@@ -8,6 +8,14 @@
 from __future__ import annotations
 
 from ..outcomes import LAUNCHER, DeviceResult
+from .harmony_hdc import list_hdc_targets
+
+
+def list_online_devices(backend: str = "hdc"):
+    """Return online serials for the given device backend, or None if unsupported/discovery failed."""
+    if backend == "hdc":
+        return list_hdc_targets()
+    return None
 
 
 def create_device(spec: str, state_path=None, pin_pad_layout=None):

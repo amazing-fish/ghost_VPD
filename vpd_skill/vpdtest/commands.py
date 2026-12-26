@@ -20,6 +20,7 @@ from . import (
 from .capability_runtime import validate_vin_tail
 from .case_readiness import readiness
 from .case_templates import build_case
+from .devices import list_online_devices
 from .evidence import collect_session_evidence
 from .execute import Executor
 from .experience import ExperienceStore
@@ -65,6 +66,15 @@ def _session(ws: Workspace, name: str) -> RunStore:
     return RunStore(ws.runs_dir, f"session-{name}", kind="session", resume=True)
 
 
+def _attach_device_switch(out: dict, device, store=None) -> dict:
+    sw = getattr(device, "device_switch", None)
+    if isinstance(sw, dict):
+        if store is not None:
+            store.event("device_auto_switched", **sw)
+        out["device_switch"] = sw
+    return out
+
+
 def cmd_doctor(ws: Workspace, a) -> dict:
     out = {"skill_version": __version__, "workspace": str(ws.root), "runs_dir": str(ws.runs_dir),
            "hdc": shutil.which("hdc"), "checks": {}}
@@ -74,10 +84,18 @@ def cmd_doctor(ws: Workspace, a) -> dict:
             out["checks"][mod] = "ok"
         except ImportError:
             out["checks"][mod] = "missing" + ("（模板定位与回放截图不可用）" if mod in ("cv2", "numpy") else "（必需）")
+    dev = None
     if a.device or ws.config.get("device"):
-        app = ws.app(a.app or ws.config.get("app", "motor_hm"))
         dev = ws.device(a.device)
+    else:
+        online = list_online_devices("hdc")
+        if online is not None and len(online) == 1:
+            dev = ws.device(None)
+    if dev is not None:
+        app = ws.app(a.app or ws.config.get("app", "motor_hm"))
+        out["device"] = dev.spec
         out["preflight"] = dev.preflight(app.bundle)
+        _attach_device_switch(out, dev)
     return out
 
 
@@ -111,21 +129,21 @@ def cmd_unlock(ws: Workspace, a) -> dict:
         return unlock_mod.clear_unlock_guard(ws.runs_dir, device_spec)
     store = RunStore(ws.runs_dir, kind="unlock")
     dev = ws.device(a.device)
-    return {"run": store.run_id, **unlock_mod.unlock_device(ws, dev, store, getattr(a, "lock_secret", None))}
+    return _attach_device_switch({"run": store.run_id, **unlock_mod.unlock_device(ws, dev, store, getattr(a, "lock_secret", None))}, dev, store)
 
 
 def cmd_login(ws: Workspace, a) -> dict:
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="login")
     dev = ws.device(a.device)
-    return login_app(
+    return _attach_device_switch(login_app(
         ws, app, dev,
         authorize=getattr(a, "authorize", None),
         account_secret=getattr(a, "account_secret", None),
         password_secret=getattr(a, "password_secret", None),
         timeout_s=getattr(a, "timeout", 15.0),
         store=store,
-    )
+    ), dev, store)
 
 
 def cmd_switch_vehicle(ws: Workspace, a) -> dict:
@@ -133,13 +151,13 @@ def cmd_switch_vehicle(ws: Workspace, a) -> dict:
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="switch_vehicle")
     dev = ws.device(a.device)
-    return switch_vehicle_app(
+    return _attach_device_switch(switch_vehicle_app(
         ws, app, dev,
         vin_tail=vin_tail,
         authorize=getattr(a, "authorize", None),
         timeout_s=getattr(a, "timeout", 15.0),
         store=store,
-    )
+    ), dev, store)
 
 
 def cmd_enter_vpd(ws: Workspace, a) -> dict:
@@ -148,7 +166,7 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="enter_vpd")
     dev = ws.device(a.device)
-    return enter_vpd_app(
+    return _attach_device_switch(enter_vpd_app(
         ws, app, dev,
         authorize=getattr(a, "authorize", None),
         vin_tail=vin_tail,
@@ -157,7 +175,7 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
         ensure_home=bool(getattr(a, "ensure_home", False)),
         timeout_s=getattr(a, "timeout", 25.0),
         store=store,
-    )
+    ), dev, store)
 
 
 def cmd_search_spot(ws: Workspace, a) -> dict:
@@ -166,7 +184,7 @@ def cmd_search_spot(ws: Workspace, a) -> dict:
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="search_spot")
     dev = ws.device(a.device)
-    return search_spot_app(
+    return _attach_device_switch(search_spot_app(
         ws, app, dev,
         query=a.query,
         mode=getattr(a, "mode", "name"),
@@ -175,7 +193,7 @@ def cmd_search_spot(ws: Workspace, a) -> dict:
         authorize=getattr(a, "authorize", None),
         timeout_s=getattr(a, "timeout", 15.0),
         store=store,
-    )
+    ), dev, store)
 
 
 def cmd_start_plan(ws: Workspace, a) -> dict:
@@ -184,7 +202,7 @@ def cmd_start_plan(ws: Workspace, a) -> dict:
     app = ws.app(a.app)
     store = RunStore(ws.runs_dir, kind="start_plan")
     dev = ws.device(a.device)
-    return start_plan_app(
+    return _attach_device_switch(start_plan_app(
         ws, app, dev,
         mode=getattr(a, "mode", "default_spot"),
         query=getattr(a, "query", None),
@@ -192,7 +210,7 @@ def cmd_start_plan(ws: Workspace, a) -> dict:
         authorize=getattr(a, "authorize", None),
         timeout_s=getattr(a, "timeout", 25.0),
         store=store,
-    )
+    ), dev, store)
 
 
 def cmd_sysdiag(ws: Workspace, a) -> dict:
@@ -229,6 +247,7 @@ def cmd_sysdiag(ws: Workspace, a) -> dict:
         if out["dismiss"].get("action_required"):
             out.update(action_required=True, effect_unknown=True)
     write_json(d / "observation.json", {k: v for k, v in out.items() if not k.startswith("_")})
+    _attach_device_switch(out, dev, store)
     store.event("sysdiag_end", matched=diag.get("matched"), screenshot=out["screenshot"]["status"])
     return out
 
@@ -347,8 +366,8 @@ def _cmd_observe(ws: Workspace, a) -> dict:
                 clickable.append({"label": (texts[0] if texts else "")[:30], "type": n.type, "id": n.id or None,
                                   "center": list(vis["center"]),
                                   "visible_fraction": vis["fraction"], "allowed": pol["allowed"], "why": pol["reason"]})
-    return {"session": store.run_id, "obs_dir": str(store.dir / "obs" / obs["obs_id"]), "observation": obs,
-            "ui_alerts": obs.get("ui_alerts"), "clickable": clickable[:40], "keep_awake": ka}
+    return _attach_device_switch({"session": store.run_id, "obs_dir": str(store.dir / "obs" / obs["obs_id"]), "observation": obs,
+            "ui_alerts": obs.get("ui_alerts"), "clickable": clickable[:40], "keep_awake": ka}, dev, store)
 
 
 def _last_window(store) -> Optional[list]:
@@ -460,14 +479,14 @@ def _cmd_act(ws: Workspace, a) -> dict:
     ka = ensure_keep_awake(dev, store, min_minutes=keep_awake_min, source="act", require_unlocked=True)
     diag = diagnose(res)
     # cli 只看顶层 action_required 决定退出码 2：诊断里要求人工接管的，提到顶层
-    return {"session": store.run_id, "seq": seq, "step_id": step_id, "result": _scrub_input(res),
+    return _attach_device_switch({"session": store.run_id, "seq": seq, "step_id": step_id, "result": _scrub_input(res),
             "action_status": res.get("final_status") or last.get("status"),
             "dispatched": dispatched(res), "effect_unknown": effect_unknown(res),
             "input_value_recorded": keep if step.get("action") == "input" else None, "diagnosis": diag,
             "keep_awake": ka,
             **_budget_status(ctx, res),
             **({"action_required": (diag or {}).get("action_required") or res["action_required"]}
-               if res.get("action_required") or (diag or {}).get("action_required") else {})}
+               if res.get("action_required") or (diag or {}).get("action_required") else {})}, dev, store)
 
 
 def _act_step(ctx, store, a, step_id: str) -> dict:
@@ -700,6 +719,7 @@ def _run_brief(run: dict) -> dict:
             "experience_candidates": run.get("experience_candidates", []),
             **({"experience_error": run["experience_error"]} if run.get("experience_error") else {}),
             "validation_level": run["validation_level"],
+            **({"device_switch": run["device_switch"]} if isinstance(run.get("device_switch"), dict) else {}),
             "report": str(Path(run["dir"]) / "report.md"),
             "report_html": str(Path(run["dir"]) / "report.html"),
             **({"verdict_evidence": run["verdict_evidence"]} if run.get("verdict_evidence") else {}),
@@ -851,7 +871,14 @@ def cmd_suite(ws: Workspace, a) -> dict:
     restore_ka = bool(getattr(a, "restore_keep_awake", True))
     suite_data = _parse_data_args(getattr(a, "data", None))
     suite = ws.load_suite(a.suite)
-    devices = a.device or [None]
+    raw_devices = a.device or [None]
+    devices: list[str] = []
+    device_switches: list[dict] = []
+    for raw_dev in raw_devices:
+        resolved_dev, dev_sw = ws.resolve_device_spec(raw_dev)
+        devices.append(resolved_dev)
+        if isinstance(dev_sw, dict):
+            device_switches.append(dev_sw)
     case_ids = [e["id"] if isinstance(e, dict) else e for e in suite["cases"]]
     case_mod.preflight_batch(ws, case_ids)  # 全成员先过闸，不能前几条已执行后才拒绝
     loaded_cases = [ws.load_case(cid) for cid in dict.fromkeys(case_ids)]
@@ -894,6 +921,8 @@ def cmd_suite(ws: Workspace, a) -> dict:
     suite_cases_dir = sstore.dir / "cases"
     sstore.event("suite_start", suite=a.suite, total=len(entry_plans) * len(devices),
                  cases=case_ids, devices=devices)
+    if device_switches:
+        sstore.event("device_auto_switched", switches=device_switches)
     rows = []
     multi_device = len(devices) > 1
     plan = [(dev_idx, dev, item) for dev_idx, dev in enumerate(devices, 1) for item in entry_plans]
@@ -1121,6 +1150,7 @@ def cmd_suite(ws: Workspace, a) -> dict:
     }
     extra_fields = {
         **({"keep_awake": suite_ka} if suite_ka is not None else {}),
+        **({"device_switches": device_switches} if device_switches else {}),
         **({"action_required": halted_action_required} if halted_action_required else {}),
         **({"deferred_handovers": deferred_handovers} if deferred_handovers else {}),
         **({"halted_devices": halted_devices_list} if halted_devices_list else {}),
@@ -1379,20 +1409,32 @@ def cmd_console(ws: Workspace, a) -> dict:
     from .console.server import Console, is_loopback, serve
     if not is_loopback(a.host):  # 先校验，避免连上设备、起了帧流才报错
         raise ValueError(f"控制台只允许绑定 127.0.0.1 或 localhost，拒绝 {a.host}")
-    spec = None if a.no_device else (a.device or ws.config.get("device"))
-    if spec and spec.startswith("replay:"):
+    raw_spec = None if a.no_device else (a.device or ws.config.get("device"))
+    if raw_spec and raw_spec.startswith("replay:"):
         raise ValueError("控制台不支持回放设备 replay:<world>；回放 world 请用 run/observe")
     store = RunStore(ws.runs_dir, kind="console")
-    device = ws.device(spec) if spec else None
+    device = None
+    if not a.no_device:
+        if raw_spec is not None:
+            device = ws.device(raw_spec)
+        elif hasattr(ws, "resolve_device_spec"):
+            online = list_online_devices("hdc")
+            if online is not None and len(online) == 1:
+                device = ws.device(None)
+    resolved_spec = getattr(device, "spec", None) if device is not None else None
+    device_switch = getattr(device, "device_switch", None) if device is not None else None
+    if isinstance(device_switch, dict):
+        store.event("device_auto_switched", **device_switch)
     if device is not None and not callable(getattr(device, "snapshot", None)):
-        raise ValueError(f"设备后端 {getattr(device, 'kind', spec)} 未提供 snapshot 能力，无法接入控制台")
+        raise ValueError(f"设备后端 {getattr(device, 'kind', resolved_spec or raw_spec)} 未提供 snapshot 能力，无法接入控制台")
     if device is not None and not getattr(device, "serial", None):
-        raise ValueError(f"设备后端 {getattr(device, 'kind', spec)} 未检测到在线设备")
+        raise ValueError(f"设备后端 {getattr(device, 'kind', resolved_spec or raw_spec)} 未检测到在线设备")
     console = Console(device, store, ws.runs_dir, source=a.source, allow_input=not a.view_only,
                       max_fps=a.max_fps, keep_awake_min=a.keep_awake)
 
     def ready(url, port):
-        print(_json.dumps({"console": url, "port": port, "device": spec, "input": console.allow_input,
+        print(_json.dumps({"console": url, "port": port, "device": resolved_spec, "input": console.allow_input,
+                           **({"device_switch": device_switch} if isinstance(device_switch, dict) else {}),
                            "note": "URL 含访问 token，只在本机浏览器打开，不要外传"}, ensure_ascii=False), flush=True)
         sys.stdout.flush()
 

@@ -772,6 +772,16 @@ def build_run_model(run: dict[str, Any]) -> RunReportModel:
             "value": f"{clean_str(device.get('model'), '—')} / {clean_str(device.get('os'), '—')} ({clean_str(run.get('device_spec'), '—')})",
             "code": False,
         },
+        *(
+            [{
+                "key": "device_switch",
+                "label": "设备自动切换",
+                "value": f"{clean_str(run['device_switch'].get('requested'), '未指定')} → {clean_str(run['device_switch'].get('resolved'), '—')}（唯一在线设备）",
+                "code": False,
+            }]
+            if isinstance(run.get("device_switch"), dict)
+            else []
+        ),
         {
             "key": "app",
             "label": "APP",

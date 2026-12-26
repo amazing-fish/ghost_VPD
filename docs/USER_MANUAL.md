@@ -1,6 +1,6 @@
-# `ghost_VPD v0.4.8` 用户操作与工作机使用手册
+# `ghost_VPD v0.4.9` 用户操作与工作机使用手册
 
-> 适用版本：`ghost_VPD v0.4.8`（`__version__ = "0.4.8"`，HarmonyOS 优先；含滚动触底确认修复、默认尾号唯一命中即切车、控制台双栏操作台与交接动作中心、`unlock` 守卫自愈 PR `#428` 及 Stage A 单源报告证据去重）
+> 适用版本：`ghost_VPD v0.4.9`（`__version__ = "0.4.9"`，HarmonyOS 优先；含单在线手机自动切换并留痕、滚动触底确认修复、默认尾号唯一命中即切车、控制台双栏操作台与交接动作中心、`unlock` 守卫自愈 PR `#428` 及 Stage A 单源报告证据去重）
 > 面向对象：测试工程师 / 项目负责人（人类决策者）与连接真机的 Windows USB 工作机 Agent。
 > 配套深层契约：Agent 执行规则见 [`vpd_skill/SKILL.md`](../vpd_skill/SKILL.md)；审批速查见 [`asset-review-quickstart.md`](../vpd_skill/references/asset-review-quickstart.md)；Console 技术细则见 [`console-monitor.md`](../vpd_skill/references/console-monitor.md)；退出码与宿主接入见 [`host-integration.md`](../vpd_skill/references/host-integration.md)。
 
@@ -8,7 +8,7 @@
 
 ## 一、默认工作模式：自然语言定目标，控制台看结果
 
-`ghost_VPD v0.4.8` 区分**日常测试使用态**与**研发验收态**：日常使用只需向工作机 Agent 说一句话，Agent 核对设备并给出精简确认卡，完成后打开控制台（`vpdtest console`，默认不加 `--view-only`）直接查看最新结果与单页图文报告：
+`ghost_VPD v0.4.9` 区分**日常测试使用态**与**研发验收态**：日常使用只需向工作机 Agent 说一句话，Agent 核对设备并给出精简确认卡（若仅一台手机在线，工具会自动切换并记录 `device_switch`），完成后打开控制台（`vpdtest console`，默认不加 `--view-only`）直接查看最新结果与单页图文报告：
 
 | 角色 | 负责什么 | 不需要做什么 |
 |---|---|---|
