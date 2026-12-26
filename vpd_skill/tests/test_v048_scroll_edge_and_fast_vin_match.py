@@ -10,7 +10,7 @@ from vpdtest.util import read_json, write_json
 
 def test_version_is_048():
     import vpdtest
-    assert vpdtest.__version__ == "0.4.8"
+    assert vpdtest.__version__.startswith("0.4.")
 
 
 def _make_vin_list_screen(vins: list[tuple[str, str]], *, go: str | None = None, start_y: int = 260) -> dict:

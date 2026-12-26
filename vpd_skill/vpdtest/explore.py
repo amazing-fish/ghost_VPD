@@ -113,12 +113,16 @@ def explore(ws: Workspace, app_id: str, start: str, device_spec: Optional[str], 
     started = now_iso()
     store = RunStore(ws.runs_dir, kind="explore")
     device = ws.device(device_spec, state_path=store.dir / "replay_state.json")
+    device_switch = getattr(device, "device_switch", None)
+    if isinstance(device_switch, dict):
+        store.event("device_auto_switched", **device_switch)
     ctx = RunContext(ws, app, device, store, ExperienceStore(ws.root, app_id, runs_dir=ws.runs_dir).overlay(), mode="explore")
     ctx.policy.max_actions_per_run = min(budget, ctx.policy.max_actions_per_run)
     ex = Executor(ctx)
     exp = {"run_id": store.run_id, "app": app_id, "start": start, "goal": goal, "budget": budget,
            "started": started,
            "validation_level": "offline_replay" if device.kind == "replay" else "real_device",
+           **({"device_switch": device_switch} if isinstance(device_switch, dict) else {}),
            "states": {}, "transitions": [], "skipped": [], "anomalies": [], "anomaly_records": [], "exit": {}}
     store.event("explore_start", app=app_id, start=start, goal=goal, budget=budget, device=device.spec)
     pre = device.preflight(app.bundle)

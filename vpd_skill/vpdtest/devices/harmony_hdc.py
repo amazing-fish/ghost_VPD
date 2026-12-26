@@ -92,6 +92,35 @@ def classify_output(text: str) -> Optional[str]:
     return None
 
 
+def list_hdc_targets(hdc: str = "hdc", timeout_s: float = 5.0) -> Optional[list[str]]:
+    """Return online HDC target serials, or None when discovery itself fails/hdc is unavailable."""
+    try:
+        r = subprocess.run(
+            [hdc, "list", "targets"],
+            capture_output=True,
+            timeout=timeout_s,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            env={k: v for k, v in os.environ.items() if not k.upper().startswith("VPD_SECRET_")},
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return None
+    out = (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")
+    if r.returncode != 0 or classify_output(out):
+        return None
+    seen: list[str] = []
+    for raw in (r.stdout or b"").decode("utf-8", "replace").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        low = line.lower()
+        if "empty" in low or "offline" in low:
+            continue
+        token = line.split()[0]
+        if token and token not in seen:
+            seen.append(token)
+    return seen
+
+
 def parse_foreground(dump: str) -> Optional[str]:
     """解析 `aa dump -l`：返回 state #FOREGROUND 的 mission 对应的 bundle name。"""
     bundle = None
