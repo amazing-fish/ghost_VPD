@@ -14,6 +14,7 @@ from .report_model import (
     build_suite_model,
     clean_str,
     compact_json,
+    group_evidence_items,
     safe_rel_href,
     safe_suite_child_report_href,
 )
@@ -69,8 +70,8 @@ def _md_link(rel_path: Optional[str], label: str) -> str:
 def _render_evidence_md_table(entries: list[Any]) -> list[str]:
     if not entries:
         return []
-    items = [e.to_dict() if isinstance(e, EvidenceItem) else e for e in entries if isinstance(e, (EvidenceItem, dict))]
-    if not items:
+    groups = group_evidence_items(entries)
+    if not groups:
         return []
     out = [
         "", "## 结论依据截图", "",
@@ -78,10 +79,9 @@ def _render_evidence_md_table(entries: list[Any]) -> list[str]:
     ]
     skipped_all: list[str] = []
     any_fallback = False
-    for ev in items:
-        raw_skipped = ev.get("corrupt_observations_skipped")
-        skipped_list = [str(x) for x in raw_skipped if x is not None and str(x) != ""] if isinstance(raw_skipped, (list, tuple)) else []
-        if ev.get("fallback_from_corrupt") or skipped_list:
+    for grp in groups:
+        skipped_list = grp["corrupt_observations_skipped"]
+        if grp["fallback_from_corrupt"] or skipped_list:
             any_fallback = True
             for sid in skipped_list:
                 if sid not in skipped_all:
@@ -96,26 +96,28 @@ def _render_evidence_md_table(entries: list[Any]) -> list[str]:
         "| 证据角色 | 结果 | 观测 | 页面 | 截图状态 | 截图与说明 |",
         "|---|---|---|---|---|---|",
     ]
-    for ev in items:
-        st = clean_str(ev.get("screenshot_status"), "unavailable")
-        rel = ev.get("screenshot")
+    for grp in groups:
+        st = grp["screenshot_status"]
+        rel = grp["screenshot"]
         if st == "ok" and rel:
-            shot_cell = _md_link(rel, rel) + (f" (`{_esc(ev.get('sha256'))}`)" if ev.get("sha256") else "")
+            shot_cell = _md_link(rel, rel) + (f" (`{_esc(grp['sha256'])}`)" if grp["sha256"] else "")
         else:
-            cover = ev.get("screen_cover") if isinstance(ev.get("screen_cover"), dict) else {}
+            cover = grp["screen_cover"]
             cov_note = f"；整屏诊断 `{_esc(cover.get('matched') or cover.get('screen_tree'))}`" if cover else ""
-            shot_cell = f"无图（{_esc(ev.get('screenshot_reason') or st)}{cov_note}）"
-        raw_skipped = ev.get("corrupt_observations_skipped")
-        skipped_list = [str(x) for x in raw_skipped if x is not None and str(x) != ""] if isinstance(raw_skipped, (list, tuple)) else []
+            shot_cell = f"无图（{_esc(grp['screenshot_reason'] or st)}{cov_note}）"
+        skipped_list = grp["corrupt_observations_skipped"]
         fb_note = ""
-        if ev.get("fallback_from_corrupt") or skipped_list:
+        if grp["fallback_from_corrupt"] or skipped_list:
             fb_note = f"；已从损坏观测回退（跳过：{', '.join(_esc(s) for s in skipped_list) or '未知'}）"
-        reason = f"；{_esc(ev.get('reason'))}" if ev.get("reason") else ""
-        res_key = clean_str(ev.get("result") or ev.get("verdict"))
-        res_label = clean_str(ev.get("result_label")) or RESULT.get(res_key, res_key)
+        reason_list = grp["unique_reasons"]
+        reason = f"；{' / '.join(_esc(x) for x in reason_list)}" if reason_list else ""
+        res_labels = " / ".join(_esc(x) for x in grp["result_labels"]) if grp["result_labels"] else _esc(grp["result_label"])
+        role_cell = " · ".join(f"`{_esc(r)}`" for r in grp["roles"]) if len(grp["roles"]) <= 5 else (
+            f"`{_esc(grp['roles'][0])}` · `{_esc(grp['roles'][1])}` 等 {len(grp['roles'])} 项"
+        )
         out.append(
-            f"| `{_esc(ev.get('role'))}` | {res_label} "
-            f"| `{_esc(ev.get('obs_id') or '—')}` | `{_esc(ev.get('state') or '—')}` "
+            f"| {role_cell} | {res_labels} "
+            f"| `{_esc(grp['obs_id'])}` | `{_esc(grp['state'] or '—')}` "
             f"| `{_esc(st)}` | {shot_cell}{fb_note}{reason} |"
         )
     return out
@@ -165,11 +167,16 @@ def render_run(run: dict) -> str:
         )
     out += _render_banners_md([b for b in banner_dicts if b["code"] not in top_codes and b["code"] != "corrupt_evidence_fallback"])
 
-    out += ["| 项 | 值 |", "|---|---|"]
-    for row in m.meta:
-        val = f"`{_esc(row['value'])}`" if row.get("code") else _esc(row["value"])
-        out.append(f"| {_esc(row['label'])} | {val} |")
-    out.append("")
+    if m.meta:
+        meta_by_label = {row["label"]: row for row in m.meta}
+        compact_bits = []
+        for label in ("运行", "设备", "APP", "总耗时", "息屏保活"):
+            row = meta_by_label.get(label)
+            if row and row.get("value"):
+                val = f"`{_esc(row['value'])}`" if row.get("code") else _esc(row["value"])
+                compact_bits.append(f"{label} {val}")
+        if compact_bits:
+            out += ["> " + " · ".join(compact_bits), ""]
 
     if m.case_spec:
         spec = m.case_spec
@@ -197,7 +204,7 @@ def render_run(run: dict) -> str:
 
     out += ["", "## 判定依据与发现", ""]
     if not m.findings:
-        out.append(f"- 无附加发现；结论 `{_esc(h['verdict'])}`，逐项断言与覆盖见下文。")
+        out.append(f"- 无附加发现；结论 `{_esc(h['verdict'])}`。")
     for f in m.findings:
         attr_note = f"（归属：{f['attribution']}）" if f["attribution"] else ""
         out.append(f"- [{f['result_label']}] {_esc(f['locator'])}：{_esc(f['reason'])}{attr_note}")
@@ -224,6 +231,13 @@ def render_run(run: dict) -> str:
             out.append(f"- 前置检查 `{_esc(ch['check'])}` 未通过：{_esc(ch['error_class'])} {_esc(ch['value'])}")
         for u in m.preflight_unmet["env_unmet"]:
             out.append(f"- 环境要求 `{_esc(u['key'])}` 需为 `{_esc(u['required'])}`，实际 `{_esc(u['actual'])}`（{_esc(u['hint'])}）")
+
+    if m.meta:
+        out += ["", "## 运行环境与元数据", "", "| 项 | 值 |", "|---|---|"]
+        for row in m.meta:
+            val = f"`{_esc(row['value'])}`" if row.get("code") else _esc(row["value"])
+            out.append(f"| {_esc(row['label'])} | {val} |")
+        out.append("")
 
     if m.transient_captures:
         out += ["", "## 短暂提示帧证据", "", "触发动作与图片分别留证；未捕获不代表无提示。图片需查语义，手机完成提示不证明后台日志接收。", ""]
@@ -288,8 +302,8 @@ def render_run(run: dict) -> str:
             )
 
     fa = m.first_anomaly
-    out += ["", "## 首次异常", ""]
     if fa:
+        out += ["", "## 首次异常", ""]
         out.append(
             f"- 步骤 `{_esc(fa['step'])}` 第 {clean_str(fa['attempt'], '—')} 次尝试：`{_esc(fa['status'])}`，"
             f"执行前 `{_esc(fa['obs_before'])}`，执行后 `{_esc(fa['obs_after'])}`"
@@ -308,8 +322,6 @@ def render_run(run: dict) -> str:
             out.append(f"  - 未登记弹窗遮挡：{_esc(' / '.join(dlg))}")
         if fa["dispatch_error"]:
             out.append(f"  - 执行器错误 `{_esc(fa['dispatch_error']['error_class'])}`：{_esc(fa['dispatch_error']['error'])}")
-    else:
-        out.append("- 无")
 
     if m.capability_preconditions:
         out += ["", "## 前置原子能力", "", "| 步骤 | 能力 | 结果 | 能力状态 | 动作数 | 说明 |", "|---|---|---|---|---|---|"]

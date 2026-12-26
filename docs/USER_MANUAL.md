@@ -1,37 +1,38 @@
-# `ghost_VPD v0.4.5` 用户操作与工作机使用手册
+# `ghost_VPD v0.4.6` 用户操作与工作机使用手册
 
-> 适用版本：`ghost_VPD v0.4.5`（`__version__ = "0.4.5"`，HarmonyOS 优先；支持同一用例多场景/多路点参数化套件 `v04_qk230_waypoints`、单页离线报告截图去重与大图 JPEG 缩放压缩、`run`/`suite`/`explore` 默认结束自动恢复熄屏保活）
+> 适用版本：`ghost_VPD v0.4.6`（`__version__ = "0.4.6"`，HarmonyOS 优先；Stage A 交付：单源报告证据去重与分层 `#419`、Console「结果总览优先」视图、精简日常自然语言 `SKILL.md` 工作流与探索/重名护栏）
 > 面向对象：测试工程师 / 项目负责人（人类决策者）与连接真机的 Windows USB 工作机 Agent。
 > 配套深层契约：Agent 执行规则见 [`vpd_skill/SKILL.md`](../vpd_skill/SKILL.md)；审批速查见 [`asset-review-quickstart.md`](../vpd_skill/references/asset-review-quickstart.md)；Console 技术细则见 [`console-monitor.md`](../vpd_skill/references/console-monitor.md)；退出码与宿主接入见 [`host-integration.md`](../vpd_skill/references/host-integration.md)。
 
 ---
 
-## 一、默认工作模式：人类定目标，工作机执行并汇报
+## 一、默认工作模式：自然语言定目标，控制台看结果
 
-`ghost_VPD v0.4.4` 的设计原则是**尽量把重复命令、设备观测、日志核对和汇总交给工作机 Agent 完成，人类只在关键节点拍板**：
+`ghost_VPD v0.4.6` 区分**日常测试使用态**与**研发验收态**：日常使用只需向工作机 Agent 说一句话，Agent 核对设备并给出精简确认卡，完成后打开控制台（`vpdtest console`）直接查看最新结果与单页图文报告：
 
 | 角色 | 负责什么 | 不需要做什么 |
 |---|---|---|
-| **人类（你）** | ① 一次性配好本机凭据/设备；② 给工作机发一句话任务（回归 / 探索 / 验收 / 查状态）；③ 只在退出码 `2`（短信验证码、安全码、锁屏/异常弹窗接管）或审核新用例/产品判据时拍板 | 不必手工逐条敲 `vpdtest` 命令、不必肉眼翻长 JSON 日志、不必手工整理结果表 |
-| **Windows USB 工作机 Agent** | 同步代码 → 自检设备与守卫 → 执行 `vpdtest` 回归/原子能力/探索/控制台 → 读取 `runs/<id>/report.md`、`suite_summary.json`、`run.json` → 按固定纯文本表格汇报结论、证据路径与 `【未核验】` 盲区 | 不得绕过 `vpdtest` 裸写 `hdc`/`uitest` 点击脚本、不得虚构通过、不得上传本地截图或密钥 |
+| **人类（你）** | ① 一次性配好本机凭据/设备；② 给工作机发一句话任务（回归 / 探索 / 验收 / 查状态）；③ 确认任务卡，只在退出码 `2`（短信验证码、安全码、锁屏/异常弹窗接管）或审核新用例/产品判据、`user_data` 重命名收藏时拍板 | 不必手工逐条敲 `vpdtest` 命令、不必肉眼翻长 JSON 日志、不必手工整理结果表 |
+| **Windows USB 工作机 Agent** | 同步固定目录 → 自检设备 → 出精简确认卡 → 执行 `vpdtest` 回归/原子能力/探索 → 提示/启动控制台展示结果（研发验收模式下再输出完整纯文本证据表） | 不得绕过 `vpdtest` 裸写 `hdc`/`uitest` 点击脚本、不得虚构通过、不得静默修改收藏（`user_data`）、不得上传本地截图或密钥 |
 | **云端 Agent / 仓库维护** | 代码修复、架构棘轮与离线 CI、PR 双审合入、里程碑治理与版本发布 | 无本地 USB 真机接入，真机实测结论一律以工作机回执为准 |
 
 ### 常用“一句话口令”示例（直接发给已挂载 Skill 的工作机 Agent）
 
-- **日常回归（14 条）**：“同步到 `v0.4.4` 最新主干，用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_regression`，跑完核对 `git status` 并按纯文本表格汇报结果和报告路径。”
-- **全量回归（20 条）**：“同步到 `v0.4.4`，用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_full`（全部 20 条均已自发现，无需手传场地参数），跑完汇报结果和报告路径。”
-- **单条复测**：“复测 `TC-QK-250`（尾号 `<VIN_TAIL>`），只汇报结论、失败步骤与脱敏文本摘要。”
-- **探索新功能**：“按 `SKILL.md` 探索‘<你的自然语言测试目标>’，有需要我确认的产品判据再停下来问我。”
-- **交接与排障**：“检查设备解锁守卫状态和本地 Console `/api/handoffs` 队列，汇总所有待我人工介入的事件 ID 与原因。”
+- **日常回归（14 条）**：“帮我用在线手机测一下尾号 `<VIN_TAIL>` 的乾崑日常回归，跑完打开控制台让我看结果。”
+- **全量回归（20 条）**：“用尾号 `<VIN_TAIL>` 跑一遍 `v04_qiankun_full`，跑完打开控制台展示汇总和异常项。”
+- **探索新功能 / 重名核验**：“帮我探索‘<你的自然语言测试目标>’，遇到重名元素先自主选一条核验并如实说明，不要改我的收藏名称。”
+- **交接与排障**：“检查设备解锁守卫状态和本地 Console 交接队列，汇总所有待我人工介入的事件 ID 与原因。”
 
 ---
 
-## 二、Windows 工作机一次性部署与升级到 `v0.4.4`
+## 二、Windows 工作机固定目录部署与升级到 `v0.4.6`
+
+**固定目录约定**：正式使用推荐固定无日期路径 **`C:\work\ghost_VPD`**（直接跟踪 `main` 分支），Skill 联接 `%USERPROFILE%\.dsh\skills\vpd-app-test`（或 `.claude\skills\vpd-app-test`）指向 `C:\work\ghost_VPD\vpd_skill`；升级只需 `git pull --ff-only`，无需再建带日期的临时目录。
 
 **前置要求**：Windows PowerShell 5.1 / 7+、Python `3.12.x`、`hdc` 已加入 `PATH`、HarmonyOS 真机开启开发者模式并已授权 USB 调试。
 
 ```powershell
-# 1. 拉取并升级到 v0.4.4（仓库根目录）
+# 1. 拉取并升级到 v0.4.6（固定仓库根目录 C:\work\ghost_VPD）
 git fetch origin --tags
 git checkout main
 git pull --ff-only origin main
@@ -44,7 +45,7 @@ cd vpd_skill
 # .\install.ps1 -LinkSkill -Python D:\Tool\Python312\python.exe -IndexUrl https://<mirror>/simple -SkillDir <宿主技能目录>\vpd-app-test
 
 # 3. 核对执行器版本
-.venv\Scripts\python.exe -c "import vpdtest; print(vpdtest.__version__)"   # 应输出 0.4.4
+.venv\Scripts\python.exe -c "import vpdtest; print(vpdtest.__version__)"   # 应输出 0.4.6
 
 # 4. （可选）高帧率 Console 投屏依赖（不写入 requirements.txt；未装时自动回退 ~1.5fps snapshot_display）
 .venv\Scripts\python.exe -m pip install hmdriver2==1.4.3

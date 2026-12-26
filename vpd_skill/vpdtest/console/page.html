@@ -128,6 +128,19 @@ input[type=text] { flex: 1; min-width: 120px; }
 .wb-badge-warn { color: var(--warn); font-weight: 600; }
 .wb-badge-bad { color: var(--bad); font-weight: 600; }
 .wb-badge-ok { color: var(--ok); font-weight: 600; }
+.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.btn-primary:hover { filter: brightness(1.06); color: #fff; border-color: var(--accent); }
+.wb-suite-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; align-items: center; }
+.wb-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; align-items: center; }
+.wb-filter-btn { min-height: 26px; padding: 2px 10px; font-size: 12px; border-radius: 999px; }
+.wb-filter-btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.wb-panel tr.wb-row-failed td { background: rgba(194, 54, 43, 0.08); }
+.wb-panel tr.wb-row-warn td { background: rgba(168, 100, 0, 0.08); }
+.wb-chip-scenario { color: var(--info); border-color: var(--info); font-size: 11px; padding: 0 6px; margin-left: 4px; }
+.wb-case-spec { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); margin: 6px 0 10px; font-size: 12px; }
+.wb-case-spec ul { margin: 4px 0 0 18px; padding: 0; }
+.wb-d4 { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; background: var(--bg); font-size: 12px; }
+.wb-card-roles { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; min-width: 0; }
 </style>
 <header>
   <h1>VPD 控制台</h1>
@@ -389,6 +402,9 @@ input[type=text] { flex: 1; min-width: 120px; }
     }
     renderRuns();
     pollDetail();
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("vpd:select-run", { detail: { runId: id } }));
+    }
   }
   function runContext(r) {
     const level = { offline_replay: "离线回放（不代表真机）", real_device: "真机运行" }[r.validation_level]
@@ -505,6 +521,9 @@ input[type=text] { flex: 1; min-width: 120px; }
       }
       runViews[scope].rows = d.runs;
       readSucceeded("runs");
+      if (scope === "recent" && typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("vpd:runs-loaded", { detail: { runs: d.runs } }));
+      }
     } catch (e) {
       if (runsRequest === request && runScope === scope) readFailed("runs", e);
     } finally {
@@ -631,7 +650,7 @@ input[type=text] { flex: 1; min-width: 120px; }
     ["knowledge", "知识/读数/选支"],
     ["tail", "事件尾行"],
   ];
-  let activeRun = null, activeTab = "overview", currentView = null, viewGen = 0, viewAbort = null, handoffsPending = false;
+  let activeRun = null, activeTab = "overview", suiteFilter = "all", currentView = null, viewGen = 0, viewAbort = null, handoffsPending = false;
 
   function el(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -693,46 +712,173 @@ input[type=text] { flex: 1; min-width: 120px; }
     }
     return null;
   }
+  function groupGalleryEntries(entries) {
+    const groups = [];
+    const byKey = new Map();
+    for (const raw of entries) {
+      if (!raw || typeof raw !== "object") continue;
+      const oid = raw.obs_id || "—";
+      const status = raw.screenshot_status || "unavailable";
+      const rel = typeof raw.screenshot === "string" ? raw.screenshot.replaceAll("\\", "/") : "";
+      if (status === "ok" && rel) {
+        const key = oid + "\n" + rel + "\n" + status;
+        if (byKey.has(key)) {
+          groups[byKey.get(key)].push(raw);
+          continue;
+        }
+        byKey.set(key, groups.length);
+      }
+      groups.push([raw]);
+    }
+    return groups;
+  }
   function renderGallery(runId, entries) {
     if (!Array.isArray(entries) || !entries.length) {
       return el("p", { class: "muted" }, "无关键点结论依据截图记录。");
     }
-    const cards = entries.map((e) => {
-      const role = e.role || "evidence";
-      const oid = e.obs_id || "—";
-      const url = screenUrl(runId, e);
+    const cards = groupGalleryEntries(entries).map((group) => {
+      const lead = group[0];
+      const oid = lead.obs_id || "—";
+      const url = screenUrl(runId, lead);
+      const roleNodes = [];
+      const bodyKids = [];
+      const seenReasons = new Set();
+      let anyFallback = false;
+      const skippedAll = [];
+      for (const e of group) {
+        const role = e.role || "evidence";
+        roleNodes.push(el("code", {}, role), el("span", { class: "chip" }, e.result_label || e.result || "—"));
+        if (e.fallback_from_corrupt) anyFallback = true;
+        if (Array.isArray(e.corrupt_observations_skipped)) {
+          for (const sid of e.corrupt_observations_skipped) {
+            const s = String(sid || "");
+            if (s && !skippedAll.includes(s)) skippedAll.push(s);
+          }
+        }
+        if (e.reason) {
+          const rk = role + "\n" + e.reason;
+          if (!seenReasons.has(rk)) {
+            seenReasons.add(rk);
+            bodyKids.push(el("div", {}, group.length === 1 ? "说明：" + e.reason : role + "：" + e.reason));
+          }
+        }
+      }
+      const altRole = lead.role || "evidence";
       let media;
       if (url) {
-        const im = el("img", { src: url, alt: role + " " + oid });
+        const im = el("img", { src: url, alt: altRole + " " + oid });
         const btn = el("button", { class: "wb-img-btn", type: "button", title: "点击放大关键点截图" }, im);
-        btn.addEventListener("click", () => openLightbox(url, role + " " + oid));
+        btn.addEventListener("click", () => openLightbox(url, altRole + " " + oid));
         media = btn;
       } else {
-        const cover = e.screen_cover && typeof e.screen_cover === "object" ? e.screen_cover : null;
+        const cover = lead.screen_cover && typeof lead.screen_cover === "object" ? lead.screen_cover : null;
         const coverTxt = cover ? ` · 整屏诊断：${cover.matched || cover.screen_tree || "已记录"}` : "";
         media = el("div", { class: "wb-placeholder" },
-          `无可用截图（${e.screenshot_status || "unavailable"}）：${e.screenshot_reason || "未捕获截图"}${coverTxt}`);
+          `无可用截图（${lead.screenshot_status || "unavailable"}）：${lead.screenshot_reason || "未捕获截图"}${coverTxt}`);
       }
-      const bodyKids = [];
-      const skipped = Array.isArray(e.corrupt_observations_skipped) ? e.corrupt_observations_skipped : [];
-      if (e.fallback_from_corrupt || skipped.length) {
-        bodyKids.push(el("div", { class: "wb-badge-warn" },
-          `已从损坏观测回退（跳过：${skipped.join(", ") || "未知"}）`));
+      if (anyFallback || skippedAll.length) {
+        bodyKids.unshift(el("div", { class: "wb-badge-warn" },
+          `已从损坏观测回退（跳过：${skippedAll.join(", ") || "未知"}）`));
       }
-      if (e.reason) bodyKids.push(el("div", {}, "说明：" + e.reason));
       const meta = ["观测：" + oid];
-      if (e.state) meta.push("页面：" + e.state);
-      if (e.foreground) meta.push("前台：" + e.foreground);
-      if (e.screen_cover && typeof e.screen_cover === "object") {
-        meta.push("整屏：" + (e.screen_cover.matched || e.screen_cover.screen_tree || "有"));
+      if (lead.state) meta.push("页面：" + lead.state);
+      if (lead.foreground) meta.push("前台：" + lead.foreground);
+      if (lead.screen_cover && typeof lead.screen_cover === "object") {
+        meta.push("整屏：" + (lead.screen_cover.matched || lead.screen_cover.screen_tree || "有"));
       }
       bodyKids.push(el("div", {}, meta.join(" · ")));
       return el("div", { class: "wb-card" },
-        el("div", { class: "wb-card-head" }, el("code", {}, role), el("span", { class: "chip" }, e.result_label || e.result || "—")),
+        el("div", { class: "wb-card-head" }, el("div", { class: "wb-card-roles" }, ...roleNodes)),
         media,
         el("div", { class: "wb-card-body" }, ...bodyKids));
     });
     return el("div", { class: "wb-gallery" }, ...cards);
+  }
+  function fmtMs(ms) {
+    return typeof ms === "number" && Number.isFinite(ms) ? (ms / 1000).toFixed(2) + "s" : "—";
+  }
+  function renderSuiteOverview(view, model, panel) {
+    const counts = model.counts || {};
+    const totalMs = model.metrics && model.metrics.total_ms;
+    const pills = [
+      ["passed", "通过", counts.passed || 0],
+      ["failed", "失败", counts.failed || 0],
+      ["error", "错误", counts.error || 0],
+      ["blocked", "阻塞", counts.blocked || 0],
+      ["pending", "待确认", counts.pending || 0],
+      ["not_applicable", "不涉及", counts.not_applicable || 0],
+      ["not_run", "未执行", counts.not_run || 0],
+    ];
+    panel.append(
+      el("div", { class: "wb-suite-pills" },
+        el("span", { class: "chip v-" + (model.verdict || "pending") }, model.verdict_label || model.verdict || "待确认"),
+        ...pills.map(([k, label, n]) => el("span", { class: "pill" }, `${label} `, el("b", { class: n > 0 ? "v-" + k : "" }, String(n)))),
+        el("span", { class: "pill" }, "总耗时 ", el("b", {}, fmtMs(totalMs))),
+        model.keep_awake_text ? el("span", { class: "pill" }, "息屏保活 ", el("b", {}, model.keep_awake_text)) : null));
+    const results = Array.isArray(model.results) ? model.results : [];
+    const nonpassN = results.filter((r) => r && r.verdict !== "passed").length;
+    const passedN = results.filter((r) => r && r.verdict === "passed").length;
+    const fbar = el("div", { class: "wb-filter-bar", role: "group", "aria-label": "筛选套件结果" });
+    for (const [mode, label] of [["all", `全部 (${results.length})`], ["nonpass", `仅看异常 (${nonpassN})`], ["passed", `通过 (${passedN})`]]) {
+      const fb = el("button", { type: "button", class: "wb-filter-btn", "aria-pressed": String(suiteFilter === mode) }, label);
+      fb.addEventListener("click", () => { suiteFilter = mode; renderWorkbench(view); });
+      fbar.append(fb);
+    }
+    panel.append(fbar);
+    const shown = results.map((r, i) => ({ r, idx: i + 1 })).filter(({ r }) => {
+      if (!r) return false;
+      if (suiteFilter === "passed") return r.verdict === "passed";
+      if (suiteFilter === "nonpass") return r.verdict !== "passed";
+      return true;
+    });
+    if (shown.length) {
+      const tbody = el("tbody", {}, ...shown.map(({ r, idx }) => {
+        const rv = r.verdict || "pending";
+        const trCls = (rv === "failed" || rv === "error") ? "wb-row-failed" : (rv !== "passed" ? "wb-row-warn" : null);
+        const caseCell = el("td", {},
+          el("code", {}, r.case || "—"),
+          r.scenario ? el("span", { class: "chip wb-chip-scenario" }, r.scenario) : null,
+          r.case_title ? el("div", { class: "muted" }, r.case_title) : null);
+        return el("tr", { class: trCls },
+          el("td", {}, String(idx)),
+          caseCell,
+          el("td", {}, el("span", { class: "chip v-" + rv }, r.verdict_label || rv)),
+          el("td", {}, r.attribution || "—"),
+          el("td", {}, fmtMs(r.duration_ms)),
+          el("td", {}, r.findings_summary || "—"));
+      }));
+      panel.append(el("div", { class: "table-scroll" }, el("table", {},
+        el("thead", {}, el("tr", {},
+          el("th", { scope: "col" }, "#"),
+          el("th", { scope: "col" }, "用例"),
+          el("th", { scope: "col" }, "结论"),
+          el("th", { scope: "col" }, "归因"),
+          el("th", { scope: "col" }, "耗时"),
+          el("th", { scope: "col" }, "关键实读 / 发现"))),
+        tbody)));
+    } else {
+      panel.append(el("p", { class: "muted" }, "当前筛选条件下无用例记录。"));
+    }
+    const deferred = Array.isArray(model.deferred_handovers) ? model.deferred_handovers : [];
+    if (deferred.length) {
+      panel.append(el("div", { class: "wb-d4" },
+        el("strong", {}, `已延后人工核对项（${deferred.length}）`),
+        el("ul", {}, ...deferred.map((d) => el("li", {},
+          `${d.case || "—"}（${d.reason_code || "deferred"}）：${d.action_required || "请核对"}${d.event_id ? " · event_id=" + d.event_id.slice(0, 12) : ""}`)))));
+    }
+    const halted = Array.isArray(model.halted_devices) ? model.halted_devices : [];
+    if (halted.length) {
+      panel.append(el("div", { class: "wb-d4" },
+        el("strong", {}, `已熔断设备（${halted.length}）`),
+        el("ul", {}, ...halted.map((h) => el("li", {},
+          `${h.device || "—"}（${h.reason_code || "halted"} · 触发用例 ${h.trigger_case || "—"}）`)))));
+    }
+    const notRun = Array.isArray(model.not_run) ? model.not_run : [];
+    if (notRun.length) {
+      panel.append(el("div", { class: "wb-d4" },
+        el("strong", {}, `未执行用例（${notRun.length}）`),
+        el("div", { class: "muted" }, notRun.map((x) => x.case || "—").join("、"))));
+    }
   }
   function renderTabPanel(view, tab) {
     const model = view.model;
@@ -752,8 +898,21 @@ input[type=text] { flex: 1; min-width: 120px; }
         panel.append(el("div", { class: "wb-banner", "data-severity": b.severity || "info", "data-banner": b.code || "" },
           (b.title ? b.title + "：" : "") + (b.message || "")));
       }
-      if (Array.isArray(model.meta) && model.meta.length) {
-        panel.append(el("h3", {}, "元信息"), wbTable([["label", "项"], ["value", "值"]], model.meta));
+      if (view.model_kind === "suite") {
+        renderSuiteOverview(view, model, panel);
+        return panel;
+      }
+      if (view.model_kind === "run" && model.case_spec) {
+        const sp = model.case_spec;
+        const specKids = [el("strong", {}, "用例审阅卡")];
+        if (sp.goal) specKids.push(el("div", {}, "目标：" + sp.goal));
+        const countsTxt = [
+          Array.isArray(sp.preconditions) && sp.preconditions.length ? `前置 ${sp.preconditions.length} 条` : "",
+          Array.isArray(sp.steps) && sp.steps.length ? `步骤 ${sp.steps.length} 步` : "",
+          Array.isArray(sp.expected) && sp.expected.length ? `预期 ${sp.expected.length} 项` : "",
+        ].filter(Boolean).join(" · ");
+        if (countsTxt) specKids.push(el("div", { class: "muted" }, countsTxt));
+        panel.append(el("div", { class: "wb-case-spec" }, ...specKids));
       }
       if (view.model_kind === "run") {
         if (Array.isArray(model.findings) && model.findings.length) {
@@ -762,7 +921,13 @@ input[type=text] { flex: 1; min-width: 120px; }
         if (Array.isArray(model.not_verified) && model.not_verified.length) {
           panel.append(el("h3", {}, "未验证项"), wbTable([["id", "项"], ["reason", "原因"]], model.not_verified));
         }
+        if (Array.isArray(model.meta) && model.meta.length) {
+          panel.append(el("details", {}, el("summary", {}, "运行环境与元数据"), wbTable([["label", "项"], ["value", "值"]], model.meta)));
+        }
       } else {
+        if (Array.isArray(model.meta) && model.meta.length) {
+          panel.append(el("h3", {}, "元信息"), wbTable([["label", "项"], ["value", "值"]], model.meta));
+        }
         panel.append(el("h3", {}, `模型摘要（${view.model_kind}）`), el("pre", {}, JSON.stringify(model, null, 2)));
       }
       return panel;
@@ -831,11 +996,11 @@ input[type=text] { flex: 1; min-width: 120px; }
     if (!box) return;
     box.hidden = false;
     const bar = el("div", { class: "wb-bar" },
-      el("h2", {}, "只读证据工作台"),
+      el("h2", {}, "结果总览与只读工作台"),
       el("span", { class: "pill" }, "verify=" + (view.verify || "delta")));
     if (view.has_report_html) {
       bar.append(el("a", {
-        class: "btn-link",
+        class: "btn-link btn-primary",
         href: "/runs/" + encodeURIComponent(view.run_id) + "/report.html?token=" + encodeURIComponent(TOKEN),
         target: "_blank",
         rel: "noopener noreferrer",
@@ -865,7 +1030,7 @@ input[type=text] { flex: 1; min-width: 120px; }
       tb.addEventListener("click", () => { activeTab = id; renderWorkbench(view); });
       tabBar.append(tb);
     }
-    const kids = [bar, el("h3", {}, "关键点结论依据截图"), renderGallery(view.run_id, galleryEntries), tabBar, renderTabPanel(view, activeTab)];
+    const kids = [bar, tabBar, renderTabPanel(view, activeTab), el("h3", {}, "关键点结论依据截图"), renderGallery(view.run_id, galleryEntries)];
     box.replaceChildren(...kids);
   }
   async function loadView(runId, verify = "delta") {
@@ -874,6 +1039,7 @@ input[type=text] { flex: 1; min-width: 120px; }
     if (activeRun !== runId) {
       activeRun = runId;
       activeTab = "overview";
+      suiteFilter = "all";
     }
     if (viewAbort) viewAbort.abort();
     const ctrl = new AbortController();
@@ -894,10 +1060,22 @@ input[type=text] { flex: 1; min-width: 120px; }
       box.replaceChildren(el("p", { class: "wb-badge-bad" }, "工作台视图读取失败：" + e.message));
     }
   }
-  if ($("runs")) {
-    $("runs").addEventListener("click", (ev) => {
-      const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-id]") : null;
-      if (btn && btn.dataset.id) loadView(btn.dataset.id, "delta");
+  let autoSelectedOnce = false;
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("vpd:select-run", (ev) => {
+      const rid = ev && ev.detail && ev.detail.runId;
+      if (rid) loadView(rid, "delta");
+    });
+    window.addEventListener("vpd:runs-loaded", (ev) => {
+      if (autoSelectedOnce || activeRun) return;
+      const runs = ev && ev.detail && Array.isArray(ev.detail.runs) ? ev.detail.runs : [];
+      if (!runs.length || !runs[0] || typeof runs[0].run_id !== "string") return;
+      autoSelectedOnce = true;
+      const firstId = runs[0].run_id;
+      const esc = (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(firstId) : firstId;
+      const btn = $("runs") && $("runs").querySelector(`[data-id="${esc}"]`);
+      if (btn && typeof btn.click === "function") btn.click();
+      else loadView(firstId, "delta");
     });
   }
 

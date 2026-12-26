@@ -223,6 +223,120 @@ class EvidenceItem:
         return asdict(self)
 
 
+_EVIDENCE_SEVERITY: dict[str, int] = {
+    "error": 5,
+    "failed": 4,
+    "fail": 4,
+    "blocked": 3,
+    "pending": 2,
+    "not_applicable": 1,
+    "passed": 0,
+    "pass": 0,
+}
+
+
+def group_evidence_items(entries: list[Any]) -> list[dict[str, Any]]:
+    """Group evidence items sharing the same (obs_id, screenshot, screenshot_status) frame while preserving order."""
+    grouped: list[list[dict[str, Any]]] = []
+    group_idx: dict[tuple[str, str, str], int] = {}
+    for raw in entries:
+        e = raw.to_dict() if isinstance(raw, EvidenceItem) else (raw if isinstance(raw, dict) else {})
+        oid = clean_str(e.get("obs_id"), "—")
+        status = clean_str(e.get("screenshot_status"), "unavailable")
+        rel = e.get("screenshot") if isinstance(e.get("screenshot"), str) else None
+        if status == "ok" and rel:
+            key = (oid, rel.replace("\\", "/"), status)
+            if key in group_idx:
+                grouped[group_idx[key]].append(e)
+            else:
+                group_idx[key] = len(grouped)
+                grouped.append([e])
+        else:
+            grouped.append([e])
+
+    out: list[dict[str, Any]] = []
+    for group in grouped:
+        lead = group[0]
+        roles: list[str] = []
+        result_labels: list[str] = []
+        reasons: list[tuple[str, str]] = []
+        seen_reasons: set[tuple[str, str]] = set()
+        unique_reasons: list[str] = []
+        skipped_all: list[str] = []
+        any_fallback = False
+        worst_res = clean_str(lead.get("result") or lead.get("verdict"), "pending")
+        worst_label = clean_str(lead.get("result_label")) or RESULT.get(worst_res, worst_res)
+        worst_rank = _EVIDENCE_SEVERITY.get(worst_res, 2)
+        sha256 = ""
+        state = ""
+        foreground = ""
+        screen_cover: dict[str, Any] = {}
+        for e in group:
+            r_name = clean_str(e.get("role"), "evidence")
+            if r_name not in roles:
+                roles.append(r_name)
+            r_res = clean_str(e.get("result") or e.get("verdict"), "pending")
+            r_label = clean_str(e.get("result_label")) or RESULT.get(r_res, r_res)
+            if r_label not in result_labels:
+                result_labels.append(r_label)
+            r_rank = _EVIDENCE_SEVERITY.get(r_res, 2)
+            if r_rank > worst_rank:
+                worst_rank = r_rank
+                worst_res = r_res
+                worst_label = r_label
+            r_reason = clean_str(e.get("reason"))
+            if r_reason and (r_name, r_reason) not in seen_reasons:
+                seen_reasons.add((r_name, r_reason))
+                reasons.append((r_name, r_reason))
+                if r_reason not in unique_reasons:
+                    unique_reasons.append(r_reason)
+            if e.get("fallback_from_corrupt"):
+                any_fallback = True
+            raw_skipped = e.get("corrupt_observations_skipped")
+            if isinstance(raw_skipped, (list, tuple)):
+                for sid in raw_skipped:
+                    s_txt = str(sid) if sid is not None else ""
+                    if s_txt and s_txt not in skipped_all:
+                        skipped_all.append(s_txt)
+            if not sha256 and clean_str(e.get("sha256")):
+                sha256 = clean_str(e.get("sha256"))
+            if not state and clean_str(e.get("state")):
+                state = clean_str(e.get("state"))
+            if not foreground and clean_str(e.get("foreground")):
+                foreground = clean_str(e.get("foreground"))
+            if not screen_cover and isinstance(e.get("screen_cover"), dict) and e.get("screen_cover"):
+                screen_cover = dict(e["screen_cover"])
+
+        if len(roles) == 1:
+            role_summary = f"`{roles[0]}`"
+        elif len(roles) <= 5:
+            role_summary = " · ".join(f"`{r}`" for r in roles)
+        else:
+            role_summary = f"`{roles[0]}` · `{roles[1]}` 等 {len(roles)} 项"
+
+        out.append({
+            "roles": roles,
+            "role_summary": role_summary,
+            "result": worst_res,
+            "result_label": worst_label,
+            "result_labels": result_labels,
+            "obs_id": clean_str(lead.get("obs_id"), "—"),
+            "state": state,
+            "foreground": foreground,
+            "screenshot": lead.get("screenshot") if isinstance(lead.get("screenshot"), str) else None,
+            "screenshot_status": clean_str(lead.get("screenshot_status"), "unavailable"),
+            "screenshot_reason": clean_str(lead.get("screenshot_reason")),
+            "sha256": sha256,
+            "screen_cover": screen_cover,
+            "fallback_from_corrupt": any_fallback,
+            "corrupt_observations_skipped": skipped_all,
+            "reasons": reasons,
+            "unique_reasons": unique_reasons,
+            "items": group,
+        })
+    return out
+
+
 @dataclass(frozen=True)
 class RunReportModel:
     schema_version: int

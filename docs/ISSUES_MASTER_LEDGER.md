@@ -169,3 +169,14 @@
   - **Offline CI Verified**：`audit_entropy.py --check-ratchet` **PASS**（`engine=55 files / 26430 LOC | SCCs=0 | deferred_internal=43 | app_literals=20 | screen_literals=0 | cap_adopted=12/52 | dead_configs=0`）；`case readiness` `52/52 present`（`analysis_errors=0`、`inspection_errors=0`）；Tier-0 快速门禁 **297 passed**；全库 3 分片离线 `pytest`（全部 **221** 个测试文件）**5,114 passed, 23 skipped, 0 failed**，完整覆盖 `A1` 跨版本规则解锁（`K-MOT-001/002`、`K-QK-004`）、`E2`、`E3-3`（`--status`/`--clear-guard`）与 PR `#400`。
   - **Known Limitations Carried to `v0.5`**（开放 Issue 仍为 **22 条**，不跨边界假关单）：[`#343`](https://github.com/amazing-fish/ghost_VPD/issues/343)/[`#376`](https://github.com/amazing-fish/ghost_VPD/issues/376) 纯 Image 车名任意真机样本核销（不绑定折叠屏）、[`#377`](https://github.com/amazing-fish/ghost_VPD/issues/377)/[`#344`](https://github.com/amazing-fish/ghost_VPD/issues/344) 真机冒烟与 `E2` 现场不支持停车场实测、`HOP-AL00` 展开态登录面板 `Scroll` 裁切（`visible_fraction ≈ 0.295`）、`motor_hm` 未登录态 `settings` / `3.0.4.241` 已登录冒烟与登录能力（[`#247`](https://github.com/amazing-fish/ghost_VPD/issues/247)/[`#332`](https://github.com/amazing-fish/ghost_VPD/issues/332)/[`#333`](https://github.com/amazing-fish/ghost_VPD/issues/333)）、`TC-QK-242` v7 & Wave 1 `B1` 晋级、OCR [`#347`](https://github.com/amazing-fish/ghost_VPD/issues/347) 及精简 `PR-W3`（仅 Console handoff claim/resolve + 队列提示条）；[`#254`](https://github.com/amazing-fish/ghost_VPD/issues/254)（WeLink）继续冻结并归属独立 `welink-local-agent-bridge`。
 
+### 10. 2026-12-26 `v0.4.6`（Stage A）与 `v0.5.0` 里程碑梳理
+
+- **已闭环核销**：
+  - [`#420`](https://github.com/amazing-fish/ghost_VPD/issues/420)（精简 `PR-W3` Console 鉴权人工交接 `claim`/`resolve` 与队列提示条）：已在 PR `#405`（`95da878`）合入并经回环实测核销关闭。
+  - [`#419`](https://github.com/amazing-fish/ghost_VPD/issues/419)（精简重构本地执行报告信息密度与结构层次）：由 `v0.4.6` Stage A PR 随 `Closes #419` 收口。
+- **新建 `v0.5.0` 主线单**：
+  - [`#425`](https://github.com/amazing-fish/ghost_VPD/issues/425)（`P0`）：Stage B 控制台「任务确认卡 + 受控启动/停止」自然语言执行闭环；
+  - [`#426`](https://github.com/amazing-fish/ghost_VPD/issues/426)（`P1`）：`v0.4.5` 真机 `5MT0225B05000904` 暴露的 `TC-QK-230` 重名收藏搜索结果行消歧与探索/`user_data` 护栏闭环。
+- **`v0.4.5` 真机回执留档（`5MT0225B05000904` / `qiankun_hm 2.0.5.300` / `suite-20261226-105453-a7b2`）**：`keep_awake` 退出后 `0.282s` 自动恢复（无 `OverrideTimeout` 残留）；`report.html` 降至 `546,007 B`（`0.521 MiB`，8 引用对应 4 份去重 JPEG 载荷）；顶层 `runs/run-*` 零新增；`wp1` 稳定报 `failed / product`（`K-QK-FAV-001`），`wp2` 成功打开含「编辑」面板后因双路点同名「1号停车点」报 `pending / tool`（已转入 `#426`）。
+
+
