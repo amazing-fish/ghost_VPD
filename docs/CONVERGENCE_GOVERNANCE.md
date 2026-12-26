@@ -238,3 +238,13 @@
   2. **待人工交接动作中心**：卡片直显中文状态标签（`待处理 / 已领取 · 待收尾 / 已归档`）、关联运行 ID、发生时间与原因摘要；新增快捷按钮「查看关联运行」「✓ 已解决」「已知晓（归档）」「领取」，并将自定义状态/备注/ID 复制收进「更多选项」；顶部支持「仅看待处理 / 全部记录」筛选与「一键全部标为已知晓」。
   3. **窄屏车辆列表滚动上限**：`vpd_nav.py` 将 `switch_vehicle_app` 的顶部回滚与全列表扫描上限由 `6` 提升至 `_VEHICLE_LIST_MAX_SWIPES = 10`（维持 `settle_unchanged=2` 唯一性确认标准不放松），避免窄屏直板机（如 `5MT0225B05000904`）在 6 页内误报未触底。
   4. **日常工作流默认体验**：`SKILL.md` 明确默认回复语言与用户提问一致，且向用户打开控制台时默认不传 `--view-only`；`docs/USER_MANUAL.md` 补齐「VPD 控制台操作说明」。
+
+---
+
+## 18. 2026-12-26 `v0.4.8` 滚动触底确认修复、默认尾号唯一快切与取消强制中文
+
+- **`v0.4.8` 交付内容（`__version__ = "0.4.8"`）**：
+  1. **滚动触底确认修复（`capability_runtime.py`）**：`scroll_to_edge` 与 `bounded_scroll_scan` 新增 `_init_edge_state` / `_advance_edge_state`——集合签名改为累计已见元素并按 `issubset(seen_items)` 判定停滞（兼容 ArkUI 弹性回弹露出边缘已见卡片）；瞬态不可用帧仅清零 `unchanged` 而不丢弃 `seen_sig`/`seen_items`；空签名不误计为停滞；接近 `max_swipes` 且 `unchanged > 0` 时允许补完剩余确认滑动（`max_total = max_swipes + max(0, settle_unchanged - 1)`），无限滚动仍精确停在 `max_swipes`。
+  2. **默认 VIN 尾号唯一、命中即选（`vpd_nav.py`）**：`switch_vehicle_app` 新增可选参数 `verify_unique: bool = False`。默认模式下保留同页歧义/单卡多 VIN 与点击接收容器安全校验以及同名/纯图片回读核验，但不再强制回滚顶部和全列表查重；已在列表页命中目标时 0 次滚动直接点击，否则下滑找到即停即选，仅在显式传入 `verify_unique=True` 时执行全列表查重。
+  3. **取消强制中文要求（`SKILL.md`）**：移除 `SKILL.md` 中“与用户提问语言保持一致（中文提问则用中文回复）”的强制约束；保留控制台默认不加 `--view-only`。
+

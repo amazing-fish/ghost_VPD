@@ -895,61 +895,53 @@ class CapabilityRuntime:
                 return self.finish("timeout", reason=f"{timeout_s}s 内未达到预期终态（当前：{kind}{clue}）",
                                    action_required=True, final_shot=True)
 
+    @staticmethod
+    def _is_empty_sig(sig) -> bool:
+        return sig is None or (isinstance(sig, (set, frozenset, list, tuple, dict, str)) and len(sig) == 0)
+
+    @classmethod
+    def _init_edge_state(cls, obs, tree, sig_fn: Callable) -> tuple[object, Optional[set]]:
+        if not usable_tree(obs, tree):
+            return None, None
+        init_sig = sig_fn(tree)
+        if cls._is_empty_sig(init_sig):
+            return None, None
+        if isinstance(init_sig, (set, frozenset)):
+            return init_sig, set(init_sig)
+        return init_sig, None
+
+    @classmethod
+    def _advance_edge_state(cls, new_sig, seen_sig, seen_items: Optional[set]) -> tuple[bool, object, Optional[set]]:
+        if cls._is_empty_sig(new_sig):
+            return False, seen_sig, seen_items
+        if isinstance(new_sig, (set, frozenset)):
+            if seen_items is None:
+                return False, new_sig, set(new_sig)
+            if new_sig.issubset(seen_items):
+                return True, new_sig, seen_items
+            seen_items.update(new_sig)
+            return False, new_sig, seen_items
+        if seen_sig is not None and new_sig == seen_sig:
+            return True, seen_sig, seen_items
+        return False, new_sig, seen_items
+
     def scroll_to_edge(self, direction: str, *, step_prefix: str, obs_prefix: str,
                        max_swipes: int = 6, settle_unchanged: int = 2, interval_s: float = 0.35,
                        sig_fn: Optional[Callable] = None, stage: str = "滚动列表",
                        obs=None, tree=None) -> tuple[bool, dict, object, Optional[dict]]:
-        """Swipe in `direction` until `sig_fn(tree)` stays unchanged `settle_unchanged` times."""
+        """Swipe in `direction` until `sig_fn(tree)` stalls `settle_unchanged` consecutive times."""
         sig_fn = sig_fn or visible_texts
         if obs is None or tree is None:
             obs, tree = self.observe_fast(f"{obs_prefix}_0")
         halted = self.check_challenge(obs, tree)
         if halted is not None:
             return False, obs, tree, halted
-        sig = sig_fn(tree) if usable_tree(obs, tree) else None
+        seen_sig, seen_items = self._init_edge_state(obs, tree, sig_fn)
         unchanged = 0
-        for swipe_i in range(max_swipes):
-            ok, rec = self.send_swipe(f"{step_prefix}_{swipe_i + 1}", tree, direction=direction)
-            if not ok:
-                return False, obs, tree, self.finish("blocked", reason=f"{stage}失败：{rec['status']}",
-                                                     action_required=needs_human(rec), final_shot=True,
-                                                     extra=handoff_extra(rec))
-            self.sleep(interval_s)
-            obs, tree = self.observe_fast(f"{obs_prefix}_{swipe_i + 1}")
-            halted = self.check_challenge(obs, tree, stage=stage)
-            if halted is not None:
-                return False, obs, tree, halted
-            if not usable_tree(obs, tree):
-                unchanged = 0
-                sig = None
-                continue
-            nxt = sig_fn(tree)
-            if sig is not None and nxt == sig:
-                unchanged += 1
-                if unchanged >= settle_unchanged:
-                    return True, obs, tree, None
-            else:
-                unchanged = 0
-                sig = nxt
-        return False, obs, tree, None
-
-    def bounded_scroll_scan(self, direction: str, *, step_prefix: str, obs_prefix: str,
-                            on_page: Callable, obs: dict, tree,
-                            max_swipes: int = 6, settle_unchanged: int = 2, interval_s: float = 0.35,
-                            sig_fn: Optional[Callable] = None,
-                            stage: str = "滚动扫描") -> tuple[bool, dict, object, Optional[dict]]:
-        """Scan pages across bounded swipes, checking `on_page` before swipes and at edge settle."""
-        sig_fn = sig_fn or visible_texts
-        halted = self.check_challenge(obs, tree)
-        if halted is not None:
-            return False, obs, tree, halted
-        seen_sig = sig_fn(tree) if usable_tree(obs, tree) else None
-        unchanged = 0
-        for swipe_i in range(max_swipes + 1):
-            early = on_page(obs, tree, swipe_i)
-            if early is not None:
-                return False, obs, tree, early
-            if swipe_i == max_swipes:
+        max_total = max_swipes + max(0, settle_unchanged - 1)
+        swipe_i = 0
+        while swipe_i < max_total:
+            if swipe_i >= max_swipes and unchanged == 0:
                 break
             ok, rec = self.send_swipe(f"{step_prefix}_{swipe_i + 1}", tree, direction=direction)
             if not ok:
@@ -963,10 +955,54 @@ class CapabilityRuntime:
                 return False, obs, tree, halted
             if not usable_tree(obs, tree):
                 unchanged = 0
-                seen_sig = None
+                swipe_i += 1
                 continue
-            new_sig = sig_fn(tree)
-            if seen_sig is not None and new_sig == seen_sig:
+            stalled, seen_sig, seen_items = self._advance_edge_state(sig_fn(tree), seen_sig, seen_items)
+            if stalled:
+                unchanged += 1
+                if unchanged >= settle_unchanged:
+                    return True, obs, tree, None
+            else:
+                unchanged = 0
+            swipe_i += 1
+        return False, obs, tree, None
+
+    def bounded_scroll_scan(self, direction: str, *, step_prefix: str, obs_prefix: str,
+                            on_page: Callable, obs: dict, tree,
+                            max_swipes: int = 6, settle_unchanged: int = 2, interval_s: float = 0.35,
+                            sig_fn: Optional[Callable] = None,
+                            stage: str = "滚动扫描") -> tuple[bool, dict, object, Optional[dict]]:
+        """Scan pages across bounded swipes, checking `on_page` before swipes and at edge settle."""
+        sig_fn = sig_fn or visible_texts
+        halted = self.check_challenge(obs, tree)
+        if halted is not None:
+            return False, obs, tree, halted
+        seen_sig, seen_items = self._init_edge_state(obs, tree, sig_fn)
+        unchanged = 0
+        max_total = max_swipes + max(0, settle_unchanged - 1)
+        swipe_i = 0
+        while swipe_i <= max_total:
+            early = on_page(obs, tree, swipe_i)
+            if early is not None:
+                return False, obs, tree, early
+            if swipe_i >= max_total or (swipe_i >= max_swipes and unchanged == 0):
+                break
+            ok, rec = self.send_swipe(f"{step_prefix}_{swipe_i + 1}", tree, direction=direction)
+            if not ok:
+                return False, obs, tree, self.finish("blocked", reason=f"{stage}失败：{rec['status']}",
+                                                     action_required=needs_human(rec), final_shot=True,
+                                                     extra=handoff_extra(rec))
+            self.sleep(interval_s)
+            obs, tree = self.observe_fast(f"{obs_prefix}_{swipe_i + 1}")
+            halted = self.check_challenge(obs, tree, stage=stage)
+            if halted is not None:
+                return False, obs, tree, halted
+            if not usable_tree(obs, tree):
+                unchanged = 0
+                swipe_i += 1
+                continue
+            stalled, seen_sig, seen_items = self._advance_edge_state(sig_fn(tree), seen_sig, seen_items)
+            if stalled:
                 unchanged += 1
                 if unchanged >= settle_unchanged:
                     end_res = on_page(obs, tree, swipe_i + 1)
@@ -975,5 +1011,5 @@ class CapabilityRuntime:
                     return True, obs, tree, None
             else:
                 unchanged = 0
-                seen_sig = new_sig
+            swipe_i += 1
         return False, obs, tree, None
