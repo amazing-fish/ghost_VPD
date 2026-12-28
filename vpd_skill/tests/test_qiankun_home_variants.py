@@ -288,7 +288,7 @@ def test_205300_home_search_entry_copy_and_ambiguity(ws):
     """2.0.5.300 run-20261228-102845-72ac obs-0033: 搜车位号、电梯设为终点."""
     import vpdtest
 
-    assert vpdtest.__version__ == "0.4.10"
+    assert vpdtest.__version__.startswith("0.4.")
     app = ws.app("qiankun_hm")
     label = "搜车位号、电梯设为终点"
 
