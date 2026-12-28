@@ -182,6 +182,17 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
 .snapshot-img-placeholder { padding: 18px 12px; border: 1px dashed var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: 12px; text-align: center; }
 .snapshot-export-banner { margin: 10px 16px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12px; }
 #screen-body[hidden] { display: none; }
+.left-rail.screen-collapsed .runs { max-height: calc(100vh - 230px); }
+.freshness[data-stale="false"] { margin: 4px 0 6px; padding: 3px 8px; border-left-width: 2px; font-size: 12px; color: var(--muted); }
+.run .m-ctx { font-size: 11px; opacity: .78; }
+.wb-expand-btn { min-height: 24px; padding: 1px 8px; font-size: 11px; }
+.wb-detail-row td { background: var(--bg); padding: 10px 12px; }
+.wb-detail-box { display: flex; flex-direction: column; gap: 8px; }
+.wb-detail-section h4 { font-size: 12px; margin: 0 0 4px; color: var(--text); }
+.wb-kv-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-kv { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.wb-footnote { margin-top: 12px; padding: 6px 10px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 11px; }
+.handoff-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 </style>
 <header>
   <h1>VPD 控制台</h1>
@@ -201,13 +212,16 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   <div class="help-grid">
     <div class="help-card"><strong>1. 左侧：手机投屏</strong>实时查看测试机画面，可点「收起投屏」腾出空间查看记录。若顶部显示「只看」，重启控制台时去掉 <code>--view-only</code> 即可直接点击、滑动和输入文字来处理弹窗或验证码。</div>
     <div class="help-card"><strong>2. 左侧：运行记录</strong>默认隐藏控制台会话噪声、自动选中最新测试记录。点击任意记录即可在右侧切换结果；需要看控制台会话或翻老记录点「含控制台会话」或「全部历史」。</div>
-    <div class="help-card"><strong>3. 右侧：结果总览</strong>默认展示通过/异常统计、筛选表与去重截图。点蓝色主按钮「打开离线报告」可看带完整审阅卡与原图的单页 HTML 报告；点顶部「导出无图快照 (HTML)」可保存不含图片、脚本与令牌的当前页面结构用于复盘。</div>
+    <div class="help-card"><strong>3. 右侧：结果总览</strong>默认展示通过/异常统计、筛选表与可展开的用例详情。点蓝色主按钮「打开离线报告」可看带完整审阅卡与原图的单页 HTML 报告；点顶部「导出无图快照 (HTML)」可保存不含图片、脚本与令牌的当前页面结构用于复盘。</div>
     <div class="help-card"><strong>4. 顶部：待人工交接</strong>遇到锁屏、验证码或阻断时会登记待办。历史已结束记录不会自动续跑；核对后点「✓ 已解决」或「已知晓（归档）」即可消掉提示。</div>
   </div>
 </section>
 <div id="handoff-banner" class="handoff-banner" role="alert" hidden>
   <span id="handoff-banner-text"></span>
-  <button id="handoff-banner-open" type="button">查看并处理交接队列</button>
+  <div class="handoff-banner-actions">
+    <button id="handoff-banner-open" type="button">查看并处理交接队列</button>
+    <button id="handoff-banner-ack" type="button">一键归档全部</button>
+  </div>
 </div>
 <section id="handoffs-tray" class="tray" aria-label="人工交接队列" hidden>
   <div class="wb-bar">
@@ -274,7 +288,6 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
         <p class="hint">手动读取后在本地搜索，不自动刷新；不区分大小写，按原文匹配。记录可能在读取期间变化，不是同一时刻的快照。</p>
       </div>
       <p id="runs-status" class="freshness" role="status">正在读取运行记录，尚无可用快照。</p>
-      <p class="hint">打开后自动选中最新记录；点击任一项切换右侧结果视图。</p>
       <p id="history-count" class="hint" role="status" hidden></p>
       <div class="runs" id="runs" role="list"></div>
       <button id="history-more" type="button" hidden>再显示 40 条</button>
@@ -504,7 +517,11 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   }
   function runItem(r) {
     const title = r.title || r.run_id;
-    const chips = [el("span", { class: "chip s-" + r.state }, STATE[r.state] || r.state)];
+    const hasSuiteVerdicts = r.kind === "suite" && r.verdicts && Object.keys(r.verdicts).length > 0;
+    const chips = [];
+    if (r.state !== "finished" || (!r.verdict && !hasSuiteVerdicts)) {
+      chips.push(el("span", { class: "chip s-" + r.state }, STATE[r.state] || r.state));
+    }
     if (r.verdict) chips.push(el("span", { class: "chip v-" + r.verdict }, (r.run_diagnostic ? "已保存结论：" : "") + (VERDICT[r.verdict] || r.verdict)));
     let meta = `${r.kind_label} · ${r.run_id} · 日志文件更新 ${hhmmss(r.updated)}`;
     if (r.kind === "run" && r.current) meta += ` · 最后记录步骤 ${r.current}`;
@@ -515,7 +532,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
                              "data-id": r.run_id },
       el("span", { class: "top" }, el("span", { class: "t" }, title), ...chips),
       el("span", { class: "m" }, meta));
-    if (r.kind === "run" && r.finished) b.append(el("span", { class: "m" }, runContext(r)));
+    if (r.kind === "run" && r.finished) b.append(el("span", { class: "m m-ctx" }, runContext(r)));
     if (r.run_diagnostic) b.append(el("span", { class: "m s-unknown" }, diagnosticText(r)));
     if (r.read_errors && r.read_errors.length) b.append(el("span", { class: "m s-unknown" },
       readProblemText(r) + "。只显示可读取部分，不能据此确认完整进度。"));
@@ -739,7 +756,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     ["knowledge", "知识/读数/选支"],
     ["tail", "事件尾行"],
   ];
-  let activeRun = null, activeTab = "overview", suiteFilter = "all", currentView = null, viewGen = 0, viewAbort = null, handoffsPending = false;
+  let activeRun = null, activeTab = "overview", suiteFilter = "all", expandedSuiteRows = new Set(), currentView = null, viewGen = 0, viewAbort = null, handoffsPending = false;
 
   function el(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -836,7 +853,8 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       const skippedAll = [];
       for (const e of group) {
         const role = e.role || "evidence";
-        roleNodes.push(el("code", {}, role), el("span", { class: "chip" }, e.result_label || e.result || "—"));
+        const cleanRole = role.replace(/\s*\((?:passed|failed|blocked|pending|error|not_applicable)\)$/i, "");
+        roleNodes.push(el("code", {}, cleanRole), el("span", { class: "chip" }, e.result_label || e.result || "—"));
         if (e.fallback_from_corrupt) anyFallback = true;
         if (Array.isArray(e.corrupt_observations_skipped)) {
           for (const sid of e.corrupt_observations_skipped) {
@@ -845,14 +863,14 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
           }
         }
         if (e.reason) {
-          const rk = role + "\n" + e.reason;
+          const rk = cleanRole + "\n" + e.reason;
           if (!seenReasons.has(rk)) {
             seenReasons.add(rk);
-            bodyKids.push(el("div", {}, group.length === 1 ? "说明：" + e.reason : role + "：" + e.reason));
+            bodyKids.push(el("div", {}, group.length === 1 ? "说明：" + e.reason : cleanRole + "：" + e.reason));
           }
         }
       }
-      const altRole = lead.role || "evidence";
+      const altRole = (lead.role || "evidence").replace(/\s*\((?:passed|failed|blocked|pending|error|not_applicable)\)$/i, "");
       let media;
       if (url) {
         const im = el("img", { src: url, alt: altRole + " " + oid });
@@ -861,7 +879,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
         media = btn;
       } else {
         const cover = lead.screen_cover && typeof lead.screen_cover === "object" ? lead.screen_cover : null;
-        const coverTxt = cover ? ` · 整屏诊断：${cover.matched || cover.screen_tree || "已记录"}` : "";
+        const coverTxt = cover && (cover.matched || cover.screen_tree) ? ` · 整屏诊断：${cover.matched || cover.screen_tree}` : "";
         media = el("div", { class: "wb-placeholder" },
           `无可用截图（${lead.screenshot_status || "unavailable"}）：${lead.screenshot_reason || "未捕获截图"}${coverTxt}`);
       }
@@ -870,10 +888,9 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
           `已从损坏观测回退（跳过：${skippedAll.join(", ") || "未知"}）`));
       }
       const meta = ["观测：" + oid];
-      if (lead.state) meta.push("页面：" + lead.state);
-      if (lead.foreground) meta.push("前台：" + lead.foreground);
-      if (lead.screen_cover && typeof lead.screen_cover === "object") {
-        meta.push("整屏：" + (lead.screen_cover.matched || lead.screen_cover.screen_tree || "有"));
+      if (lead.state && lead.state !== "unknown") meta.push("页面：" + lead.state);
+      if (lead.screen_cover && typeof lead.screen_cover === "object" && (lead.screen_cover.matched || lead.screen_cover.screen_tree)) {
+        meta.push("整屏：" + (lead.screen_cover.matched || lead.screen_cover.screen_tree));
       }
       bodyKids.push(el("div", {}, meta.join(" · ")));
       return el("div", { class: "wb-card" },
@@ -884,7 +901,84 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     return el("div", { class: "wb-gallery" }, ...cards);
   }
   function fmtMs(ms) {
-    return typeof ms === "number" && Number.isFinite(ms) ? (ms / 1000).toFixed(2) + "s" : "—";
+    if (typeof ms !== "number" || !Number.isFinite(ms)) return "—";
+    if (ms < 60000) return (ms / 1000).toFixed(1) + "s";
+    const totalSec = Math.round(ms / 1000);
+    return `${Math.floor(totalSec / 60)}分${totalSec % 60}秒`;
+  }
+  function fmtKeepAwake(txt) {
+    const raw = String(txt || "").trim();
+    if (!raw) return "—";
+    const m = /^applied[（(]\s*(\d+(?:\.\d+)?)\s*min\s*\/\s*\d+\s*ms[）)]$/i.exec(raw);
+    return m ? `已保活 ${m[1]} 分钟` : raw;
+  }
+  function tabsForView(view) {
+    if (view && view.model_kind === "suite") {
+      const ev = view.model && Array.isArray(view.model.evidence) ? view.model.evidence : [];
+      const galleryCount = groupGalleryEntries(ev).length;
+      return [
+        ["overview", "总览与用例表"],
+        ["evidence", `关键点截图 (${galleryCount})`],
+        ["tail", "事件尾行"],
+      ];
+    }
+    return TABS;
+  }
+  function suiteRowSummary(r) {
+    if (r && r.findings_summary) return String(r.findings_summary);
+    const ms = r && Array.isArray(r.measurements) ? r.measurements : [];
+    const seenM = [];
+    for (const m of ms) {
+      if (!m || typeof m !== "object") continue;
+      const mv = String(m.value || m.raw || "").trim();
+      if (mv && !seenM.includes(mv)) seenM.push(mv);
+      if (seenM.length >= 3) break;
+    }
+    if (seenM.length) return seenM.join(" · ");
+    const as = r && Array.isArray(r.assertions) ? r.assertions : [];
+    const passN = as.filter((a) => a && a.result === "pass").length;
+    if (passN > 0) return `${passN}/${as.length} 项断言通过`;
+    return "—";
+  }
+  function hasSuiteRowDetail(r) {
+    if (!r || typeof r !== "object") return false;
+    return !!(r.case_spec ||
+      (Array.isArray(r.measurements) && r.measurements.length) ||
+      (Array.isArray(r.assertions) && r.assertions.length) ||
+      (Array.isArray(r.evidence) && r.evidence.length));
+  }
+  function buildSuiteDetailRow(view, r, colCount) {
+    const sections = [];
+    if (r.case_spec && typeof r.case_spec === "object") {
+      const sp = r.case_spec;
+      const specKids = [el("h4", {}, "用例目标与审阅卡")];
+      if (sp.goal) specKids.push(el("div", {}, sp.goal));
+      const parts = [
+        Array.isArray(sp.preconditions) && sp.preconditions.length ? `前置 ${sp.preconditions.length} 条` : "",
+        Array.isArray(sp.steps) && sp.steps.length ? `步骤 ${sp.steps.length} 步` : "",
+        Array.isArray(sp.expected) && sp.expected.length ? `预期 ${sp.expected.length} 项` : "",
+      ].filter(Boolean).join(" · ");
+      if (parts) specKids.push(el("div", { class: "muted" }, parts));
+      sections.push(el("div", { class: "wb-detail-section" }, ...specKids));
+    }
+    if (Array.isArray(r.measurements) && r.measurements.length) {
+      sections.push(el("div", { class: "wb-detail-section" },
+        el("h4", {}, "实测读数"),
+        el("div", { class: "wb-kv-list" }, ...r.measurements.map((m) =>
+          el("span", { class: "wb-kv" }, `${m.measure || m.step || "读数"}: ${m.value || m.raw || "—"}`)))));
+    }
+    if (Array.isArray(r.assertions) && r.assertions.length) {
+      sections.push(el("div", { class: "wb-detail-section" },
+        el("h4", {}, "断言明细"),
+        wbTable([["id", "断言"], ["result_label", "结果"], ["desc", "预期"], ["reason", "说明"]], r.assertions)));
+    }
+    if (Array.isArray(r.evidence) && r.evidence.length) {
+      sections.push(el("div", { class: "wb-detail-section" },
+        el("h4", {}, "关键点截图"),
+        renderGallery(view.run_id, r.evidence)));
+    }
+    return el("tr", { class: "wb-detail-row" },
+      el("td", { colspan: String(colCount) }, el("div", { class: "wb-detail-box" }, ...sections)));
   }
   function renderSuiteOverview(view, model, panel) {
     const counts = model.counts || {};
@@ -909,7 +1003,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       el("div", { class: "wb-kpi-card" },
         el("div", { class: "wb-kpi-label" }, "耗时与保活"),
         el("div", { class: "wb-kpi-val" }, fmtMs(totalMs)),
-        el("div", { class: "wb-kpi-sub" }, model.keep_awake_text || "—")));
+        el("div", { class: "wb-kpi-sub" }, fmtKeepAwake(model.keep_awake_text))));
     panel.append(kpiGrid);
     const results = Array.isArray(model.results) ? model.results : [];
     const nonpassN = results.filter((r) => r && r.verdict !== "passed").length;
@@ -928,30 +1022,58 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       return true;
     });
     if (shown.length) {
-      const tbody = el("tbody", {}, ...shown.map(({ r, idx }) => {
+      const hasAttr = shown.some(({ r }) => r && r.attribution && r.attribution !== "—");
+      const hasDetails = shown.some(({ r }) => hasSuiteRowDetail(r));
+      const colCount = 5 + (hasAttr ? 1 : 0) + (hasDetails ? 1 : 0);
+      const tbodyKids = [];
+      for (const { r, idx } of shown) {
         const rv = r.verdict || "pending";
         const trCls = (rv === "failed" || rv === "error") ? "wb-row-failed" : (rv !== "passed" ? "wb-row-warn" : null);
+        const rowKey = `${idx}:${r.case || ""}:${r.run_id || ""}`;
+        const canExpand = hasSuiteRowDetail(r);
+        const expanded = canExpand && expandedSuiteRows.has(rowKey);
         const caseCell = el("td", {},
           el("code", {}, r.case || "—"),
           r.scenario ? el("span", { class: "chip wb-chip-scenario" }, r.scenario) : null,
           r.case_title ? el("div", { class: "muted" }, r.case_title) : null);
-        return el("tr", { class: trCls },
+        const cells = [
           el("td", {}, String(idx)),
           caseCell,
           el("td", {}, el("span", { class: "chip v-" + rv }, r.verdict_label || rv)),
-          el("td", {}, r.attribution || "—"),
-          el("td", {}, fmtMs(r.duration_ms)),
-          el("td", {}, r.findings_summary || "—"));
-      }));
+        ];
+        if (hasAttr) cells.push(el("td", {}, r.attribution || "—"));
+        cells.push(el("td", {}, fmtMs(r.duration_ms)), el("td", {}, suiteRowSummary(r)));
+        if (hasDetails) {
+          if (canExpand) {
+            const btn = el("button", {
+              type: "button",
+              class: "wb-expand-btn",
+              "aria-expanded": String(expanded),
+            }, expanded ? "收起 ▾" : "详情 ▸");
+            btn.addEventListener("click", () => {
+              if (expandedSuiteRows.has(rowKey)) expandedSuiteRows.delete(rowKey);
+              else expandedSuiteRows.add(rowKey);
+              renderWorkbench(view);
+            });
+            cells.push(el("td", {}, btn));
+          } else {
+            cells.push(el("td", {}, "—"));
+          }
+        }
+        tbodyKids.push(el("tr", { class: trCls }, ...cells));
+        if (expanded) tbodyKids.push(buildSuiteDetailRow(view, r, colCount));
+      }
+      const headCells = [
+        el("th", { scope: "col" }, "#"),
+        el("th", { scope: "col" }, "用例"),
+        el("th", { scope: "col" }, "结论"),
+      ];
+      if (hasAttr) headCells.push(el("th", { scope: "col" }, "归因"));
+      headCells.push(el("th", { scope: "col" }, "耗时"), el("th", { scope: "col" }, "关键实读 / 发现"));
+      if (hasDetails) headCells.push(el("th", { scope: "col" }, "详情"));
       panel.append(el("div", { class: "table-scroll" }, el("table", {},
-        el("thead", {}, el("tr", {},
-          el("th", { scope: "col" }, "#"),
-          el("th", { scope: "col" }, "用例"),
-          el("th", { scope: "col" }, "结论"),
-          el("th", { scope: "col" }, "归因"),
-          el("th", { scope: "col" }, "耗时"),
-          el("th", { scope: "col" }, "关键实读 / 发现"))),
-        tbody)));
+        el("thead", {}, el("tr", {}, ...headCells)),
+        el("tbody", {}, ...tbodyKids))));
     } else {
       panel.append(el("p", { class: "muted" }, "当前筛选条件下无用例记录。"));
     }
@@ -989,8 +1111,14 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       panel.append(el("p", { class: "muted" }, "当前运行尚未生成 report_model JSON 产物（可切换「事件尾行」查看实时事件）。"));
       return panel;
     }
+    if (tab === "evidence") {
+      const entries = Array.isArray(model.evidence) ? model.evidence : [];
+      panel.append(renderGallery(view.run_id, entries));
+      return panel;
+    }
     if (tab === "overview") {
       for (const b of (model.banners || [])) {
+        if (b && b.code === "local_retention_notice") continue;
         panel.append(el("div", { class: "wb-banner", "data-severity": b.severity || "info", "data-banner": b.code || "" },
           (b.title ? b.title + "：" : "") + (b.message || "")));
       }
@@ -1117,13 +1245,15 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
         rel: "noopener noreferrer",
       }, "打开诊断报告 (diagnostic_report.html)"));
     }
-    const verifyBtn = el("button", { type: "button" }, "深度校验 (verify=full)");
+    const verifyBtn = el("button", { type: "button", class: "btn-compact" }, "深度校验 (verify=full)");
     verifyBtn.addEventListener("click", () => loadView(view.run_id, "full"));
     bar.append(el("span", { class: "wb-bar-spacer" }), el("span", { class: "pill" }, "verify=" + (view.verify || "delta")), verifyBtn);
 
+    const tabs = tabsForView(view);
+    if (!tabs.some(([id]) => id === activeTab)) activeTab = "overview";
     const galleryEntries = view.model && Array.isArray(view.model.evidence) ? view.model.evidence : [];
     const tabBar = el("div", { class: "wb-tabs", role: "tablist", "aria-label": "工作台视图分区" });
-    for (const [id, label] of TABS) {
+    for (const [id, label] of tabs) {
       const tb = el("button", {
         type: "button",
         class: "wb-tab",
@@ -1134,10 +1264,18 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       tabBar.append(tb);
     }
     const kids = [bar, tabBar, renderTabPanel(view, activeTab)];
-    const showGallery = (activeTab === "overview" || activeTab === "assertions") &&
-      (galleryEntries.length > 0 || (view.model && view.kind !== "console" && view.model_kind !== "console"));
+    const showGallery = view.model_kind !== "suite" &&
+      (activeTab === "overview" || activeTab === "assertions") &&
+      galleryEntries.length > 0;
     if (showGallery) {
       kids.push(el("h3", {}, "关键点结论依据截图"), renderGallery(view.run_id, galleryEntries));
+    }
+    const retentionBanner = Array.isArray(model.banners)
+      ? model.banners.find((b) => b && b.code === "local_retention_notice")
+      : null;
+    if (retentionBanner) {
+      kids.push(el("p", { class: "wb-footnote", "data-banner": "local_retention_notice" },
+        (retentionBanner.title ? retentionBanner.title + "：" : "") + (retentionBanner.message || "")));
     }
     box.replaceChildren(...kids);
   }
@@ -1148,6 +1286,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       activeRun = runId;
       activeTab = "overview";
       suiteFilter = "all";
+      expandedSuiteRows = new Set();
     }
     if (viewAbort) viewAbort.abort();
     const ctrl = new AbortController();
@@ -1284,11 +1423,16 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     const fAll = $("handoffs-filter-all");
     if (fPending) fPending.setAttribute("aria-pressed", String(effectiveFilter === "pending"));
     if (fAll) fAll.setAttribute("aria-pressed", String(effectiveFilter === "all"));
+    const n = actionableHandoffs(items).length;
     const ackAllBtn = $("handoffs-ack-all");
     if (ackAllBtn) {
-      const n = actionableHandoffs(items).length;
       ackAllBtn.disabled = n === 0 || ackAllBusy;
       ackAllBtn.textContent = n > 0 ? `一键全部标为已知晓 (${n})` : "一键全部标为已知晓";
+    }
+    const bannerAckBtn = $("handoff-banner-ack");
+    if (bannerAckBtn) {
+      bannerAckBtn.disabled = n === 0 || ackAllBusy;
+      bannerAckBtn.textContent = n > 0 ? `一键归档全部 (${n})` : "一键归档全部";
     }
   }
   function buildHandoffItem(it) {
@@ -1528,6 +1672,8 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       const body = $("screen-body");
       if (!body) return;
       body.hidden = !body.hidden;
+      const rail = typeof document.querySelector === "function" ? document.querySelector(".left-rail") : null;
+      if (rail && rail.classList) rail.classList.toggle("screen-collapsed", body.hidden);
       $("screen-toggle").setAttribute("aria-expanded", String(!body.hidden));
       $("screen-toggle").textContent = body.hidden ? "展开投屏" : "收起投屏";
     });
@@ -1621,31 +1767,32 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   }
   if ($("handoffs-filter-pending")) $("handoffs-filter-pending").addEventListener("click", () => setHandoffFilter("pending"));
   if ($("handoffs-filter-all")) $("handoffs-filter-all").addEventListener("click", () => setHandoffFilter("all"));
-  if ($("handoffs-ack-all")) {
-    $("handoffs-ack-all").addEventListener("click", async () => {
-      const targets = actionableHandoffs(handoffsItemsCache);
-      if (!targets.length || ackAllBusy) return;
-      ackAllBusy = true;
-      updateHandoffControls(handoffsItemsCache, effectiveHandoffFilter(handoffsItemsCache));
-      let failed = 0;
-      for (const it of targets) {
-        try {
-          await wbPost("/api/handoffs/" + encodeURIComponent(String(it.event_id)) + "/resolve", {
-            resolution: "ignored",
-            resolved_by: "console",
-            note: "批量知晓归档",
-          });
-        } catch (_) {
-          failed += 1;
-        }
+  async function ackAllHandoffs() {
+    const targets = actionableHandoffs(handoffsItemsCache);
+    if (!targets.length || ackAllBusy) return;
+    ackAllBusy = true;
+    updateHandoffControls(handoffsItemsCache, effectiveHandoffFilter(handoffsItemsCache));
+    let failed = 0;
+    for (const it of targets) {
+      try {
+        await wbPost("/api/handoffs/" + encodeURIComponent(String(it.event_id)) + "/resolve", {
+          resolution: "ignored",
+          resolved_by: "console",
+          note: "批量知晓归档",
+        });
+      } catch (_) {
+        failed += 1;
       }
-      ackAllBusy = false;
-      await pollHandoffs(true);
-      if (failed > 0 && $("handoffs-status")) {
-        $("handoffs-status").textContent += ` 批量归档有 ${failed} 条失败，请逐条重试。`;
-      }
-    });
+    }
+    ackAllBusy = false;
+    await pollHandoffs(true);
+    if (failed > 0) {
+      if ($("handoffs-status")) $("handoffs-status").textContent += ` 批量归档有 ${failed} 条失败，请逐条重试。`;
+      openHandoffsTray();
+    }
   }
+  if ($("handoffs-ack-all")) $("handoffs-ack-all").addEventListener("click", ackAllHandoffs);
+  if ($("handoff-banner-ack")) $("handoff-banner-ack").addEventListener("click", ackAllHandoffs);
   if ($("handoffs-refresh")) $("handoffs-refresh").addEventListener("click", () => pollHandoffs(true));
   pollHandoffs();
   setInterval(() => { if (!document.hidden) pollHandoffs(); }, 10000);

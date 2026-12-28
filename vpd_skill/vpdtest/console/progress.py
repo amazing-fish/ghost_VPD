@@ -101,6 +101,7 @@ class _Scan:
         self.identity, self.mtime_ns, self.invalid_lines = None, None, 0
         self.missing = False
         self.head = None
+        self.start_event = None
         self.count = 0
         self.steps_done, self.last_step_event, self.last_outcome = 0, None, None
         self.cases_done, self.verdicts, self.current_case = 0, {}, None
@@ -140,6 +141,8 @@ class _Scan:
         self.count += 1
         if self.head is None:
             self.head = e
+        if self.start_event is None and ev in ("run_start", "suite_start", "explore_start", "console_start", "session_open"):
+            self.start_event = e
         if ev in ("step_start", "step_done"):
             self.last_step_event = e
             if ev == "step_done":
@@ -489,13 +492,13 @@ def _collect(run_dir: Path, now: float | None = None, stale_s: float = 120.0,
     out = {"run_id": run_id, "kind": kind, "kind_label": KINDS.get(kind, kind), "updated": mtime,
            "events": sc.count, "last_event": sc.tail[-1].get("event") if sc.tail else None}
     if kind == "suite":
-        start = head if head.get("event") == "suite_start" else {}
+        start = sc.start_event if (sc.start_event and sc.start_event.get("event") == "suite_start") else (head if head.get("event") == "suite_start" else {})
         cur = sc.current_case
         out.update(title=start.get("suite"), total=start.get("total"), done=sc.cases_done, verdicts=dict(sc.verdicts),
                    current=cur and {"case": cur.get("case"), "device": cur.get("device"), "index": cur.get("index")},
                    finished="suite_end" in sc.ended)
     elif kind == "run":
-        start = head if head.get("event") == "run_start" else {}
+        start = sc.start_event if (sc.start_event and sc.start_event.get("event") == "run_start") else (head if head.get("event") == "run_start" else {})
         plan = start.get("steps") or []
         last, end = sc.last_step_event, sc.ended.get("run_end")
         out.update(title=start.get("case"), case_title=start.get("title"), total=len(plan) or None,

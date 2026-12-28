@@ -1501,9 +1501,14 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
                 "attribution": clean_str(row.get("attribution")),
                 "reason": clean_str(row.get("reason")),
             })
-        f_txt = "；".join(
-            f["reason"] or f["result_label"] for f in findings_norm[:2]
-        )
+        seen_f: list[str] = []
+        for f in findings_norm:
+            txt = f["reason"] or f["result_label"]
+            if txt and txt not in seen_f:
+                seen_f.append(txt)
+            if len(seen_f) >= 2:
+                break
+        f_txt = "；".join(seen_f)
         assertions_norm: list[dict[str, Any]] = []
         for a in (row.get("assertions") or []):
             if not isinstance(a, dict):
@@ -1530,6 +1535,20 @@ def build_suite_model(summary: dict[str, Any]) -> dict[str, Any]:
                 "value": clean_str(item.get("value")),
                 "raw": clean_str(item.get("raw")),
             })
+        if not f_txt and rv == "passed":
+            seen_m: list[str] = []
+            for m in measurements_norm:
+                mv = m["value"] or m["raw"]
+                if mv and mv not in seen_m:
+                    seen_m.append(mv)
+                if len(seen_m) >= 3:
+                    break
+            if seen_m:
+                f_txt = " · ".join(seen_m)
+            elif assertions_norm:
+                pass_n = sum(1 for a in assertions_norm if a["result"] == "pass")
+                if pass_n > 0:
+                    f_txt = f"{pass_n}/{len(assertions_norm)} 项断言通过"
         results.append({
             "case": clean_str(row.get("case")),
             "scenario": clean_str(row.get("scenario")),
