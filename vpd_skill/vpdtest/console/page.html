@@ -35,7 +35,7 @@ h2 { font-size: 14px; margin: 0 0 8px; }
   overflow: hidden; touch-action: none; user-select: none; outline: none; cursor: crosshair; }
 #screen:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 /* 高度限制在视口内，宽度按比例；不用 object-fit，保证 img 的盒子就是画面本身（坐标换算依赖它） */
-#screen img { display: block; max-width: 100%; max-height: calc(100vh - 230px); min-height: 240px; width: auto; height: auto;
+#screen img { display: block; max-width: 100%; max-height: min(46vh, 420px); min-height: 160px; width: auto; height: auto;
   pointer-events: none; -webkit-user-drag: none; }
 #screen .empty { color: #9aa3b1; padding: 48px 16px; text-align: center; }
 .ripple { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
@@ -130,7 +130,6 @@ input[type=text] { flex: 1; min-width: 120px; }
 .wb-badge-ok { color: var(--ok); font-weight: 600; }
 .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 .btn-primary:hover { filter: brightness(1.06); color: #fff; border-color: var(--accent); }
-.wb-suite-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; align-items: center; }
 .wb-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; align-items: center; }
 .wb-filter-btn { min-height: 26px; padding: 2px 10px; font-size: 12px; border-radius: 999px; }
 .wb-filter-btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -173,6 +172,16 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
 .raw-fold { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 10px; }
 .raw-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 .runs { max-height: 36vh; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.section-head h2 { margin: 0; }
+.btn-compact { min-height: 26px; padding: 2px 10px; font-size: 12px; }
+.btn-compact[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.wb-bar-spacer { flex: 1 1 auto; }
+.wb-run-id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+.snapshot-img-placeholder { padding: 18px 12px; border: 1px dashed var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: 12px; text-align: center; }
+.snapshot-export-banner { margin: 10px 16px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12px; }
+#screen-body[hidden] { display: none; }
 </style>
 <header>
   <h1>VPD 控制台</h1>
@@ -181,6 +190,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   <span class="pill">帧率 <b id="p-fps">—</b></span>
   <span class="pill">操作 <b id="p-input">—</b></span>
   <button id="p-handoffs" class="pill pill-btn" type="button" aria-expanded="false" aria-controls="handoffs-tray">待人工交接 <b id="p-handoff-count">—</b></button>
+  <button id="p-export-html" class="pill pill-btn" type="button" title="导出当前页面的完整脱敏 HTML（不含图片、脚本与令牌）">导出无图快照 (HTML)</button>
   <button id="p-help" class="pill pill-btn" type="button" aria-expanded="false" aria-controls="help-drawer">使用说明</button>
 </header>
 <section id="help-drawer" class="help-drawer" aria-label="控制台快速使用说明" hidden>
@@ -189,9 +199,9 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     <button id="help-close" type="button">收起说明</button>
   </div>
   <div class="help-grid">
-    <div class="help-card"><strong>1. 左侧：手机投屏</strong>实时查看测试机画面。若顶部显示「只看」，重启控制台时去掉 <code>--view-only</code> 即可直接点击、滑动和输入文字来处理弹窗或验证码。</div>
-    <div class="help-card"><strong>2. 左侧：运行记录</strong>打开页面会自动选中最新一次套件或用例。点击任意记录即可在右侧切换结果；需要翻老记录点「全部历史」。</div>
-    <div class="help-card"><strong>3. 右侧：结果总览</strong>默认展示通过/异常统计、筛选表与去重截图。点蓝色主按钮「打开离线报告」可看带完整审阅卡与原图的单页 HTML 报告。</div>
+    <div class="help-card"><strong>1. 左侧：手机投屏</strong>实时查看测试机画面，可点「收起投屏」腾出空间查看记录。若顶部显示「只看」，重启控制台时去掉 <code>--view-only</code> 即可直接点击、滑动和输入文字来处理弹窗或验证码。</div>
+    <div class="help-card"><strong>2. 左侧：运行记录</strong>默认隐藏控制台会话噪声、自动选中最新测试记录。点击任意记录即可在右侧切换结果；需要看控制台会话或翻老记录点「含控制台会话」或「全部历史」。</div>
+    <div class="help-card"><strong>3. 右侧：结果总览</strong>默认展示通过/异常统计、筛选表与去重截图。点蓝色主按钮「打开离线报告」可看带完整审阅卡与原图的单页 HTML 报告；点顶部「导出无图快照 (HTML)」可保存不含图片、脚本与令牌的当前页面结构用于复盘。</div>
     <div class="help-card"><strong>4. 顶部：待人工交接</strong>遇到锁屏、验证码或阻断时会登记待办。历史已结束记录不会自动续跑；核对后点「✓ 已解决」或「已知晓（归档）」即可消掉提示。</div>
   </div>
 </section>
@@ -221,29 +231,35 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
 <main>
   <div class="left-rail">
     <section aria-labelledby="h-screen">
-      <h2 id="h-screen">投屏</h2>
-      <div id="screen" tabindex="0" role="application"
-           aria-label="手机画面。点击=轻点，拖动=滑动，按住 0.6 秒=长按；聚焦后 Esc=返回，H=主页">
-        <img id="img" alt="手机实时画面">
+      <div class="section-head">
+        <h2 id="h-screen">投屏</h2>
+        <button id="screen-toggle" class="btn-compact" type="button" aria-expanded="true" aria-controls="screen-body">收起投屏</button>
       </div>
-      <div class="bar" role="group" aria-label="系统按键">
-        <button id="b-back" type="button">返回</button>
-        <button id="b-home" type="button">主页</button>
-        <button id="b-wake" type="button">点亮屏幕</button>
+      <div id="screen-body">
+        <div id="screen" tabindex="0" role="application"
+             aria-label="手机画面。点击=轻点，拖动=滑动，按住 0.6 秒=长按；聚焦后 Esc=返回，H=主页">
+          <img id="img" alt="手机实时画面">
+        </div>
+        <div class="bar" role="group" aria-label="系统按键">
+          <button id="b-back" type="button">返回</button>
+          <button id="b-home" type="button">主页</button>
+          <button id="b-wake" type="button">点亮屏幕</button>
+        </div>
+        <form class="bar" id="f-text" autocomplete="off">
+          <label class="sr-only" for="t-text">输入到已聚焦的输入框</label>
+          <input id="t-text" type="text" maxlength="200" spellcheck="false" placeholder="输入文字到已聚焦输入框">
+          <button type="submit">发送</button>
+        </form>
+        <p class="hint">手动操作等同于人直接触碰手机，不经过 policy 与授权检查，但会记入控制台会话日志（只记坐标与文字长度）。若为「只看」模式，重启时去掉 --view-only 即可直接操作。</p>
+        <div id="log" role="status" aria-live="polite"></div>
       </div>
-      <form class="bar" id="f-text" autocomplete="off">
-        <label class="muted" for="t-text">输入到已聚焦的输入框</label>
-        <input id="t-text" type="text" maxlength="200" spellcheck="false">
-        <button type="submit">发送</button>
-      </form>
-      <p class="hint">手动操作等同于人直接触碰手机，不经过 policy 与授权检查，但会记入控制台会话日志（只记坐标与文字长度）。若为「只看」模式，重启时去掉 --view-only 即可直接操作。</p>
-      <div id="log" role="status" aria-live="polite"></div>
     </section>
     <section aria-labelledby="h-runs">
       <h2 id="h-runs">运行记录 <span class="muted" id="runs-at"></span></h2>
       <div class="bar" role="group" aria-label="运行记录范围">
         <button id="runs-recent" type="button" aria-pressed="true">最近 40 条 · 实时监控</button>
         <button id="runs-history" type="button" aria-pressed="false">全部历史</button>
+        <button id="runs-toggle-console" class="btn-compact" type="button" aria-pressed="false" hidden>含控制台会话</button>
       </div>
       <div id="history-controls" hidden>
         <div class="bar">
@@ -421,6 +437,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   let runScope = "recent", runsRequest = null, detailRequest = null;
   let detailView = null;  // 只保留当前选择的内容签名与两类证据节点，不跨运行记忆展开状态
   let historyQuery = "", historyKind = "", historyLimit = 40;
+  let showConsoleRuns = false;
   function showFreshness(name) {
     const s = freshness[name], node = $(name + "-status");
     if (!node) return;
@@ -513,16 +530,26 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   }
   function renderRuns(rows = runViews[runScope].rows) {
     const history = runScope === "all";
+    const consoleCount = rows === null || history ? 0 : rows.filter(r => r && r.kind === "console").length;
     const matches = rows === null ? [] : (history ? rows.filter(r =>
       (!historyKind || r.kind === historyKind) && [r.run_id, r.title, r.case_title].some(value =>
-        String(value == null ? "" : value).toLowerCase().includes(historyQuery))) : rows);
+        String(value == null ? "" : value).toLowerCase().includes(historyQuery)))
+      : (showConsoleRuns ? rows : rows.filter(r => !r || r.kind !== "console")));
     const visible = matches.slice(0, history ? historyLimit : 40);
-    const sig = JSON.stringify([runScope, rows, selected, historyQuery, historyKind, historyLimit]);
+    const sig = JSON.stringify([runScope, rows, selected, historyQuery, historyKind, historyLimit, showConsoleRuns]);
+    const toggleCon = $("runs-toggle-console");
+    if (toggleCon && typeof toggleCon.setAttribute === "function") {
+      toggleCon.hidden = history || consoleCount === 0;
+      toggleCon.setAttribute("aria-pressed", String(showConsoleRuns));
+      toggleCon.textContent = consoleCount > 0 ? `含控制台会话 (${consoleCount})` : "含控制台会话";
+    }
     if (sig === lastRuns) return;  // 本地筛选、选中态变化才重绘；轮询同数据保留键盘焦点
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null;
     const empty = rows === null ? "尚无可用快照。" : (!rows.length
       ? (history ? "历史归档中还没有运行记录。" : "runs/ 下还没有运行记录")
-      : "没有匹配的历史记录，请调整搜索词或类型。");
+      : (!history && consoleCount > 0
+        ? "当前仅有控制台会话记录，点「含控制台会话」查看。"
+        : "没有匹配的历史记录，请调整搜索词或类型。"));
     const cards = visible.length ? visible.map(runItem) : [el("p", { class: "muted" }, empty)];
     const box = $("runs");
     box.replaceChildren(...cards);
@@ -607,6 +634,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   $("history-search").addEventListener("input", changeHistoryFilter);
   $("history-kind").addEventListener("change", changeHistoryFilter);
   $("history-more").addEventListener("click", () => { historyLimit += 40; renderRuns(); });
+  if ($("runs-toggle-console")) $("runs-toggle-console").addEventListener("click", () => { showConsoleRuns = !showConsoleRuns; renderRuns(); });
   function table(cols, rows) {
     return el("div", { class: "table-scroll" }, el("table", {},
       el("thead", {}, el("tr", {}, ...cols.map((c) => el("th", { scope: "col" }, c[1])))),
@@ -861,17 +889,10 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
   function renderSuiteOverview(view, model, panel) {
     const counts = model.counts || {};
     const totalMs = model.metrics && model.metrics.total_ms;
-    const pills = [
-      ["passed", "通过", counts.passed || 0],
-      ["failed", "失败", counts.failed || 0],
-      ["error", "错误", counts.error || 0],
-      ["blocked", "阻塞", counts.blocked || 0],
-      ["pending", "待确认", counts.pending || 0],
-      ["not_applicable", "不涉及", counts.not_applicable || 0],
-      ["not_run", "未执行", counts.not_run || 0],
-    ];
     const totalCases = Number(model.total_cases || ((model.results || []).length + (model.not_run || []).length));
     const abnormalN = (counts.failed || 0) + (counts.error || 0) + (counts.blocked || 0);
+    const passedSub = `待确认 ${counts.pending || 0} · 未执行 ${counts.not_run || 0}` +
+      ((counts.not_applicable || 0) > 0 ? ` · 不涉及 ${counts.not_applicable}` : "");
     const kpiGrid = el("div", { class: "wb-kpi-grid" },
       el("div", { class: "wb-kpi-card" },
         el("div", { class: "wb-kpi-label" }, "套件总评"),
@@ -880,7 +901,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       el("div", { class: "wb-kpi-card" },
         el("div", { class: "wb-kpi-label" }, "通过"),
         el("div", { class: "wb-kpi-val v-passed" }, String(counts.passed || 0)),
-        el("div", { class: "wb-kpi-sub" }, `待确认 ${counts.pending || 0} · 未执行 ${counts.not_run || 0}`)),
+        el("div", { class: "wb-kpi-sub" }, passedSub)),
       el("div", { class: "wb-kpi-card" },
         el("div", { class: "wb-kpi-label" }, "异常 / 阻断"),
         el("div", { class: "wb-kpi-val " + (abnormalN > 0 ? "v-failed" : "") }, String(abnormalN)),
@@ -890,10 +911,6 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
         el("div", { class: "wb-kpi-val" }, fmtMs(totalMs)),
         el("div", { class: "wb-kpi-sub" }, model.keep_awake_text || "—")));
     panel.append(kpiGrid);
-    panel.append(
-      el("div", { class: "wb-suite-pills" },
-        el("span", { class: "chip v-" + (model.verdict || "pending") }, model.verdict_label || model.verdict || "待确认"),
-        ...pills.map(([k, label, n]) => el("span", { class: "pill" }, `${label} `, el("b", { class: n > 0 ? "v-" + k : "" }, String(n))))));
     const results = Array.isArray(model.results) ? model.results : [];
     const nonpassN = results.filter((r) => r && r.verdict !== "passed").length;
     const passedN = results.filter((r) => r && r.verdict === "passed").length;
@@ -1074,9 +1091,16 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     const box = $("workbench");
     if (!box) return;
     box.hidden = false;
+    const summary = view.summary && typeof view.summary === "object" ? view.summary : {};
+    const model = view.model && typeof view.model === "object" ? view.model : {};
+    const WB_VERDICT = { passed: "通过", failed: "失败", error: "执行错误", blocked: "阻塞", pending: "待确认", not_applicable: "不涉及" };
+    const displayTitle = model.suite_name || summary.case_title || summary.title || model.title || view.run_id;
+    const verdictCode = model.verdict || summary.verdict || "";
+    const verdictLabel = model.verdict_label || (summary.verdict_detail && summary.verdict_detail.label) || WB_VERDICT[verdictCode] || verdictCode;
     const bar = el("div", { class: "wb-bar" },
-      el("h2", {}, "结果总览与只读工作台"),
-      el("span", { class: "pill" }, "verify=" + (view.verify || "delta")));
+      el("h2", {}, displayTitle),
+      verdictCode ? el("span", { class: "chip v-" + verdictCode }, verdictLabel) : null,
+      displayTitle !== view.run_id ? el("span", { class: "wb-run-id" }, view.run_id) : null);
     if (view.has_report_html) {
       bar.append(el("a", {
         class: "btn-link btn-primary",
@@ -1095,7 +1119,7 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     }
     const verifyBtn = el("button", { type: "button" }, "深度校验 (verify=full)");
     verifyBtn.addEventListener("click", () => loadView(view.run_id, "full"));
-    bar.append(verifyBtn);
+    bar.append(el("span", { class: "wb-bar-spacer" }), el("span", { class: "pill" }, "verify=" + (view.verify || "delta")), verifyBtn);
 
     const galleryEntries = view.model && Array.isArray(view.model.evidence) ? view.model.evidence : [];
     const tabBar = el("div", { class: "wb-tabs", role: "tablist", "aria-label": "工作台视图分区" });
@@ -1109,7 +1133,12 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       tb.addEventListener("click", () => { activeTab = id; renderWorkbench(view); });
       tabBar.append(tb);
     }
-    const kids = [bar, tabBar, renderTabPanel(view, activeTab), el("h3", {}, "关键点结论依据截图"), renderGallery(view.run_id, galleryEntries)];
+    const kids = [bar, tabBar, renderTabPanel(view, activeTab)];
+    const showGallery = (activeTab === "overview" || activeTab === "assertions") &&
+      (galleryEntries.length > 0 || (view.model && view.kind !== "console" && view.model_kind !== "console"));
+    if (showGallery) {
+      kids.push(el("h3", {}, "关键点结论依据截图"), renderGallery(view.run_id, galleryEntries));
+    }
     box.replaceChildren(...kids);
   }
   async function loadView(runId, verify = "delta") {
@@ -1139,6 +1168,12 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       box.replaceChildren(el("p", { class: "wb-badge-bad" }, "工作台视图读取失败：" + e.message));
     }
   }
+  function pickDefaultRun(runs) {
+    if (!Array.isArray(runs) || !runs.length) return null;
+    const valid = runs.filter((r) => r && typeof r.run_id === "string" && r.run_id);
+    if (!valid.length) return null;
+    return valid.find((r) => r.kind !== "console") || valid[0];
+  }
   let autoSelectedOnce = false;
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("vpd:select-run", (ev) => {
@@ -1148,13 +1183,18 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
     window.addEventListener("vpd:runs-loaded", (ev) => {
       if (autoSelectedOnce || activeRun) return;
       const runs = ev && ev.detail && Array.isArray(ev.detail.runs) ? ev.detail.runs : [];
-      if (!runs.length || !runs[0] || typeof runs[0].run_id !== "string") return;
-      autoSelectedOnce = true;
-      const firstId = runs[0].run_id;
+      const chosen = pickDefaultRun(runs);
+      if (!chosen) return;
+      const firstId = chosen.run_id;
       const esc = (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(firstId) : firstId;
       const btn = $("runs") && $("runs").querySelector(`[data-id="${esc}"]`);
-      if (btn && typeof btn.click === "function") btn.click();
-      else loadView(firstId, "delta");
+      if (btn && typeof btn.click === "function") {
+        autoSelectedOnce = true;
+        btn.click();
+      } else if (chosen.kind !== "console") {
+        autoSelectedOnce = true;
+        loadView(firstId, "delta");
+      }
     });
   }
 
@@ -1481,6 +1521,102 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       const drawer = $("help-drawer");
       if (drawer) drawer.hidden = true;
       if ($("p-help")) $("p-help").setAttribute("aria-expanded", "false");
+    });
+  }
+  if ($("screen-toggle")) {
+    $("screen-toggle").addEventListener("click", () => {
+      const body = $("screen-body");
+      if (!body) return;
+      body.hidden = !body.hidden;
+      $("screen-toggle").setAttribute("aria-expanded", String(!body.hidden));
+      $("screen-toggle").textContent = body.hidden ? "展开投屏" : "收起投屏";
+    });
+  }
+  const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+  function escapeHtmlText(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function escapeHtmlAttr(s) {
+    return escapeHtmlText(s).replace(/"/g, "&quot;");
+  }
+  function scrubTokenText(s, secretToken = TOKEN) {
+    let out = String(s == null ? "" : s).replace(/([?&]token=)[^&#\s"'<>]+/gi, "$1REDACTED");
+    if (secretToken) out = out.split(secretToken).join("REDACTED");
+    return out;
+  }
+  function serializeSanitizedNode(node, inRawStyle, meta) {
+    if (!node) return "";
+    if (node.nodeType === 3) {
+      const scrubbed = scrubTokenText(node.nodeValue == null ? "" : node.nodeValue, meta && meta.token);
+      return inRawStyle ? scrubbed : escapeHtmlText(scrubbed);
+    }
+    if (node.nodeType !== 1) return "";
+    const tag = String(node.tagName || "").toLowerCase();
+    if (!tag || tag === "script" || tag === "noscript") return "";
+    const secret = meta && meta.token;
+    if (tag === "img") {
+      const altRaw = typeof node.getAttribute === "function" ? (node.getAttribute("alt") || "") : "";
+      const w = node.naturalWidth || Number(typeof node.getAttribute === "function" ? node.getAttribute("width") : 0) || 0;
+      const h = node.naturalHeight || Number(typeof node.getAttribute === "function" ? node.getAttribute("height") : 0) || 0;
+      const dim = w && h ? ` (${w}×${h})` : "";
+      return `<div class="snapshot-img-placeholder">[图片已脱敏移除 · ${escapeHtmlText(scrubTokenText(altRaw || "图片", secret))}${dim}]</div>`;
+    }
+    const parts = [];
+    let scrubbedHref = "";
+    for (const attr of Array.from(node.attributes || [])) {
+      const name = String(attr.name || "").toLowerCase();
+      if (!name || name === "nonce" || name === "src" || name === "srcset" || name.startsWith("on")) continue;
+      if ((tag === "input" || tag === "textarea") && name === "value") continue;
+      const val = String(attr.value == null ? "" : attr.value);
+      if (name === "href" || name === "action") {
+        if (val) scrubbedHref = scrubTokenText(val, secret);
+        parts.push(` ${name}="#"`);
+        continue;
+      }
+      parts.push(` ${name}="${escapeHtmlAttr(scrubTokenText(val, secret))}"`);
+    }
+    if (scrubbedHref) parts.push(` data-href-scrubbed="${escapeHtmlAttr(scrubbedHref)}"`);
+    if (VOID_TAGS.has(tag)) return `<${tag}${parts.join("")}>`;
+    let inner = "";
+    if (tag === "body" && meta) {
+      const bannerTxt = `脱敏无图快照 · 导出时间 ${meta.exportedAt || "未记录"} · 设备 ${meta.device || "未连接"} · 选中运行 ${meta.selectedRun || "未选中"}（已移除图片、脚本与令牌）`;
+      inner += `<div class="snapshot-export-banner">${escapeHtmlText(scrubTokenText(bannerTxt, secret))}</div>`;
+    }
+    if (tag !== "textarea") {
+      const childRawStyle = inRawStyle || tag === "style";
+      for (const child of Array.from(node.childNodes || [])) {
+        inner += serializeSanitizedNode(child, childRawStyle, meta);
+      }
+    }
+    return `<${tag}${parts.join("")}>${inner}</${tag}>`;
+  }
+  function buildSanitizedSnapshotHtml(doc, meta) {
+    if (!doc || !doc.documentElement) return "";
+    return "<!doctype html>\n" + serializeSanitizedNode(doc.documentElement, false, meta || {});
+  }
+  if ($("p-export-html")) {
+    $("p-export-html").addEventListener("click", () => {
+      const now = new Date();
+      const pad = (v) => String(v).padStart(2, "0");
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const fname = `vpd-console-snapshot-${stamp}.html`;
+      const html = buildSanitizedSnapshotHtml(document, {
+        exportedAt: now.toLocaleString("zh-CN", { hour12: false }),
+        device: $("p-dev") ? $("p-dev").textContent : "未连接",
+        selectedRun: activeRun || "未选中",
+        token: TOKEN,
+      });
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = el("a", { href: url, download: fname });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const btn = $("p-export-html");
+      btn.textContent = "已导出无图快照";
+      if ($("log")) $("log").textContent = "已导出脱敏无图快照：" + fname;
+      setTimeout(() => { btn.textContent = "导出无图快照 (HTML)"; }, 1800);
     });
   }
   if ($("handoffs-filter-pending")) $("handoffs-filter-pending").addEventListener("click", () => setHandoffFilter("pending"));

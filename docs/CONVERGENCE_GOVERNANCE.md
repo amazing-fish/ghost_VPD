@@ -264,6 +264,18 @@
 - **`v0.4.10` 交付内容（`__version__ = "0.4.10"`）**：
   1. **乾崑 `2.0.5.300` 搜索入口适配（`data/apps/qiankun_hm/targets.json` & `states.json`）**：依据 `run-20261228-102845-72ac obs-0033` 真机证据，在 `qk_search_entry`、`qk_spot_input` 精确等值 XPath 中增补 `搜车位号、电梯设为终点`（支持 `@text`、`@description`、`@hint`），并同步加入 `qk_vpd_home.require_any_text`，保留全部跨文案歧义拒绝与禁用文本护栏。
   2. **`device_switch.source` 归因修正（`runner.py` & `commands.py`）**：`run_case` 与 `cmd_console` 改为把原始 `device_spec` / `a.device` 交给 `Workspace.device()`（兼容 `FakeWs`），使未传 `--device` 而回退自 `config.local.json` 时精确记录 `source="config"` 而非 `"cli"`。
+- **工作机真机验收结果（2026-12-28）**：`hdc:2SR0225303002019`（HUAWEI Mate XT 折叠态，唯一在线设备，`device_switch.source="config"`）单轮实测 `TC-QK-250` 通过（`run-20261228-140813-17ce`、`A1–A5` 全过），`v04_qiankun_regression` **`14/14` 全通过**（`suite-20261228-140947-04bd`，787.02s，`not_run=0`，14/14 截图 `ok`，`keep_awake` 已恢复）。
+
+---
+
+## 21. 2026-12-28 `v0.4.11` 控制台易用性与无图脱敏快照导出，及 `v0.5.0` 版本化文案治理
+
+- **`v0.4.11` 交付内容（`__version__ = "0.4.11"`，`vpdtest/console/page.html`）**：
+  1. **一键导出脱敏无图 HTML 快照（`#p-export-html` / `buildSanitizedSnapshotHtml`）**：基于纯递归 DOM-to-HTML5 序列化（零 `innerHTML` / `outerHTML`），剔除 `<script>`、`<noscript>`、`nonce`、`src`、`srcset`、内联事件属性及表单值，把 `<img>` 替换为含 alt 与尺寸的 `.snapshot-img-placeholder`，脱敏 `?token=` 与字面量会话 token，保留 `<style>` 与当前已渲染 DOM 供离线复盘控制台布局。
+  2. **控制台布局与噪声收敛**：`renderRuns` 在「最近 40 条」视图默认隐藏 `kind === "console"` 会话并提供 `#runs-toggle-console` 计数开关（「全部历史」过滤逻辑不变）；`pickDefaultRun` 自动选中最新非控制台测试记录；`#screen-toggle` 支持折叠投屏并收紧 `#screen img` 高度（`min(46vh, 420px)`）；`renderWorkbench` 展示真实标题/结论徽标/运行 ID，移除重复 `.wb-suite-pills` 并按标签页与证据数条件渲染截图区。
+- **`v0.5.0` 版本化 UI 文案校验原则（见 [#433](https://github.com/amazing-fish/ghost_VPD/issues/433)）**：
+  - 将**导航定位**（`targets.json` / `states.json`，结构/ID 优先的多版本兼容回退）与**按版本 UI 文案断言**（`knowledge/items.json` 中带版本范围的 `expected_copy`）解耦。
+  - 已确认版本区间强校验该版本预期文案（回退到旧文案须判 `failed / product`）；未登记的新 APP 版本出现文案变更时报告 `pending`（`version_copy_unconfirmed`）并附差异摘要，待人工按版本确认后再纳入确认区间。
 
 
 
