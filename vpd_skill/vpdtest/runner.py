@@ -99,18 +99,19 @@ def build_case_spec_dict(case: dict) -> dict:
 def _step_triggers_motion(st: dict, app, _seen: Optional[set[str]] = None) -> bool:
     if not isinstance(st, dict):
         return False
-    if st.get("motion_boundary") is True:
+    if st.get("motion_boundary") is True or st.get("side_effect") == "vehicle_motion":
         return True
     action = st.get("action")
-    if action in ("tap", "input"):
-        raw_t = st.get("target")
+    raw_t = st.get("target")
+    if raw_t is not None:
         if isinstance(raw_t, str):
             tgt = (app.targets.get(raw_t) or {})
         elif isinstance(raw_t, dict):
             tgt = raw_t
         else:
             tgt = {}
-        return tgt.get("side_effect") == "vehicle_motion"
+        if tgt.get("side_effect") == "vehicle_motion":
+            return True
     if action == "flow":
         flow_name = st.get("flow")
         if not isinstance(flow_name, str) or not flow_name:

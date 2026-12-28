@@ -9,7 +9,7 @@ from vpdtest import cases as C, verdict
 from vpdtest.case_readiness import readiness
 from vpdtest.invariants import detect_explore_invariants
 from vpdtest.knowledge import KnowledgeStore, applicability
-from vpdtest.runner import run_case
+from vpdtest.runner import _step_triggers_motion, run_case
 from vpdtest.tree import UiTree
 from vpdtest.util import write_json
 from vpdtest.workspace import Workspace
@@ -322,3 +322,11 @@ def test_version_interval_preserves_strict_bounds_and_ui_copy_match_reports_coll
     res = verdict.evaluate_assertion(assertion, steps, lambda _oid: (obs_err, empty_tree), kn, app)
     assert res["result"] == "error"
 
+
+def test_step_triggers_motion_covers_step_side_effect_and_any_target_action():
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    app = ws.app("qiankun_hm")
+    assert _step_triggers_motion({"action": "wait", "side_effect": "vehicle_motion"}, app) is True
+    assert _step_triggers_motion({"action": "long_press", "target": "qk_start"}, app) is True
+    assert _step_triggers_motion({"action": "hold", "target": {"side_effect": "vehicle_motion"}}, app) is True
+    assert _step_triggers_motion({"action": "long_press", "target": "qk_find_along"}, app) is False
