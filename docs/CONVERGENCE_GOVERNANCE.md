@@ -277,5 +277,14 @@
   - 将**导航定位**（`targets.json` / `states.json`，结构/ID 优先的多版本兼容回退）与**按版本 UI 文案断言**（`knowledge/items.json` 中带版本范围的 `expected_copy`）解耦。
   - 已确认版本区间强校验该版本预期文案（回退到旧文案须判 `failed / product`）；未登记的新 APP 版本出现文案变更时报告 `pending`（`version_copy_unconfirmed`）并附差异摘要，待人工按版本确认后再纳入确认区间。
 
+---
+
+## 22. 2026-12-28 `v0.4.12` 基于真实无图快照的控制台体验重整与 `start_event` 修复
+
+- **`v0.4.12` 交付内容（`__version__ = "0.4.12"`）**：
+  1. **修复单用例标题与进度丢失（`console/progress.py`）**：`_Scan` 新增 `start_event` 记录首个 `run_start` / `suite_start` / `explore_start` / `console_start` / `session_open` 事件，解决 `device_auto_switched` 占首行导致 `sc.head` 丢失用例名与进度条的问题。
+  2. **套件发现列去重与实读回填（`report_model.py`）**：`build_suite_model` 按顺序对 `findings` 去重；对通过且无发现的用例依次回填实测读数（最多 3 条）或 `X/Y 项断言通过`。
+  3. **控制台 6 项真实快照体验修复（`console/page.html`）**：套件视图精简为 `总览与用例表` / `关键点截图 (N)` / `事件尾行` 3 个标签并移除空标签；用例表按需隐藏空 `归因` 列并支持行内展开「目标 / 读数 / 断言 / 截图」；`local_retention_notice` 下沉为底部 `.wb-footnote` 提示；`收起投屏` 时 `.left-rail.screen-collapsed .runs` 自动拉高铺满左栏；`fmtMs` / `fmtKeepAwake` 转为中文可读时长与保活文案、运行卡片隐藏冗余 `已结束 · 历史记录` 徽标、截图卡清理重复状态后缀与 `页面：unknown` / `整屏：有` 噪声；顶部交接横幅新增 `#handoff-banner-ack` 一键归档全部。
+
 
 
