@@ -519,10 +519,6 @@ def detect_explore_invariants(
         seen_obs[obs_id] = info
         obs_timeline.append(info)
 
-    for st_name, st_info in (exp.get("states") or {}).items():
-        if isinstance(st_info, dict) and st_info.get("obs"):
-            record_obs(st_info.get("obs"), fallback_state=st_name)
-
     for trn in exp.get("transitions") or []:
         if not isinstance(trn, dict):
             continue
@@ -537,6 +533,18 @@ def detect_explore_invariants(
                 "obs_after": obs_after,
                 "trigger_label": trigger_label,
             })
+
+    for st_name, st_info in (exp.get("states") or {}).items():
+        if isinstance(st_info, dict) and st_info.get("obs"):
+            record_obs(st_info.get("obs"), fallback_state=st_name)
+
+    def _obs_sort_key(indexed: tuple[int, dict[str, Any]]) -> tuple[int, int, int]:
+        idx, entry = indexed
+        oid = str(entry.get("obs_id") or "")
+        m = re.fullmatch(r"obs-(\d+)", oid)
+        return (0, int(m.group(1)), idx) if m else (1, 0, idx)
+
+    obs_timeline = [entry for _, entry in sorted(enumerate(obs_timeline), key=_obs_sort_key)]
 
     return _detect_from_transitions_and_timeline(
         transitions=transitions,

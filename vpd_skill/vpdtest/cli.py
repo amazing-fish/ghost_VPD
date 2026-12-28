@@ -175,6 +175,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="测试结束时不恢复熄屏时间覆盖（保留至自动超时）")
     r.add_argument("--propose", action="store_true",
                    help="运行完成后将定位/等待经验候选写入 runs/.experience-candidates/（默认关闭，不污染 data/experience/）")
+    r.add_argument("--dry-run-before-motion", action="store_true",
+                   help="免运动演练：执行完所有非控车前置与算路步骤后，在首个 vehicle_motion 步骤前自动安全止步，不触发控车")
     r.add_argument("--fail-on", nargs="*", default=[], choices=["failed", "error", "blocked", "pending", "not_applicable"])
 
     s = sub.add_parser("suite", help="执行用例集并产出双态汇总报告（MD+HTML）")

@@ -657,7 +657,8 @@ def cmd_run(ws: Workspace, a) -> dict:
                    propose=bool(getattr(a, "propose", False)), authorize=a.authorize,
                    supervisor=a.supervisor, runtime_values=runtime_values,
                    keep_awake_min=getattr(a, "keep_awake", None),
-                   restore_screen_off=bool(getattr(a, "restore_keep_awake", True)))
+                   restore_screen_off=bool(getattr(a, "restore_keep_awake", True)),
+                   dry_run_before_motion=bool(getattr(a, "dry_run_before_motion", False)))
     if a.record_replay:
         case_mod.record_replay(ws, a.case, run)
     return _run_brief(run)

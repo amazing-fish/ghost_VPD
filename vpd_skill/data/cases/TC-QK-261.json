@@ -1,0 +1,243 @@
+{
+  "id": "TC-QK-261",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "控车前置准备：暂停、退后台拉回、继续与退出（参数化 vin_tail）",
+  "goal": "参数化选车进入 VPD 首页并算路后，在有人监护授权下验证暂停、退后台拉回、继续与主动退出流程；支持 --dry-run-before-motion 在首个控车步骤前安全止步演练",
+  "purpose": "将原 TC-QK-103 拆解为独立的参数化控车中断恢复草稿，覆盖 10 月基线 OCT-CC-02（主动暂停）、OCT-CC-03（主动继续）、OCT-CC-04（主动退出）与 OCT-CC-20（切后台显示）。",
+  "preconditions": [
+    "乾崑 APP 已登录且绑定测试车辆支持 VPD、处于白名单支持园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号，前置由 vpd_ready 完成进入 VPD 首页",
+    "执行真实控车时须有在场监护人（--supervisor）且场地安全；免运动演练传 --dry-run-before-motion"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection",
+    "route_planning",
+    "vehicle_motion"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "safety": {
+    "safe_stop": [
+      {
+        "action": "tap",
+        "target": "qk_pause",
+        "expect_state": "qk_paused",
+        "timeout_s": 8
+      },
+      {
+        "action": "tap",
+        "target": "qk_quit",
+        "expect_state": "qk_vpd_home",
+        "timeout_s": 10
+      }
+    ],
+    "max_motion_s": 240,
+    "stopped_states": [
+      "qk_paused",
+      "qk_parked",
+      "qk_vpd_home",
+      "qk_route_result"
+    ],
+    "moving_states": [
+      "qk_moving"
+    ]
+  },
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认处于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "flow",
+      "flow": "plan_default_spot",
+      "params": {},
+      "desc": "执行免运动默认车位算路"
+    },
+    {
+      "id": "S3",
+      "action": "tap",
+      "target": "qk_start",
+      "require_enabled": true,
+      "retry": 0,
+      "expect_state": "@in_app",
+      "expect_text": "^确定$",
+      "timeout_s": 8,
+      "desc": "点击「开始」前确认可用；--dry-run-before-motion 在本步前安全止步"
+    },
+    {
+      "id": "S4",
+      "action": "tap",
+      "target": "qk_start_confirm",
+      "retry": 0,
+      "expect_state": "qk_moving",
+      "timeout_s": 30,
+      "desc": "确认激活进入运动中",
+      "oracle_refs": [
+        "K-QK-005"
+      ]
+    },
+    {
+      "id": "S5",
+      "action": "tap",
+      "target": "qk_pause",
+      "expect_state": "qk_paused",
+      "timeout_s": 8,
+      "desc": "主动点击「暂停」进入已暂停态",
+      "oracle_refs": [
+        "K-QK-007"
+      ]
+    },
+    {
+      "id": "S6",
+      "action": "home",
+      "expect_state": "out_of_app",
+      "desc": "暂停态切到后台"
+    },
+    {
+      "id": "S7",
+      "action": "wait",
+      "duration_s": 5,
+      "expect_state": "out_of_app",
+      "desc": "后台停留 5 秒"
+    },
+    {
+      "id": "S8",
+      "action": "resume",
+      "expect_state": "@in_app",
+      "timeout_s": 15,
+      "desc": "拉回前台观察当前车辆状态"
+    },
+    {
+      "id": "S9",
+      "action": "tap",
+      "target": "qk_continue",
+      "skip_if_absent": "^继续$",
+      "retry": 0,
+      "expect_state": "qk_moving",
+      "timeout_s": 15,
+      "desc": "若仍为暂停态则点击「继续」"
+    },
+    {
+      "id": "S10",
+      "action": "tap",
+      "target": "qk_pause",
+      "expect_state": "qk_paused",
+      "timeout_s": 8,
+      "desc": "再次点击「暂停」以便安全退出",
+      "oracle_refs": [
+        "K-QK-007"
+      ]
+    },
+    {
+      "id": "S11",
+      "action": "tap",
+      "target": "qk_quit",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 10,
+      "desc": "主动点击「退出」回到 VPD 首页"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S4",
+      "type": "state_seen",
+      "state": "qk_moving",
+      "desc": "确认激活后进入运动中",
+      "oracle_refs": [
+        "K-QK-005"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S5",
+      "type": "state_seen",
+      "state": "qk_paused",
+      "desc": "暂停后进入已暂停状态",
+      "oracle_refs": [
+        "K-QK-007"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S11",
+      "type": "state_is",
+      "state": "qk_vpd_home",
+      "desc": "退出后回到 VPD 首页",
+      "oracle_refs": [
+        "K-QK-013"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出泊车页面"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-005",
+      "use": "确认激活后出现「暂停」即进入运动中状态",
+      "applicability": "applies",
+      "rationale": "对齐原 TC-QK-103 激活成功判据。",
+      "steps": [
+        "S4"
+      ]
+    },
+    {
+      "id": "K-QK-007",
+      "use": "点击「暂停」后出现「继续」「退出」",
+      "applicability": "applies",
+      "rationale": "验证主动暂停与安全退出前态。",
+      "steps": [
+        "S5",
+        "S10"
+      ]
+    },
+    {
+      "id": "K-QK-013",
+      "use": "退出任务后回到健康的 VPD 首页",
+      "applicability": "applies",
+      "rationale": "验证主动退出闭环回到首页。",
+      "steps": [
+        "S11"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-CC-02 / OCT-CC-03 / OCT-CC-04 / OCT-CC-20"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-28T00:00:00Z",
+      "to": "draft",
+      "why": "v0.5.0 Sprint 1 PR-2 (#437)：拆分参数化控车暂停/后台/继续/退出草稿（支持 --dry-run-before-motion）"
+    }
+  ]
+}

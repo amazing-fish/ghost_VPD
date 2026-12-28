@@ -4054,6 +4054,61 @@
       "confirm_basis": "维护者 2026-12-24 批量签字确认；HOP-AL00 (qiankun_hm 2.0.5.200) 真机实测 run-20261224-172553-a689 (TC-QK-254) 全步通过、2/2 断言观测成立"
     },
     {
+      "id": "K-QK-COPY-001",
+      "kind": "ui_copy",
+      "subject": "qiankun_hm.vpd_home.search_placeholder",
+      "statement": "乾崑 2.0.5.300 之前版本 VPD 首页搜索栏占位文案为「搜索车位号设为目的地」或「搜索车位号设为起点」。",
+      "expected": {
+        "any": [
+          "搜索车位号设为目的地",
+          "搜索车位号设为起点"
+        ]
+      },
+      "applies_to": {
+        "app": "qiankun_hm",
+        "app_version": "<2.0.5.300"
+      },
+      "source": {
+        "type": "observation",
+        "ref": "Issue #433：1.0.26.100 / 2.0.5.200 真机首页搜索框占位文案记录（待人工按版本签字确认）"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "unconfirmed",
+          "why": "v0.5.0 Sprint 1 PR-2 (#433) 预置版本化 UI 文案条目，待维护者按版本签字确认"
+        }
+      ]
+    },
+    {
+      "id": "K-QK-COPY-002",
+      "kind": "ui_copy",
+      "subject": "qiankun_hm.vpd_home.search_placeholder",
+      "statement": "乾崑 2.0.5.300 及以上版本 VPD 首页搜索栏占位文案为「搜车位号、电梯设为终点」。",
+      "expected": {
+        "exact": "搜车位号、电梯设为终点"
+      },
+      "applies_to": {
+        "app": "qiankun_hm",
+        "app_version": ">=2.0.5.300"
+      },
+      "source": {
+        "type": "observation",
+        "ref": "Issue #433：2026-12-28 qiankun_hm 2.0.5.300 真机 run-20261228-102845-72ac obs-0033（待人工按版本签字确认）"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "unconfirmed",
+          "why": "v0.5.0 Sprint 1 PR-2 (#433) 预置版本化 UI 文案条目，待维护者按版本签字确认"
+        }
+      ]
+    },
+    {
       "id": "K-QK-FAV-001",
       "kind": "product_rule",
       "subject": "qiankun_hm.vpd.favorite_info_panel",
