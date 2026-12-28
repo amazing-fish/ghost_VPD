@@ -82,6 +82,58 @@ assert.equal(pickDefaultRun([{ run_id: '' }, { run_id: 'run-valid', kind: 'run' 
     )
 
 
+def test_runs_loaded_does_not_lock_auto_select_on_hidden_console_session():
+    page = Path(server.PAGE).read_text(encoding="utf-8")
+    start = page.index("  function pickDefaultRun(runs)")
+    end = page.index("  async function wbPost(")
+    src = page[start:end]
+    _run_node(
+        r"""
+const assert = require('node:assert/strict');
+let activeRun = null;
+const listeners = {};
+const loaded = [];
+const clicked = [];
+let visibleIds = [];
+const window = { addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); } };
+const CSS = { escape: v => v };
+const $ = (id) => id === 'runs' ? {
+  querySelector: (sel) => {
+    const m = /^\[data-id="(.+)"\]$/.exec(sel);
+    if (!m || !visibleIds.includes(m[1])) return null;
+    return { click: () => clicked.push(m[1]) };
+  }
+} : null;
+const loadView = (id) => { loaded.push(id); activeRun = id; };
+"""
+        + src
+        + r"""
+const emit = (runs) => listeners['vpd:runs-loaded'].forEach(fn => fn({ detail: { runs } }));
+
+// Console-only poll while hidden in DOM: must NOT load or consume autoSelectedOnce.
+visibleIds = [];
+emit([{ run_id: 'console-1', kind: 'console' }]);
+assert.equal(autoSelectedOnce, false);
+assert.deepEqual(clicked, []);
+assert.deepEqual(loaded, []);
+
+// Next poll delivers a real suite run (button visible): auto-selects it cleanly.
+visibleIds = ['suite-2'];
+emit([{ run_id: 'console-1', kind: 'console' }, { run_id: 'suite-2', kind: 'suite' }]);
+assert.equal(autoSelectedOnce, true);
+assert.deepEqual(clicked, ['suite-2']);
+assert.deepEqual(loaded, []);
+
+// Reset and verify non-console fallback still selects when button isn't rendered.
+autoSelectedOnce = false;
+visibleIds = [];
+emit([{ run_id: 'run-3', kind: 'run' }]);
+assert.equal(autoSelectedOnce, true);
+assert.deepEqual(loaded, ['run-3']);
+"""
+    )
+
+
 def test_recent_runs_hides_console_noise_by_default_and_preserves_history():
     page = Path(server.PAGE).read_text(encoding="utf-8")
     constants = page[page.index("  const STATE ="):page.index("  const reduceMotion")]

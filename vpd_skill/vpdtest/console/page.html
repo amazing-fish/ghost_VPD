@@ -1185,12 +1185,16 @@ main { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr)
       const runs = ev && ev.detail && Array.isArray(ev.detail.runs) ? ev.detail.runs : [];
       const chosen = pickDefaultRun(runs);
       if (!chosen) return;
-      autoSelectedOnce = true;
       const firstId = chosen.run_id;
       const esc = (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(firstId) : firstId;
       const btn = $("runs") && $("runs").querySelector(`[data-id="${esc}"]`);
-      if (btn && typeof btn.click === "function") btn.click();
-      else loadView(firstId, "delta");
+      if (btn && typeof btn.click === "function") {
+        autoSelectedOnce = true;
+        btn.click();
+      } else if (chosen.kind !== "console") {
+        autoSelectedOnce = true;
+        loadView(firstId, "delta");
+      }
     });
   }
 
