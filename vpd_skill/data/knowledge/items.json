@@ -869,6 +869,114 @@
       ]
     },
     {
+      "id": "K-GEN-002",
+      "kind": "generic_invariant",
+      "subject": "generic.cross_page_data_consistency",
+      "statement": "同账户、同设备、同入口链路上，父页已展示非空集合数据时，点击进入对应子页不得展示与父页直接矛盾的空态文案（如「暂无收藏」「暂无数据」）。",
+      "expected": "cross_page_data_consistent",
+      "applies_to": {
+        "app": "*"
+      },
+      "source": {
+        "type": "reviewer",
+        "ref": "2026-12-28 维护者明确签字确认（v0.5.0 Sprint 1 / #436）"
+      },
+      "status": "confirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "confirmed_by": "amazing-fish",
+      "confirmed_at": "2026-12-28T00:00:00Z",
+      "confirm_basis": "维护者 2026-12-28 明确签字确认通用跨页数据一致性不变量（D2=A）。",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "维护者 2026-12-28 明确签字确认通用跨页数据一致性不变量（D2=A）。"
+        }
+      ]
+    },
+    {
+      "id": "K-GEN-003",
+      "kind": "generic_invariant",
+      "subject": "generic.no_false_empty_state_during_loading",
+      "statement": "页面数据尚未加载完成时应展示加载态或骨架屏，不得先渲染「暂无收藏/暂无数据」等空态随后才加载出真实列表数据。",
+      "expected": "no_false_empty_state_during_loading",
+      "applies_to": {
+        "app": "*"
+      },
+      "source": {
+        "type": "reviewer",
+        "ref": "2026-12-28 维护者明确签字确认（v0.5.0 Sprint 1 / #436）"
+      },
+      "status": "confirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "confirmed_by": "amazing-fish",
+      "confirmed_at": "2026-12-28T00:00:00Z",
+      "confirm_basis": "维护者 2026-12-28 明确签字确认通用冷启防伪空态不变量（D2=A）。",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "维护者 2026-12-28 明确签字确认通用冷启防伪空态不变量（D2=A）。"
+        }
+      ]
+    },
+    {
+      "id": "K-GEN-004",
+      "kind": "generic_invariant",
+      "subject": "generic.interactive_entry_semantic_response",
+      "statement": "页面上可见且可点击（未置灰）的明确交互入口点击后应产生符合其语义的页面响应，不得长期静默无响应或退化为无关页面。",
+      "expected": "interactive_entry_responds_semantically",
+      "applies_to": {
+        "app": "*"
+      },
+      "source": {
+        "type": "reviewer",
+        "ref": "2026-12-28 维护者明确签字确认（v0.5.0 Sprint 1 / #436）"
+      },
+      "status": "confirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "confirmed_by": "amazing-fish",
+      "confirmed_at": "2026-12-28T00:00:00Z",
+      "confirm_basis": "维护者 2026-12-28 明确签字确认通用交互入口语义响应不变量（D2=A）。",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "维护者 2026-12-28 明确签字确认通用交互入口语义响应不变量（D2=A）。"
+        }
+      ]
+    },
+    {
+      "id": "K-GEN-005",
+      "kind": "generic_invariant",
+      "subject": "generic.no_persistent_ui_error_alerts_online",
+      "statement": "非断网/非故障注入的正常联网业务执行中，页面不应出现持久错误提示或数据加载失败横幅。",
+      "expected": "no_persistent_ui_alerts_online",
+      "applies_to": {
+        "app": "*"
+      },
+      "source": {
+        "type": "reviewer",
+        "ref": "2026-12-28 维护者明确签字确认（v0.5.0 Sprint 1 / #436）"
+      },
+      "status": "confirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "confirmed_by": "amazing-fish",
+      "confirmed_at": "2026-12-28T00:00:00Z",
+      "confirm_basis": "维护者 2026-12-28 明确签字确认正常联网无持久错误提示不变量（D2=A）。",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "维护者 2026-12-28 明确签字确认正常联网无持久错误提示不变量（D2=A）。"
+        }
+      ]
+    },
+    {
       "id": "K-IC-001",
       "kind": "product_rule",
       "subject": "vpd_intercom.speed_admission_hangup",
@@ -3976,6 +4084,38 @@
       "confirmed_by": "amazing-fish",
       "confirmed_at": "2026-12-25T07:11:21Z",
       "confirm_basis": "维护者 2026-12-25 明确签字确认 K-QK-FAV-001（真机人工复核确认「1号停车点」点击冒号无法选中并退化为未收藏面板属于产品缺陷，其余正常收藏点均带「编辑」入口）。"
+    },
+    {
+      "id": "K-QK-FAV-002",
+      "kind": "product_rule",
+      "subject": "qiankun_hm.vpd.favorites_cold_start_loading",
+      "statement": "当当前账号存在已收藏车位/路点时，冷启动进入 VPD 首页后首次点击「收藏夹」进入收藏夹二级页，不得展示「暂无收藏」空态，应展示加载态并正常呈现已收藏列表。",
+      "expected": {
+        "must_not_show_empty_state_when_favorites_exist": true,
+        "forbid_text": [
+          "暂无收藏"
+        ]
+      },
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "reviewer",
+        "ref": "2026-12-28 维护者明确签字确认（session-qk-fav-ro-s00133 实测冷启首次进收藏夹必现「暂无收藏」而非加载态，后续加载成功；#436）"
+      },
+      "status": "confirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "confirmed_by": "amazing-fish",
+      "confirmed_at": "2026-12-28T00:00:00Z",
+      "confirm_basis": "维护者 2026-12-28 明确签字确认冷启首次进收藏夹展示「暂无收藏」为产品缺陷（D2=A）。",
+      "history": [
+        {
+          "ts": "2026-12-28T00:00:00Z",
+          "to": "confirmed",
+          "by": "amazing-fish",
+          "basis": "维护者 2026-12-28 明确签字确认冷启首次进收藏夹展示「暂无收藏」为产品缺陷（D2=A）。"
+        }
+      ]
     }
   ]
 }

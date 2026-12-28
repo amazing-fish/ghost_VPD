@@ -1285,7 +1285,7 @@ def cmd_case(ws: Workspace, a) -> dict:
             raise FileExistsError(f"用例 {a.new_id} 已存在")
         # 读会话记录要持会话锁：会话进行中生成用例不能读到写了一半的记录（与 observe/act 同一互斥）
         with session_lock(sdir):
-            case = from_session(sdir, a.new_id, ws.app(a.app), a.goal, a.drop, a.title)
+            case = from_session(sdir, a.new_id, ws.app(a.app), a.goal, a.drop, a.title, knowledge=kn)
         write_json(ws.case_path(a.new_id), case, exclusive=True)
         src = case["sources"][0]
         return {"case": a.new_id, "path": str(ws.case_path(a.new_id)), "steps": len(case["steps"]),
@@ -1315,18 +1315,26 @@ def cmd_session(ws: Workspace, a) -> dict:
         raise FileNotFoundError(f"没有会话 {sdir}")
     tr = trail(sdir)
     base = summarize(tr)
-    ev = collect_session_evidence(tr, sdir)
+    facts = next((it.get("facts") for it in tr.get("items") or [] if it.get("kind") == "facts" and isinstance(it.get("facts"), dict)), None)
+    if facts is None and isinstance(base.get("identity"), dict):
+        facts = {"app": base["identity"].get("app")}
+    kn = KnowledgeStore(ws.root, facts=facts).snapshot()
+    goal = getattr(a, "goal", None)
+    ev = collect_session_evidence(tr, sdir, knowledge=kn, goal=goal or "")
     out = {
         **base,
         "verdict": ev["verdict"],
         "label": ev["label"],
+        "product_verdict": ev["product_verdict"],
+        "product_failed": ev["product_failed"],
+        "attribution": ev["attribution"],
         "counts": ev["counts"],
         "trail": ev["trail"],
         "ui_alerts": ev["ui_alerts"],
+        "invariant_violations": ev["invariant_violations"],
         "verdict_evidence": ev["verdict_evidence"],
         "metrics": ev["metrics"],
     }
-    goal = getattr(a, "goal", None)
     if goal:
         out["goal"] = goal
     # 截断尾行会话保持只读核验，避免破坏现场；健康会话默认产出双态探索报告

@@ -286,5 +286,16 @@
   2. **套件发现列去重与实读回填（`report_model.py`）**：`build_suite_model` 按顺序对 `findings` 去重；对通过且无发现的用例依次回填实测读数（最多 3 条）或 `X/Y 项断言通过`。
   3. **控制台 6 项真实快照体验修复（`console/page.html`）**：套件视图精简为 `总览与用例表` / `关键点截图 (N)` / `事件尾行` 3 个标签并移除空标签；用例表按需隐藏空 `归因` 列并支持行内展开「目标 / 读数 / 断言 / 截图」；`local_retention_notice` 下沉为底部 `.wb-footnote` 提示；`收起投屏` 时 `.left-rail.screen-collapsed .runs` 自动拉高铺满左栏；`fmtMs` / `fmtKeepAwake` 转为中文可读时长与保活文案、运行卡片隐藏冗余 `已结束 · 历史记录` 徽标、截图卡清理重复状态后缀与 `页面：unknown` / `整屏：有` 噪声；顶部交接横幅新增 `#handoff-banner-ack` 一键归档全部。
 
+---
 
+## 23. 2026-12-28 `v0.5.0` Sprint 1 基线定标：通用不变量判失败、收藏夹冷启回归与 OneBox 双口径覆盖
 
+- **关联追踪单**：[`#436`](https://github.com/amazing-fish/ghost_VPD/issues/436)（通用不变量 `K-GEN-002~005`、`K-QK-FAV-002` 与 `TC-QK-259`）、[`#437`](https://github.com/amazing-fish/ghost_VPD/issues/437)（OneBox 150 行双口径覆盖盘点、`30–40/150` 分波扩面与控车前置准备）。
+- **已获维护者明确签字确认（2026-12-28）**：
+  - 通用质量不变量（`generic_invariant`, `app: "*"`）：`K-GEN-002`（跨页数据一致性）、`K-GEN-003`（冷启防伪空态 / 加载态缺失）、`K-GEN-004`（可见可点交互入口语义响应）、`K-GEN-005`（正常联网无持久 `ui_alerts`）；
+  - 产品规则（`product_rule`, `app: "qiankun_hm"`）：`K-QK-FAV-002`（账号存在已收藏项时，冷启动首次进入「收藏夹」不得显示「暂无收藏」）。
+- **OneBox 10 月原表双口径基线（`case readiness` → `summary.onebox_baseline_coverage`）**：
+  - 当前已批准业务回归 `20` 例对应 **去重 `19 / 150` 行（`L0 11 / 59`）**；`summary.business_regression` 既有契约键保持零改动。
+  - `v0.5.0` 目标：分三波（Wave V5-1 / V5-2 / V5-3）推至 **`30–40 / 150`（`L0 25–28 / 59`）**，同步完成巡航控车免运动前置准备（`#437`）与版本化文案断言解耦（`#433`）。
+  - 本轮新增 `TC-QK-259`（`draft`，映射 `OCT-UI-37`），业务资产总计 `33`、`requested = 53`、`approved_regression = 20`。
+- **结构熵棘轮约束**：新增纯模块 `vpd_skill/vpdtest/invariants.py`（零 SCC、零函数内延迟导入、零 `app_id` / `screen_id` 硬编码字面量），持续保持 `SCC = 0`、`deferred_imports_internal ≤ 43`、`app_id_literal_lines ≤ 20`、`screen_id_literal_lines = 0`、`dead_config_keys = 0`。

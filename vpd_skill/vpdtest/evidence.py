@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import stat
 from typing import Optional
 
+from .invariants import detect_session_invariants
 from .observe import observation_number
 from .util import read_json, read_jsonl
 
@@ -398,22 +399,46 @@ def collect_run_metrics(
 
 
 def classify_explore_verdict(exp: dict) -> dict:
-    """Map exploration exit reason and anomalies into unified four-state verdict."""
+    """Map exploration exit reason, anomalies, and invariant violations into unified four-state verdict."""
     reason = ((exp.get("exit") or {}).get("reason")) or "unknown"
     anomalies = exp.get("anomalies") or []
+    violations = [v for v in (exp.get("invariant_violations") or []) if isinstance(v, dict)]
+    confirmed_fails = [v for v in violations if v.get("severity") == "failed"]
+    pending_viols = [v for v in violations if v.get("severity") == "pending"]
+    product_verdict = None
+    attribution = None
+    if confirmed_fails:
+        product_verdict, attribution = "failed", "product"
+    elif anomalies:
+        product_verdict = "failed"
+    elif pending_viols:
+        product_verdict, attribution = "pending", "requirement_unclear"
     if reason in ("preflight_blocked", "human_handoff", "reset_failed"):
         v, label = "blocked", "阻塞"
     elif reason in ("tool_error", "error"):
         v, label = "error", "执行错误"
+    elif confirmed_fails:
+        v, label = "failed", "失败（违反已确认产品不变量）"
     elif anomalies:
         v, label = "failed", "失败（发现异常候选）"
+    elif pending_viols:
+        v, label = "pending", "待确认（发现未确认不变量异常）"
     else:
         v, label = "passed", "通过（探索完成）"
-    return {"verdict": v, "label": label, "exit_reason": reason, "anomaly_count": len(anomalies)}
+    return {
+        "verdict": v,
+        "label": label,
+        "exit_reason": reason,
+        "anomaly_count": len(anomalies),
+        "invariant_violation_count": len(violations),
+        "product_verdict": product_verdict,
+        "product_failed": product_verdict == "failed",
+        "attribution": attribution,
+    }
 
 
 def collect_explore_verdict_evidence(exp: dict, run_dir: Path) -> list[dict]:
-    """Collect conclusive screenshots for exploration (preflight block, handoff, anomalies, unknown states, transitions)."""
+    """Collect conclusive screenshots for exploration (preflight block, handoff, anomalies, invariants, unknown states, transitions)."""
     run_dir = Path(run_dir)
     vinfo = exp.get("verdict") if isinstance(exp.get("verdict"), dict) else classify_explore_verdict(exp)
     vkind = vinfo.get("verdict") or "passed"
@@ -450,6 +475,11 @@ def collect_explore_verdict_evidence(exp: dict, run_dir: Path) -> list[dict]:
     if ex.get("final_obs"):
         add(f"exit:{ex.get('reason', 'exit')}", vkind, ex["final_obs"], exp.get("action_required") or ex.get("reason"))
 
+    for idx, v in enumerate(exp.get("invariant_violations") or [], 1):
+        if isinstance(v, dict):
+            add(f"invariant:{v.get('rule_id')}:{idx}", v.get("severity") or "failed",
+                v.get("obs_after") or v.get("obs_before"), v.get("summary"))
+
     for idx, a in enumerate(exp.get("anomaly_records") or [], 1):
         add(f"anomaly:{idx}", "failed", a.get("obs"), a.get("message"))
 
@@ -479,14 +509,22 @@ def collect_explore_verdict_evidence(exp: dict, run_dir: Path) -> list[dict]:
     return entries
 
 
-def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
-    """Build four-state counts, enriched trail with screenshot metadata, and conclusive verdict_evidence for a session."""
+def collect_session_evidence(
+    tr: dict,
+    session_dir: Path,
+    *,
+    knowledge=None,
+    goal: str = "",
+) -> dict:
+    """Build four-state counts, enriched trail, invariant violations, and conclusive verdict_evidence for a session."""
     session_dir = Path(session_dir)
     counts = {"passed": 0, "failed": 0, "blocked": 0, "error": 0, "pending": 0, "observe": 0}
     enriched_trail: list[dict] = []
     verdict_evidence: list[dict] = []
     seen_ev: set[tuple[str, str]] = set()
     ui_alerts: list[dict] = []
+    violations = detect_session_invariants(tr, session_dir, knowledge=knowledge, goal=goal)
+    kgen005_obs = {v.get("obs_after") for v in violations if v.get("rule_id") == "K-GEN-005"}
 
     def add_ev(role: str, result: str, obs_id: Optional[str], reason: Optional[str] = None,
                *, preloaded_meta: Optional[dict] = None) -> None:
@@ -515,10 +553,11 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
         kind = it.get("kind")
         if kind == "observe":
             counts["observe"] += 1
-            meta = read_obs_meta(session_dir, it.get("obs"))
+            oid = it.get("obs")
+            meta = read_obs_meta(session_dir, oid)
             enriched_trail.append({
                 "kind": "observe",
-                "obs": it.get("obs"),
+                "obs": oid,
                 "label": it.get("label"),
                 "state": it.get("state"),
                 "ts": it.get("ts"),
@@ -526,9 +565,10 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
                 "screenshot_status": meta.get("screenshot_status") if meta else "unavailable",
             })
             if meta and meta.get("ui_alerts"):
-                ui_alerts.append({"obs": it.get("obs"), "ts": meta.get("ts"), "texts": meta["ui_alerts"],
+                ui_alerts.append({"obs": oid, "ts": meta.get("ts"), "texts": meta["ui_alerts"],
                                   "screenshot": meta.get("screenshot")})
-                add_ev(f"ui_alert:{it.get('obs')}", "failed", it.get("obs"), "；".join(meta["ui_alerts"])[:120])
+                if oid not in kgen005_obs:
+                    add_ev(f"ui_alert:{oid}", "failed", oid, "；".join(meta["ui_alerts"])[:120])
         elif kind in ("act", "rejected", "error", "incomplete"):
             req = it.get("request") or {}
             outcome = it.get("outcome")
@@ -571,12 +611,39 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
                 fallback_status = outcome if outcome is not None else kind
                 add_ev(f"step:{it.get('step_id') or it.get('seq')}", bucket, primary_obs, row["reason"] or f"{req.get('action')} -> {fallback_status}")
 
+    for v in violations:
+        if v.get("severity") == "failed":
+            counts["failed"] += 1
+        else:
+            counts["pending"] += 1
+        add_ev(
+            f"invariant:{v['rule_id']}:{v.get('obs_after') or 'session'}",
+            v["severity"],
+            v.get("obs_after") or v.get("obs_before"),
+            v["summary"],
+        )
+
+    has_confirmed_inv_fail = any(v.get("severity") == "failed" for v in violations)
+    has_pending_inv = any(v.get("severity") == "pending" for v in violations)
+    if has_confirmed_inv_fail:
+        product_verdict, attribution = "failed", "product"
+    elif counts["failed"]:
+        product_verdict, attribution = "failed", None
+    elif has_pending_inv:
+        product_verdict, attribution = "pending", "requirement_unclear"
+    else:
+        product_verdict, attribution = None, None
+
     if counts["error"]:
         overall = ("error", "执行错误")
+    elif has_confirmed_inv_fail:
+        overall = ("failed", "失败（违反已确认产品不变量）")
     elif counts["failed"]:
         overall = ("failed", "失败（含异常候选）")
     elif counts["blocked"]:
         overall = ("blocked", "阻塞（含受阻/未完成动作）")
+    elif has_pending_inv:
+        overall = ("pending", "待确认（发现未确认不变量异常）")
     elif counts["passed"] or counts["observe"]:
         overall = ("passed", "通过（会话正常）")
     else:
@@ -623,9 +690,13 @@ def collect_session_evidence(tr: dict, session_dir: Path) -> dict:
     return {
         "verdict": overall[0],
         "label": overall[1],
+        "product_verdict": product_verdict,
+        "product_failed": product_verdict == "failed",
+        "attribution": attribution,
         "counts": counts,
         "trail": enriched_trail,
         "ui_alerts": ui_alerts,
+        "invariant_violations": violations,
         "verdict_evidence": verdict_evidence,
         "metrics": metrics,
     }
