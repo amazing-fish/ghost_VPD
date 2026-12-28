@@ -24,7 +24,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
 
     out = readiness(ws)
     summary = out["summary"]
-    assert summary["requested"] == 52
+    assert summary["requested"] == 53
     assert summary["analysis_errors"] == 0
     assert summary["inspection_errors"] == 0
     assert summary["review"]["approved"] == 11
@@ -40,7 +40,7 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
     assert by_role["capability_precondition"]["business_coverage"] is False
     assert by_role["capability_precondition"]["approved_regression"] == 0
 
-    assert by_role["business_vpd_core"]["total"] == 22
+    assert by_role["business_vpd_core"]["total"] == 23
     assert by_role["business_vpd_core"]["business_coverage"] is True
     assert by_role["business_vpd_core"]["approved_regression"] == 11
 
@@ -49,9 +49,17 @@ def test_production_case_roles_cover_all_cases_and_preserve_honest_counts():
     assert by_role["business_k89_map"]["approved_regression"] == 9
 
     assert summary["business_regression"] == {
-        "total_business_cases": 32,
+        "total_business_cases": 33,
         "approved_regression": 20,
     }
+    ob = summary["onebox_baseline_coverage"]
+    assert ob["available"] is True
+    assert ob["baseline_id"] == "onebox-10month-20261027"
+    assert ob["total_rows"] == 150
+    assert ob["total_l0_rows"] == 59
+    assert ob["covered_rows"] == 19
+    assert ob["covered_l0_rows"] == 11
+    assert "OCT-UI-37" in ob["draft_only_ref_ids"]
 
 
 def test_readiness_cli_role_filter_and_suites_match_existing_cases():
@@ -59,7 +67,7 @@ def test_readiness_cli_role_filter_and_suites_match_existing_cases():
     res = cmd_case(ws, build_parser().parse_args(["case", "readiness", "--role", "business_vpd_core"]))
     assert res["scope"]["selection"] == "role_filter"
     assert res["scope"]["role"] == "business_vpd_core"
-    assert res["summary"]["requested"] == 22
+    assert res["summary"]["requested"] == 23
     assert all(r["asset_role"] == "business_vpd_core" for r in res["results"])
     assert any(r["case"] == "TC-QK-230-SPOT-NAME" and r.get("baseline_refs") == ["OCT-RT-02"] for r in res["results"])
 

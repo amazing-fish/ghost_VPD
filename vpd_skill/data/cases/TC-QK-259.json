@@ -1,0 +1,187 @@
+{
+  "id": "TC-QK-259",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "冷启动首次进入收藏夹页不得显示伪空态（OCT-UI-37 / K-QK-FAV-002）",
+  "goal": "账号存在已收藏车位/路点时，冷启动进入 VPD 首页后首次点击「收藏夹」进入收藏夹二级页，不得出现「暂无收藏」伪空态，并停留复采区分短暂闪烁与持续空态",
+  "purpose": "固化 2026-12-28 实测发现的乾崑冷启动收藏夹伪空态产品缺陷（#436），对齐已确认产品规则 K-QK-FAV-002 及通用不变量 K-GEN-002 / K-GEN-003，参数化 vin_tail。",
+  "preconditions": [
+    "乾崑 APP 已登录且绑定测试车辆支持 VPD、处于白名单支持园区",
+    "当前账号在当前园区存在至少 1 条已收藏车位或路点",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号，前置由 vpd_ready 完成冷启进入 VPD 首页"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "确认冷启进入 VPD 首页就绪并采集首页收藏区观测帧"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_favorites_entry",
+      "expect_state": "qk_favorites",
+      "timeout_s": 8,
+      "retry": 0,
+      "critical": true,
+      "desc": "冷启动后首次点击「收藏夹」入口进入收藏夹二级页"
+    },
+    {
+      "id": "S3",
+      "action": "wait",
+      "duration_s": 3,
+      "expect_state": "qk_favorites",
+      "critical": false,
+      "desc": "停留 3 秒后复采观测帧，辅助区分冷启短暂伪空态与持续空态"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S1",
+      "type": "state_is",
+      "state": "qk_vpd_home",
+      "desc": "前置就绪后处于 VPD 首页",
+      "oracle_refs": [
+        "K-QK-013"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S1",
+      "type": "target_present",
+      "target": "qk_favorites_entry",
+      "desc": "VPD 首页收藏区「收藏夹」入口可见",
+      "oracle_refs": [
+        "K-QK-FAV-002"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S2",
+      "type": "state_is",
+      "state": "qk_favorites",
+      "desc": "首次点击后成功进入「收藏夹」二级页",
+      "oracle_refs": [
+        "K-QK-FAV-002"
+      ]
+    },
+    {
+      "id": "A4",
+      "at": "S2",
+      "type": "text_absent",
+      "text": "暂无收藏",
+      "exact": false,
+      "desc": "冷启动首次进入「收藏夹」二级页不得显示「暂无收藏」伪空态",
+      "oracle_refs": [
+        "K-QK-FAV-002",
+        "K-GEN-002",
+        "K-GEN-003"
+      ]
+    },
+    {
+      "id": "A5",
+      "at": "S3",
+      "type": "text_absent",
+      "text": "暂无收藏",
+      "exact": false,
+      "desc": "停留 3 秒后复采收藏夹二级页仍不得停留于「暂无收藏」空态",
+      "oracle_refs": [
+        "K-QK-FAV-002",
+        "K-GEN-003"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出收藏夹二级页"
+    },
+    {
+      "action": "back",
+      "desc": "退出 VPD 首页"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-013",
+      "use": "已确认判据：VPD 首页正常进入且无停车场信息加载失败提示",
+      "applicability": "applies",
+      "rationale": "复用 VPD 首页就绪判据确认冷启起点有效。",
+      "steps": [
+        "S1"
+      ]
+    },
+    {
+      "id": "K-QK-FAV-002",
+      "use": "已确认产品规则：账号存在已收藏项时冷启首次进入收藏夹不得显示「暂无收藏」",
+      "applicability": "applies",
+      "rationale": "直接覆盖 2026-12-28 实测冷启收藏夹伪空态缺陷（#436）。",
+      "steps": [
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "id": "K-GEN-002",
+      "use": "已确认通用不变量：父页与子页数据一致，不得出现直接矛盾空态",
+      "applicability": "applies",
+      "rationale": "父页收藏区已有收藏项时子页不得显示空态。",
+      "steps": [
+        "S2"
+      ]
+    },
+    {
+      "id": "K-GEN-003",
+      "use": "已确认通用不变量：冷启加载完成前不得渲染伪空态",
+      "applicability": "applies",
+      "rationale": "覆盖首次进入无加载态直接闪空及停留复采场景。",
+      "steps": [
+        "S2",
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "session",
+      "ref": "session-qk-fav-ro-s00133 (2026-12-28 Mate XT / qiankun_hm 2.0.5.300 实测冷启首次进收藏夹显示「暂无收藏」而首页展示已有收藏项)"
+    },
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-37（列表按规则显示收藏、推荐信息）"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-28T00:00:00Z",
+      "to": "draft",
+      "why": "v0.5.0 Sprint 1 (#436)：固化冷启动首次进入收藏夹伪空态缺陷回归用例"
+    }
+  ]
+}

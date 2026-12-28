@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from .dispatch import auxiliary_dispatches, dispatch_effect_unknown
+from .invariants import detect_session_invariants
 from .tree import UiTree
 from .util import now_iso, read_json, read_jsonl, read_jsonl_recoverable, session_lock
 
@@ -396,7 +397,7 @@ def _parse_drops(drops: list) -> dict:
 
 
 def from_session(session_dir: Path, case_id: str, app, goal: Optional[str], drops: Optional[list] = None,
-                 title: Optional[str] = None) -> dict:
+                 title: Optional[str] = None, *, knowledge=None) -> dict:
     # 会话身份与 --app 不一致就拒绝：观测和选择器来自会话里的 APP，换个 APP 标签会生成对错包重放的用例
     tr = trail(session_dir, expect={"app": app.id})
     dropmap = _parse_drops(drops)
@@ -434,6 +435,50 @@ def from_session(session_dir: Path, case_id: str, app, goal: Optional[str], drop
     if not steps:
         raise ValueError("会话中没有可转换的动作（全部被排除或被拒）")
     first_state = next((it.get("state") for it in tr["items"] if it["kind"] == "observe"), None)
+    violations = detect_session_invariants(tr, session_dir, knowledge=knowledge, goal=goal or "")
+    auto_assertions: list[dict] = []
+    grouped: dict[tuple[str, str], dict] = {}
+    knowledge_steps: dict[str, list[str]] = {}
+    for v in violations:
+        empty_text = v.get("empty_text")
+        if not empty_text:
+            continue
+        target_obs = v.get("obs_after")
+        matched_step = next(
+            (s for s in steps if (s.get("from_session") or {}).get("obs_after") == target_obs),
+            steps[-1],
+        )
+        sid = matched_step["id"]
+        key = (sid, empty_text)
+        entry = grouped.setdefault(key, {"refs": [], "summaries": []})
+        rid = v.get("rule_id")
+        if rid and rid not in entry["refs"]:
+            entry["refs"].append(rid)
+            ksteps = knowledge_steps.setdefault(rid, [])
+            if sid not in ksteps:
+                ksteps.append(sid)
+        if v.get("summary"):
+            entry["summaries"].append(v["summary"])
+    for idx, ((sid, empty_text), info) in enumerate(grouped.items(), 1):
+        auto_assertions.append({
+            "id": f"A{idx}",
+            "at": sid,
+            "type": "text_absent",
+            "text": empty_text,
+            "exact": False,
+            "desc": f"不得出现与父页或加载态矛盾的空态文案「{empty_text}」",
+            "oracle_refs": info["refs"],
+        })
+    knowledge_used = [
+        {
+            "id": rid,
+            "use": "由会话不变量检测自动关联的通用产品不变量",
+            "applicability": "applies",
+            "rationale": f"会话观测到违反 {rid} 的空态矛盾现场，自动生成红灯回归断言。",
+            "steps": ksteps,
+        }
+        for rid, ksteps in knowledge_steps.items()
+    ]
     return {
         "id": case_id, "version": 1, "status": "exploration_record", "app": app.id,
         "origin": {"type": "session"},
@@ -441,7 +486,7 @@ def from_session(session_dir: Path, case_id: str, app, goal: Optional[str], drop
         "purpose": "", "preconditions": [f"APP 处于 {first_state}（会话首次观察）"] if first_state else [],
         "env_requirements": {}, "test_data": test_data, "test_data_none": not test_data,
         "authorizations": sorted(used_effects | granted),
-        "steps": steps, "assertions": [], "cleanup": [], "knowledge_used": [],
+        "steps": steps, "assertions": auto_assertions, "cleanup": [], "knowledge_used": knowledge_used,
         "sources": [{"type": "session", "run": session_dir.name, "validation_level": facts.get("validation_level"),
                      "facts": facts, "included": [s["from_session"]["seq"] for s in steps], "excluded": excluded,
                      "rejected": rejected, "incomplete": incomplete, "effect_unknown": unknown, "obs": obs,

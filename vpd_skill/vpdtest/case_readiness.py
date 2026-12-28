@@ -3,6 +3,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import traceback
+from typing import Optional
 
 from . import cases as C
 from .knowledge import KnowledgeStore, item_status
@@ -197,6 +198,77 @@ def _one(ws, cid, knowledge, policy, to, reviewer, allow_offline, known_issue,
     return row
 
 
+ONEBOX_BASELINE_ID = "onebox-10month-20261027"
+ONEBOX_BASELINE_REL = Path("docs") / "baselines" / f"{ONEBOX_BASELINE_ID}.json"
+
+
+def _locate_onebox_baseline(ws) -> Optional[Path]:
+    root = Path(ws.root).resolve()
+    candidates = []
+    if len(root.parents) >= 2:
+        candidates.append(root.parents[1] / ONEBOX_BASELINE_REL)
+    candidates.append(root.parent / ONEBOX_BASELINE_REL)
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _compute_onebox_coverage(ws, present_rows: list[dict]) -> dict:
+    path = _locate_onebox_baseline(ws)
+    if path is None:
+        return {"available": False, "baseline_id": ONEBOX_BASELINE_ID}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"available": False, "baseline_id": ONEBOX_BASELINE_ID}
+    raw_rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(raw_rows, list):
+        return {"available": False, "baseline_id": ONEBOX_BASELINE_ID}
+    baseline_rows = {
+        r["id"]: r for r in raw_rows if isinstance(r, dict) and isinstance(r.get("id"), str)
+    }
+    approved_refs: set[str] = set()
+    all_biz_refs: set[str] = set()
+    for row in present_rows:
+        if not row.get("business_coverage"):
+            continue
+        refs = [ref for ref in (row.get("baseline_refs") or []) if isinstance(ref, str) and ref in baseline_rows]
+        if not refs:
+            continue
+        all_biz_refs.update(refs)
+        if _is_approved_regression(row):
+            approved_refs.update(refs)
+    draft_only_refs = all_biz_refs - approved_refs
+    l0_ids = {rid for rid, meta in baseline_rows.items() if meta.get("level") == "L0"}
+    by_group: dict[str, dict] = {}
+    for rid, meta in baseline_rows.items():
+        grp = str(meta.get("group") or "未分组")
+        bucket = by_group.setdefault(grp, {"total": 0, "total_l0": 0, "covered": 0, "covered_l0": 0, "draft_only": 0})
+        bucket["total"] += 1
+        is_l0 = rid in l0_ids
+        if is_l0:
+            bucket["total_l0"] += 1
+        if rid in approved_refs:
+            bucket["covered"] += 1
+            if is_l0:
+                bucket["covered_l0"] += 1
+        elif rid in draft_only_refs:
+            bucket["draft_only"] += 1
+    return {
+        "available": True,
+        "baseline_id": str(data.get("baseline_id") or ONEBOX_BASELINE_ID),
+        "total_rows": len(baseline_rows),
+        "total_l0_rows": len(l0_ids),
+        "covered_rows": len(approved_refs),
+        "covered_l0_rows": len(approved_refs & l0_ids),
+        "covered_ref_ids": sorted(approved_refs),
+        "draft_only_rows": len(draft_only_refs),
+        "draft_only_ref_ids": sorted(draft_only_refs),
+        "by_group": dict(sorted(by_group.items())),
+    }
+
+
 def readiness(ws, case_ids=None, *, to=None, reviewer=None, allow_offline=False, known_issue=None, role=None):
     """Directory enumeration cannot discover unrequested missing assets or certify field evidence."""
     if role is not None and (not isinstance(role, str) or not role.strip()):
@@ -241,7 +313,8 @@ def readiness(ws, case_ids=None, *, to=None, reviewer=None, allow_offline=False,
                "business_regression": {
                    "total_business_cases": len(biz_rows),
                    "approved_regression": sum(1 for r in biz_rows if _is_approved_regression(r)),
-               }}
+               },
+               "onebox_baseline_coverage": _compute_onebox_coverage(ws, present_rows)}
     return {"schema": 1, "scope": {**SCOPE,
                                    "selection": "role_filter" if (role is not None and not explicit)
                                    else ("explicit_ids" if explicit else "directory"),

@@ -457,6 +457,14 @@ def render_exploration(exp: dict) -> str:
         out += [f"- `{_esc(s['state'])}`「{_esc(s['label'])}」（{_esc(s['deny_class'])}）" for s in m["supervised_skipped"]]
     out += ["", "## 被策略跳过的动作", ""]
     out += [f"- `{_esc(s['state'])}`「{_esc(s['label'])}」：{_esc(s['reason'])}" for s in m["policy_skipped"]]
+    if m.get("invariant_violations"):
+        out += ["", "## 产品不变量违背", "", "| 规则 | 判定 | 归属 | 观测 | 说明 |", "|---|---|---|---|---|"]
+        for iv in m["invariant_violations"]:
+            obs_pair = f"{iv['obs_before']} → {iv['obs_after']}" if iv["obs_before"] and iv["obs_after"] else (iv["obs_after"] or iv["obs_before"] or "—")
+            out.append(
+                f"| `{_esc(iv['rule_id'])}` | `{_esc(iv['severity'])}` | `{_esc(iv['attribution'] or '—')}` "
+                f"| `{_esc(obs_pair)}` | {_esc(iv['summary'])} |"
+            )
     out += ["", "## 异常 / 未知", ""]
     out += [f"- {_esc(a)}" for a in m["anomalies"]] or ["- 无"]
     if m["metrics"]:
@@ -645,6 +653,14 @@ def render_session(summary: dict) -> str:
             out.append(
                 f"| {idx} | `{_esc(row['step'] or row['kind'])}` | `{_esc(row['action'])}` `{_esc(row['target'])}` "
                 f"| `{_esc(row['bucket'])}`{_esc(row['outcome_suffix'])} | {shot_cell} | {_esc(row['reason'])} |"
+            )
+    if m.get("invariant_violations"):
+        out += ["", "## 产品不变量违背", "", "| 规则 | 判定 | 归属 | 观测 | 说明 |", "|---|---|---|---|---|"]
+        for iv in m["invariant_violations"]:
+            obs_pair = f"{iv['obs_before']} → {iv['obs_after']}" if iv["obs_before"] and iv["obs_after"] else (iv["obs_after"] or iv["obs_before"] or "—")
+            out.append(
+                f"| `{_esc(iv['rule_id'])}` | `{_esc(iv['severity'])}` | `{_esc(iv['attribution'] or '—')}` "
+                f"| `{_esc(obs_pair)}` | {_esc(iv['summary'])} |"
             )
     if m["ui_alerts"]:
         out += ["", "## 页面内异常提示（产品问题候选）", "", "| 观测 | 提示文字 | 截图 |", "|---|---|---|"]

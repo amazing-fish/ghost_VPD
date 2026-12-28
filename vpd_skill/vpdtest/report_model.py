@@ -1313,6 +1313,25 @@ def build_run_model(run: dict[str, Any]) -> RunReportModel:
     )
 
 
+def _normalize_invariant_violations(raw: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for v in raw or []:
+        if not isinstance(v, dict):
+            continue
+        out.append({
+            "rule_id": clean_str(v.get("rule_id")),
+            "kind": clean_str(v.get("kind")),
+            "severity": clean_str(v.get("severity"), "pending"),
+            "attribution": clean_str(v.get("attribution")),
+            "oracle_status": clean_str(v.get("oracle_status")),
+            "summary": clean_str(v.get("summary")),
+            "obs_before": clean_str(v.get("obs_before")),
+            "obs_after": clean_str(v.get("obs_after")),
+            "obs_recovered": clean_str(v.get("obs_recovered")),
+        })
+    return out
+
+
 def build_exploration_model(exp: dict[str, Any]) -> dict[str, Any]:
     """Build the canonical read-only view model for an exploration run."""
     cov = exp.get("coverage") if isinstance(exp.get("coverage"), dict) else {}
@@ -1321,7 +1340,15 @@ def build_exploration_model(exp: dict[str, Any]) -> dict[str, Any]:
     evidence = _normalize_evidence(exp.get("verdict_evidence"))
     vkind = clean_str(v.get("verdict"), "pending")
     vlabel = clean_str(v.get("label")) or RESULT.get(vkind, vkind)
+    violations = _normalize_invariant_violations(exp.get("invariant_violations"))
     banners: list[Banner] = [_local_retention_banner()]
+    if any(item["severity"] == "failed" for item in violations):
+        banners.append(Banner(
+            code="invariant_violation",
+            severity="critical",
+            title="产品不变量违背",
+            message=f"发现 {sum(1 for item in violations if item['severity'] == 'failed')} 条已确认产品不变量违背（归属：product）。",
+        ))
     if exp.get("action_required"):
         banners.append(Banner(
             code="handoff_alert",
@@ -1377,6 +1404,9 @@ def build_exploration_model(exp: dict[str, Any]) -> dict[str, Any]:
         "has_verdict": bool(v),
         "verdict": vkind,
         "verdict_label": vlabel,
+        "product_verdict": clean_str(v.get("product_verdict")) or None,
+        "product_failed": bool(v.get("product_failed")),
+        "attribution": clean_str(v.get("attribution")) or None,
         "goal": clean_str(exp.get("goal")),
         "start": clean_str(exp.get("start")),
         "exit_reason": clean_str(exit_info.get("reason")),
@@ -1403,6 +1433,7 @@ def build_exploration_model(exp: dict[str, Any]) -> dict[str, Any]:
         "supervised_skipped": supervised_skipped,
         "policy_skipped": policy_skipped,
         "anomalies": [clean_str(a) for a in (exp.get("anomalies") or [])],
+        "invariant_violations": violations,
         "metrics": _build_metrics_summary(exp.get("metrics")),
     }
 
@@ -1675,7 +1706,15 @@ def build_session_model(summary: dict[str, Any]) -> dict[str, Any]:
     vlabel = clean_str(summary.get("label") or overall_dict.get("label")) or RESULT.get(vkind, vkind)
     evidence = _normalize_evidence(summary.get("verdict_evidence"))
 
+    violations = _normalize_invariant_violations(summary.get("invariant_violations"))
     banners: list[Banner] = [_local_retention_banner()]
+    if any(item["severity"] == "failed" for item in violations):
+        banners.append(Banner(
+            code="invariant_violation",
+            severity="critical",
+            title="产品不变量违背",
+            message=f"发现 {sum(1 for item in violations if item['severity'] == 'failed')} 条已确认产品不变量违背（归属：product）。",
+        ))
     corrupt_b = _corrupt_fallback_banner(evidence)
     if corrupt_b is not None:
         banners.append(corrupt_b)
@@ -1730,6 +1769,9 @@ def build_session_model(summary: dict[str, Any]) -> dict[str, Any]:
         "session": clean_str(summary.get("session") or summary.get("session_id")),
         "verdict": vkind,
         "verdict_label": vlabel,
+        "product_verdict": clean_str(summary.get("product_verdict")) or None,
+        "product_failed": bool(summary.get("product_failed")),
+        "attribution": clean_str(summary.get("attribution")) or None,
         "goal": clean_str(summary.get("goal")),
         "identity": {
             "app": clean_str(ident.get("app")),
@@ -1748,6 +1790,7 @@ def build_session_model(summary: dict[str, Any]) -> dict[str, Any]:
         "banners": [b.to_dict() for b in banners],
         "evidence": [e.to_dict() for e in evidence],
         "trail": trail,
+        "invariant_violations": violations,
         "ui_alerts": ui_alerts,
         "metrics": _build_metrics_summary(summary.get("metrics")),
     }

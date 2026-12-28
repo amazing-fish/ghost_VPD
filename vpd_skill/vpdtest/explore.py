@@ -17,7 +17,9 @@ from .evidence import (
 )
 from .execute import Executor
 from .experience import ExperienceStore
+from .invariants import detect_explore_invariants
 from .keep_awake import DEFAULT_KEEP_AWAKE_MIN, ensure_keep_awake, restore_keep_awake, validate_keep_awake_min
+from .knowledge import KnowledgeStore
 from .locate import resolve
 from .observe import RunStore
 from .report import render_exploration
@@ -232,6 +234,19 @@ def explore(ws: Workspace, app_id: str, start: str, device_spec: Optional[str], 
                        "transitions": len(exp["transitions"]), "skipped_by_policy": len(exp["skipped"]),
                        "supervised_entries": [s["label"] for s in exp["skipped"] if s.get("supervised")],
                        "disclaimer": DISCLAIMER}
+    exp["facts"] = dict(ctx.facts)
+    kn = KnowledgeStore(ws.root, facts=ctx.facts).snapshot()
+    violations = detect_explore_invariants(exp, store.dir, knowledge=kn)
+    exp["invariant_violations"] = violations
+    for v in violations:
+        if v.get("severity") == "failed" and v.get("summary") not in exp["anomalies"]:
+            exp["anomalies"].append(v["summary"])
+            exp["anomaly_records"].append({
+                "message": v["summary"],
+                "obs": v.get("obs_after") or v.get("obs_before"),
+                "rule_id": v.get("rule_id"),
+                "attribution": v.get("attribution"),
+            })
     exp["verdict"] = classify_explore_verdict(exp)
     exp["verdict_evidence"] = collect_explore_verdict_evidence(exp, store.dir)
     exp["metrics"] = _explore_metrics(exp, store.dir, (time.monotonic() - t_start) * 1000.0)

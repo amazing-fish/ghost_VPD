@@ -1105,6 +1105,22 @@ def render_exploration_html(exp: dict, run_dir: Optional[Path] = None) -> str:
     pol_html = f'<h3>被策略跳过的动作（{len(m["policy_skipped"])}）</h3>' + (f'<ul>{pol_items}</ul>' if pol_items else '<p class="muted-note">无</p>')
     anom_html = "".join(f"<li>{_h(a)}</li>" for a in m["anomalies"]) if m["anomalies"] else "<li>无</li>"
 
+    iv_html = ""
+    if m.get("invariant_violations"):
+        iv_rows = "".join(
+            f'<tr><td><code>{_h(iv["rule_id"])}</code></td>'
+            f'<td>{_badge(iv["severity"], iv["severity"], mini=True)}</td>'
+            f'<td><code>{_h(iv["attribution"] or "—")}</code></td>'
+            f'<td><code>{_h(iv["obs_after"] or iv["obs_before"] or "—")}</code></td>'
+            f'<td>{_h(iv["summary"])}</td></tr>'
+            for iv in m["invariant_violations"]
+        )
+        iv_html = (
+            '<h3>产品不变量违背</h3>'
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>规则</th><th>判定</th><th>归属</th><th>观测</th><th>说明</th>'
+            f'</tr></thead><tbody>{iv_rows}</tbody></table></div>'
+        )
     sections = [
         _wrap_section("verdict_evidence", "1. 探索结论依据截图（成功 / 异常 / 阻塞 / 未声明页）",
                       render_evidence_gallery(m["evidence"], run_dir)),
@@ -1121,7 +1137,7 @@ def render_exploration_html(exp: dict, run_dir: Optional[Path] = None) -> str:
         ),
         _wrap_section(
             "anomalies_skipped", "3. 异常候选与跳过明细",
-            f'<ul>{anom_html}</ul>{sup_html}{pol_html}'
+            f'{iv_html}<ul>{anom_html}</ul>{sup_html}{pol_html}'
             f'<p class="mono">受控运动入口模型计数：{len(cov["supervised_entries"])} 项</p>',
         ),
     ]
@@ -1478,6 +1494,22 @@ def render_session_html(summary: dict, session_dir: Optional[Path] = None) -> st
             f'</tr></thead><tbody>{"".join(trail_rows)}</tbody></table></div>',
         ),
     ]
+    if m.get("invariant_violations"):
+        iv_rows = "".join(
+            f'<tr><td><code>{_h(iv["rule_id"])}</code></td>'
+            f'<td>{_badge(iv["severity"], iv["severity"], mini=True)}</td>'
+            f'<td><code>{_h(iv["attribution"] or "—")}</code></td>'
+            f'<td><code>{_h(iv["obs_after"] or iv["obs_before"] or "—")}</code></td>'
+            f'<td>{_h(iv["summary"])}</td></tr>'
+            for iv in m["invariant_violations"]
+        )
+        sections.append(_wrap_section(
+            "invariant_violations", "产品不变量违背",
+            '<div class="tbl-wrap"><table><thead><tr>'
+            '<th>规则</th><th>判定</th><th>归属</th><th>观测</th><th>说明</th>'
+            f'</tr></thead><tbody>{iv_rows}</tbody></table></div>',
+            critical=any(iv["severity"] == "failed" for iv in m["invariant_violations"]),
+        ))
     if m["ui_alerts"]:
         ua_rows = "".join(
             f'<tr><td><code>{_h(u["obs"])}</code></td>'
