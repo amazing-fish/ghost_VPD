@@ -998,6 +998,13 @@ def lint(case: dict, app, knowledge, policy=None, runs_dir: Optional[Path] = Non
     for a in case.get("assertions", []):
         if a.get("at") not in step_ids:
             issues.append({"field": f"assertions.{a.get('id')}", "problem": f"at={a.get('at')} 不是用例中的步骤 ID"})
+        if a.get("type") == "ui_copy_match":
+            subj = a.get("subject")
+            tgt = a.get("target")
+            if not isinstance(subj, str) or not subj.strip():
+                issues.append({"field": f"assertions.{a.get('id')}.subject", "problem": "ui_copy_match 须指定非空字符串 subject"})
+            if not isinstance(tgt, str) or tgt not in app.targets:
+                issues.append({"field": f"assertions.{a.get('id')}.target", "problem": f"ui_copy_match 目标 {tgt} 未登记"})
     for src in case.get("sources", []):
         for r in src.get("rejected") or []:
             if r.get("dispatched"):

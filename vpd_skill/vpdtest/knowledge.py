@@ -35,6 +35,7 @@ ORACLE_REASON = {"missing": "引用的知识不存在或已废弃", "conflicted"
                  "not_oracle": "引用的是操作经验或现场观察，不是产品要求",
                  "unconfirmed": "引用的知识尚未确认"}
 _VERSION = re.compile(r"^\d+(\.\d+)+$")
+_VERSION_CLAUSE_RE = re.compile(r"^(>=|<=|>|<|==)?\s*(\d+(?:\.\d+)+)$")
 
 
 def item_status(item: dict) -> str:
@@ -49,6 +50,122 @@ def _base_version(v) -> Optional[str]:
     return s if _VERSION.match(s) else None
 
 
+def _parse_version_tuple(v) -> Optional[tuple[int, ...]]:
+    b = _base_version(v)
+    return tuple(int(part) for part in b.split(".")) if b is not None else None
+
+
+def _parse_version_clauses(spec: str) -> Optional[list[tuple[str, tuple[int, ...]]]]:
+    if not isinstance(spec, str):
+        return None
+    parts = [p.strip() for p in spec.split(",") if p.strip()]
+    if not parts:
+        return None
+    clauses: list[tuple[str, tuple[int, ...]]] = []
+    for part in parts:
+        # Strip prerelease/build suffix only for bare exact versions (e.g. "2.0.5.300-replay")
+        candidate = part.split("-", 1)[0].strip()
+        m = _VERSION_CLAUSE_RE.match(candidate)
+        if not m:
+            return None
+        op = m.group(1) or "=="
+        ver = tuple(int(seg) for seg in m.group(2).split("."))
+        clauses.append((op, ver))
+    return clauses
+
+
+def _version_matches_spec(actual: str, spec: str) -> Optional[bool]:
+    ver = _parse_version_tuple(actual)
+    clauses = _parse_version_clauses(spec)
+    if ver is None or clauses is None:
+        return None
+    for op, bound in clauses:
+        if op == "==" and ver != bound:
+            return False
+        if op == ">=" and ver < bound:
+            return False
+        if op == "<=" and ver > bound:
+            return False
+        if op == ">" and ver <= bound:
+            return False
+        if op == "<" and ver >= bound:
+            return False
+    return True
+
+
+def _version_interval(spec: str) -> Optional[tuple[Optional[tuple[int, ...]], bool, Optional[tuple[int, ...]], bool]]:
+    clauses = _parse_version_clauses(spec)
+    if clauses is None:
+        return None
+    lo: Optional[tuple[int, ...]] = None
+    lo_inc = False
+    hi: Optional[tuple[int, ...]] = None
+    hi_inc = False
+    for op, bound in clauses:
+        if op == "==":
+            if lo is None or bound > lo or (bound == lo and not lo_inc):
+                lo, lo_inc = bound, True
+            if hi is None or bound < hi or (bound == hi and not hi_inc):
+                hi, hi_inc = bound, True
+        elif op == ">=":
+            if lo is None or bound > lo or (bound == lo and not lo_inc):
+                lo, lo_inc = bound, True
+        elif op == ">":
+            if lo is None or bound > lo or (bound == lo and lo_inc):
+                lo, lo_inc = bound, False
+        elif op == "<=":
+            if hi is None or bound < hi or (bound == hi and not hi_inc):
+                hi, hi_inc = bound, True
+        elif op == "<":
+            if hi is None or bound < hi or (bound == hi and hi_inc):
+                hi, hi_inc = bound, False
+    if lo is not None and hi is not None and (lo > hi or (lo == hi and not (lo_inc and hi_inc))):
+        return None
+    return (lo, lo_inc, hi, hi_inc)
+
+
+def _intervals_overlap(a, b) -> bool:
+    alo, alo_inc, ahi, ahi_inc = a
+    blo, blo_inc, bhi, bhi_inc = b
+    if ahi is not None and blo is not None and (ahi < blo or (ahi == blo and not (ahi_inc and blo_inc))):
+        return False
+    if bhi is not None and alo is not None and (bhi < alo or (bhi == alo and not (bhi_inc and alo_inc))):
+        return False
+    return True
+
+
+def _interval_within(a, b) -> bool:
+    alo, alo_inc, ahi, ahi_inc = a
+    blo, blo_inc, bhi, bhi_inc = b
+    lo_ok = blo is None or (
+        alo is not None and (alo > blo or (alo == blo and (not alo_inc or blo_inc)))
+    )
+    hi_ok = bhi is None or (
+        ahi is not None and (ahi < bhi or (ahi == bhi and (not ahi_inc or bhi_inc)))
+    )
+    return lo_ok and hi_ok
+
+
+def _version_specs_overlap(a_want, b_want) -> bool:
+    a_vals = a_want if isinstance(a_want, list) else [a_want]
+    b_vals = b_want if isinstance(b_want, list) else [b_want]
+    a_ints = [_version_interval(str(v)) for v in a_vals]
+    b_ints = [_version_interval(str(v)) for v in b_vals]
+    if all(i is not None for i in a_ints) and all(i is not None for i in b_ints):
+        return any(_intervals_overlap(ia, ib) for ia in a_ints for ib in b_ints)
+    return bool(_scope_values("app_version", a_want) & _scope_values("app_version", b_want))
+
+
+def _version_spec_within(a_want, b_want) -> bool:
+    a_vals = a_want if isinstance(a_want, list) else [a_want]
+    b_vals = b_want if isinstance(b_want, list) else [b_want]
+    a_ints = [_version_interval(str(v)) for v in a_vals]
+    b_ints = [_version_interval(str(v)) for v in b_vals]
+    if all(i is not None for i in a_ints) and all(i is not None for i in b_ints):
+        return all(any(_interval_within(ia, ib) for ib in b_ints) for ia in a_ints)
+    return _scope_values("app_version", a_want) <= _scope_values("app_version", b_want)
+
+
 def applicability(item: dict, facts: Optional[dict]) -> dict:
     """applies_to 与本次事实逐项比较。事实缺失、值不可比较 → unknown；不相等 → out_of_scope。"""
     scope = item.get("applies_to") or {}
@@ -61,11 +178,13 @@ def applicability(item: dict, facts: Optional[dict]) -> dict:
         if have in (None, ""):
             unknown.append({"key": k, "required": want, "actual": None, "why": "本次运行没有这项事实"})
         elif k == "app_version":
-            wants = [_base_version(w) for w in (want if isinstance(want, list) else [want])]
-            b = _base_version(have)
-            if b is None or None in wants:
+            wants = want if isinstance(want, list) else [want]
+            results = [_version_matches_spec(str(have), str(w)) for w in wants]
+            if any(r is True for r in results):
+                continue
+            if any(r is None for r in results):
                 unknown.append({"key": k, "required": want, "actual": have, "why": "版本描述不是可比较的版本号"})
-            elif b not in wants:
+            else:
                 mismatch.append({"key": k, "required": want, "actual": have})
         elif str(have) not in [str(w) for w in (want if isinstance(want, list) else [want])]:
             mismatch.append({"key": k, "required": want, "actual": have})
@@ -90,7 +209,10 @@ def _scopes_overlap(a: dict, b: dict) -> bool:
     for k in set(sa) & set(sb):
         if sa[k] in ("*", None, "") or sb[k] in ("*", None, ""):
             continue
-        if not _scope_values(k, sa[k]) & _scope_values(k, sb[k]):
+        if k == "app_version":
+            if not _version_specs_overlap(sa[k], sb[k]):
+                return False
+        elif not _scope_values(k, sa[k]) & _scope_values(k, sb[k]):
             return False
     return True
 
@@ -109,7 +231,10 @@ def _scope_within(a: dict, b: dict) -> bool:
             return False  # a 该维度适用于所有取值，b 只覆盖部分 → a 超出 b
         if a_want in ("*", None, "") or b_want in ("*", None, ""):
             continue
-        if not _scope_values(k, a_want) <= _scope_values(k, b_want):
+        if k == "app_version":
+            if not _version_spec_within(a_want, b_want):
+                return False
+        elif not _scope_values(k, a_want) <= _scope_values(k, b_want):
             return False
     return True
 
@@ -234,6 +359,83 @@ class KnowledgeStore:
         if statuses == {"confirmed"}:
             return {"status": "confirmed", "items": snap}
         return {"status": "invalid", "items": snap, "reason": ORACLE_REASON["invalid"]}
+
+    def resolve_ui_copy(
+        self,
+        subject: str,
+        facts: Optional[dict] = None,
+        *,
+        refs: Optional[list[str]] = None,
+    ) -> dict:
+        """Resolve version-scoped ui_copy oracle for a subject against measured facts."""
+        facts = self.facts if facts is None else facts
+        all_items = self._snapshot_items if self._snapshot_items is not None else self.items()
+        ref_set = set(refs) if refs else None
+        candidates = [
+            it for it in all_items
+            if isinstance(it, dict)
+            and item_status(it) in ACTIVE
+            and it.get("kind") == "ui_copy"
+            and it.get("subject") == subject
+            and (ref_set is None or it.get("id") in ref_set)
+        ]
+        if not candidates:
+            return {"status": "missing", "reason": f"未找到 subject={subject} 的 ui_copy 知识条目", "items": []}
+        non_ver_facts = {k: v for k, v in (facts or {}).items() if k != "app_version"}
+        scoped: list[dict] = []
+        for it in candidates:
+            scope = it.get("applies_to") or {}
+            non_ver_item = {"applies_to": {k: v for k, v in scope.items() if k != "app_version"}}
+            if applicability(non_ver_item, non_ver_facts)["status"] != "out_of_scope":
+                scoped.append(it)
+        if not scoped:
+            return {"status": "out_of_scope", "reason": ORACLE_REASON["out_of_scope"], "items": candidates}
+        actual_ver = (facts or {}).get("app_version")
+        if _parse_version_tuple(str(actual_ver or "")) is None:
+            return {
+                "status": "applicability_unknown",
+                "reason": "缺少可比较的实测 app_version，无法按版本校验 UI 文案",
+                "items": [],
+            }
+        app_statuses = [(it, applicability(it, facts)) for it in scoped]
+        matched = [it for it, app_res in app_statuses if app_res["status"] == "applies"]
+        if not matched:
+            if any(app_res["status"] == "unknown" for _, app_res in app_statuses):
+                return {
+                    "status": "applicability_unknown",
+                    "app_version": actual_ver,
+                    "reason": ORACLE_REASON["applicability_unknown"],
+                    "items": [],
+                }
+            known_versions = [
+                (it.get("applies_to") or {}).get("app_version") for it in scoped
+            ]
+            return {
+                "status": "version_copy_unconfirmed",
+                "app_version": actual_ver,
+                "known_versions": known_versions,
+                "reason": f"当前 APP 版本 {actual_ver} 尚未登记/确认 {subject} 的预期文案",
+                "items": [],
+            }
+        if len({repr(it.get("expected")) for it in matched}) > 1:
+            return {"status": "conflicted", "reason": ORACLE_REASON["conflicted"], "items": matched}
+        chosen = next((it for it in matched if item_status(it) == "confirmed"), matched[0])
+        if item_status(chosen) == "confirmed":
+            return {
+                "status": "confirmed",
+                "item": chosen,
+                "expected": chosen.get("expected"),
+                "oracle_refs": [chosen["id"]],
+                "app_version": actual_ver,
+            }
+        return {
+            "status": "unconfirmed",
+            "item": chosen,
+            "expected": chosen.get("expected"),
+            "oracle_refs": [chosen["id"]],
+            "app_version": actual_ver,
+            "reason": ORACLE_REASON["unconfirmed"],
+        }
 
     def add(self, item: dict) -> dict:
         if self._snapshot_items is not None:

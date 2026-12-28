@@ -225,7 +225,7 @@ def _check(a: dict, obs: dict, tree: UiTree, app) -> tuple:
                 [n for n in tree.find_text(a["text"], exact=a.get("exact", True)) if in_scope(n)])
         ev["matches"] = [n.brief() for n in hits[:3]]
         return (bool(hits) if t == "text_present" else not hits), ev
-    if t in ("target_present", "target_absent", "target_text_equals", "node_selected", "target_enabled"):
+    if t in ("target_present", "target_absent", "target_text_equals", "node_selected", "target_enabled", "ui_copy_match"):
         from .locate import resolve
         tid, target = app.target(a["target"])
         loc = resolve(tid, target, tree, None, app.dir, layout=obs.get("layout"))
@@ -243,9 +243,15 @@ def _check(a: dict, obs: dict, tree: UiTree, app) -> tuple:
                 # 显式声明"控件不存在也算不可用"（例如有故障时整个「开始」按钮不出现）；证据里保留"未找到"
                 ev.update(enabled=False, absent=True)
                 return a.get("expected", True) is False, ev
+            if t == "ui_copy_match":
+                return False, ev
             return None, ev
         hit = next((x for x in loc["attempts"] if x.get("status") == "found" and x.get("node")), None)
         node = tree.nodes[hit["node"]["idx"]] if hit else (tree.node_at(*loc["point"]) if loc.get("point") else None)
+        if t == "ui_copy_match":
+            actual = _extract_node_copy(node) if node else None
+            ev["actual_copy"] = actual
+            return actual is not None, ev
         if t == "target_enabled":
             # 不点击，只读可用性：例如"有故障时激活按钮不可用"
             if node is None:
@@ -278,6 +284,31 @@ def _check(a: dict, obs: dict, tree: UiTree, app) -> tuple:
                 ev["unique_target_text"] = True
         return actual == a["expected"], ev
     raise ValueError(f"未知断言类型 {t}")
+
+
+def _extract_node_copy(node) -> Optional[str]:
+    attrs = getattr(node, "attrs", None) or {}
+    for raw in (getattr(node, "text", None), attrs.get("hint"), attrs.get("description")):
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
+
+
+def _matches_expected_copy(actual: Optional[str], expected) -> bool:
+    if actual is None:
+        return False
+    if isinstance(expected, str):
+        return actual == expected
+    if isinstance(expected, list):
+        return actual in [str(x) for x in expected]
+    if isinstance(expected, dict):
+        if "exact" in expected:
+            return actual == str(expected["exact"])
+        if "any" in expected and isinstance(expected["any"], list):
+            return actual in [str(x) for x in expected["any"]]
+        if "contains" in expected:
+            return str(expected["contains"]) in actual
+    return False
 
 
 def _monitors(step: dict) -> list:
@@ -570,6 +601,32 @@ def _evaluate_bound(a: dict, steps: dict, load: Callable, knowledge, app) -> dic
                 return {**out, **error, "result": "error", "reason": "前台查询失败使视觉输入缺失或失效，不能完成该检查"}
         return {**out, "result": "pending", "evidence": {"obs": obs["obs_id"], "screenshot": obs.get("screenshot", {}).get("path")},
                 "reason": "主观/视觉检查：只输出建议，需人工或经确认的规则转化为确定性断言", "prompt": a.get("prompt")}
+    if a["type"] == "ui_copy_match":
+        found_ok, ev = _check(a, obs, tree, app)
+        if found_ok is None:
+            error = ev.get("execution_error") or collection_error(obs)
+            out.update(evidence=ev)
+            if error:
+                return {**out, **error, "result": "error", "reason": ev.get("reason") or "所需观测采集失败，不能校验文案"}
+            return {**out, "result": "undeterminable", "reason": ev.get("reason", "证据不足以校验文案")}
+        copy_oracle = knowledge.resolve_ui_copy(a.get("subject", ""), refs=a.get("oracle_refs") or None)
+        out.update(evidence=ev, oracle=copy_oracle)
+        if not found_ok:
+            ev["reason"] = "目标控件未找到或无可读文案"
+            if copy_oracle.get("status") == "confirmed":
+                return {**out, "result": "fail", "observed_holds": False, "reason": ev["reason"]}
+            return {**out, "result": "pending", "reason_code": copy_oracle.get("status"),
+                    "reason": f"{ev['reason']}，且{copy_oracle.get('reason', '当前版本文案未确认')}"}
+        if copy_oracle.get("status") != "confirmed":
+            return {**out, "result": "pending", "reason_code": copy_oracle.get("status"),
+                    "reason": f"实读文案「{ev.get('actual_copy')}」，但{copy_oracle.get('reason', '当前版本文案未确认')}"}
+        holds = _matches_expected_copy(ev.get("actual_copy"), copy_oracle.get("expected"))
+        ev["expected_copy"] = copy_oracle.get("expected")
+        ev["app_version"] = copy_oracle.get("app_version")
+        if holds:
+            return {**out, "result": "pass", "observed_holds": True}
+        return {**out, "result": "fail", "observed_holds": False,
+                "reason": f"版本 {copy_oracle.get('app_version')} 文案不匹配：期望 {copy_oracle.get('expected')}，实际「{ev.get('actual_copy')}」"}
     holds, ev = _check(a, obs, tree, app)
     oracle = knowledge.oracle_status(a.get("oracle_refs", []))
     out.update(evidence=ev, oracle=oracle)

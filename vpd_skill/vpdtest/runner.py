@@ -96,11 +96,40 @@ def build_case_spec_dict(case: dict) -> dict:
     }
 
 
+def _step_triggers_motion(st: dict, app, _seen: Optional[set[str]] = None) -> bool:
+    if not isinstance(st, dict):
+        return False
+    if st.get("motion_boundary") is True:
+        return True
+    action = st.get("action")
+    if action in ("tap", "input"):
+        raw_t = st.get("target")
+        if isinstance(raw_t, str):
+            tgt = (app.targets.get(raw_t) or {})
+        elif isinstance(raw_t, dict):
+            tgt = raw_t
+        else:
+            tgt = {}
+        return tgt.get("side_effect") == "vehicle_motion"
+    if action == "flow":
+        flow_name = st.get("flow")
+        if not isinstance(flow_name, str) or not flow_name:
+            return False
+        seen = set() if _seen is None else set(_seen)
+        if flow_name in seen:
+            return False
+        seen.add(flow_name)
+        flow_def = (getattr(app, "flows", None) or {}).get(flow_name) or {}
+        return any(_step_triggers_motion(sub, app, seen) for sub in (flow_def.get("steps") or []))
+    return False
+
+
 def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] = None, device_spec: Optional[str] = None,
              overlay=None, env: Optional[dict] = None, run_id: Optional[str] = None, propose: bool = False,
              authorize: Optional[list] = None, supervisor: Optional[str] = None, require_asset_review: bool = False,
              runtime_values: Optional[dict] = None, keep_awake_min: Optional[float] = DEFAULT_KEEP_AWAKE_MIN,
-             restore_screen_off: bool = False, runs_dir: Optional[Path] = None) -> dict:
+             restore_screen_off: bool = False, runs_dir: Optional[Path] = None,
+             dry_run_before_motion: bool = False) -> dict:
     case = case or ws.load_case(case_id)
     app = ws.app(case["app"])
     keep_awake_min = validate_keep_awake_min(keep_awake_min)
@@ -210,21 +239,29 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         for eff in [a["effect"] if isinstance(a, dict) else a for a in case.get("authorizations", [])] + case_capability_authorizations(case, app):
             if eff not in requested:
                 requested.append(eff)
-        auth = ctx.policy.check_authorizations(requested, set(authorize or []), supervisor, case.get("safety"))
+        effective_requested = [eff for eff in requested if eff != "vehicle_motion"] if dry_run_before_motion else requested
+        effective_granted = (set(authorize or []) - {"vehicle_motion"}) if dry_run_before_motion else set(authorize or [])
+        auth = ctx.policy.check_authorizations(effective_requested, effective_granted, supervisor, case.get("safety"))
         unmet += [{"key": f"authorize.{a}", "required": "本次运行 --authorize " + a, "actual": "未授权"} for a in auth["missing"]]
         unmet += [{"key": f"authorize.{a}", "required": "不可授权（policy 硬禁止）", "actual": "用例申请"} for a in auth["not_grantable"]]
         if auth["missing_supervisor"]:
             unmet.append({"key": "supervisor", "required": f"--supervisor <在场监护人>（{'/'.join(auth['missing_supervisor'])} 需要有人在车旁监护）",
                           "actual": "未指定"})
-        if "vehicle_motion" in requested:
+        if "vehicle_motion" in requested and not dry_run_before_motion:
             unmet += [{"key": p["field"], "required": p["problem"], "actual": "用例未满足"}
                       for p in safety_mod.problems(case.get("safety"), app, ctx.policy)]
         if unmet:
             envc = {**envc, "ok": False, "unmet": envc["unmet"] + unmet}
-        ctx.authorized = ctx.policy.effective_grants(set(requested) & set(authorize or []))
+        ctx.authorized = ctx.policy.effective_grants(set(effective_requested) & effective_granted)
         ctx.supervisor = supervisor
         ctx.motion = safety_mod.MotionGuard(case.get("safety"), ctx.clock, store)
         grant_sources = ctx.policy.grant_sources(ctx.authorized)
+        motion_dry_run: Optional[dict] = (
+            {"enabled": True, "stopped_before_step": None, "obs": None, "pre_motion_steps_ok": False}
+            if dry_run_before_motion else None
+        )
+        if dry_run_before_motion:
+            store.event("motion_dry_run_mode", enabled=True)
         store.event("authorization", requested=requested, granted=sorted(ctx.authorized), grant_sources=grant_sources,
                     supervisor=bool(supervisor))
         steps, cleanup, safety_stops, cap_results = [], [], [], []
@@ -308,13 +345,35 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                                 blocked["applicability_evidence"] = {
                                     "source_step": halted["step_id"], "source_obs": halted.get("final_obs"),
                                     "cancelled_obs": applicability_obs["obs_id"], "operation_guard": st["when"]}
-                            if unresolved_takeover(halted):
+                            if halted.get("final_status") == "dry_run_before_motion":
+                                blocked.update(final_status="dry_run_before_motion", blocked_by=halted["step_id"],
+                                               reason=f"dry_run_before_motion：已在 {halted['step_id']} 前安全止步，后续步骤未执行")
+                            elif unresolved_takeover(halted):
                                 blocked.update(blocked_by=halted["step_id"],
                                                reason="前置动作效果未知且需要人工接管，后继业务步骤停止")
                             elif capability_handoff(halted):
                                 blocked.update(blocked_by=halted["step_id"],
                                                reason=f"前置原子能力 {halted.get('capability')} 需要人工接管（{halted.get('capability_status')}），后继业务步骤停止")
                             steps.append(blocked)
+                            continue
+                        if dry_run_before_motion and _step_triggers_motion(st, app):
+                            dry_obs, _ = ctx.observe(f"{st['id']}:dry-run-before-motion")
+                            stop_step = {
+                                "step_id": st["id"], "action": st["action"], "outcome": "skipped",
+                                "critical": st.get("critical", True), "attempts": [], "recoveries": [], "adapted": False,
+                                "oracle_refs": st.get("oracle_refs", []), "final_status": "dry_run_before_motion",
+                                "final_obs": dry_obs["obs_id"],
+                                "reason": "dry_run_before_motion：已在首个控车/运动步骤前安全止步，未下发任何运动动作",
+                            }
+                            steps.append(stop_step)
+                            halted = stop_step
+                            if motion_dry_run is not None:
+                                motion_dry_run.update(
+                                    stopped_before_step=st["id"],
+                                    obs=dry_obs["obs_id"],
+                                    pre_motion_steps_ok=True,
+                                )
+                            store.event("dry_run_before_motion_stop", step=st["id"], obs=dry_obs["obs_id"])
                             continue
                         diagnostic.phase, diagnostic.step = "step_start", st["id"]
                         store.event("step_start", step=st["id"], action=st["action"])
@@ -457,6 +516,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
                **({"keep_awake": keep_awake} if keep_awake is not None else {}),
                **({"blocked_observation": blocked_observation} if blocked_observation else {}),
                **({"capability_preconditions": cap_results} if cap_results else {}),
+               **({"motion_dry_run": motion_dry_run} if motion_dry_run is not None else {}),
                "steps": steps, "cleanup": cleanup, "assertions": assertions,
                "knowledge_snapshot": knowledge.oracle_status(refs)["items"] if refs else [],
                "facts": facts, "oracle_facts": knowledge.facts,
