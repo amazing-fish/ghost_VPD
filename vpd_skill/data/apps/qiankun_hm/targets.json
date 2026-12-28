@@ -327,15 +327,15 @@
       ]
     },
     "qk_spot_input": {
-      "desc": "VPD 首页搜索栏（1.0.26.100「搜索车位号设为目的地/起点」、2.0.4.106 精确「搜索」及旧「输入车位号设为目的地」）",
+      "desc": "VPD 首页搜索栏（1.0.26.100「搜索车位号设为目的地/起点」、2.0.5.300「搜车位号、电梯设为终点」、2.0.4.106 精确「搜索」及旧「输入车位号设为目的地」）",
       "side_effect": "navigation",
       "status": "unverified",
       "source_flow": "app/service/vpd/vpd_harmony.py:17-54 input_parking_space",
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//*[@text=\"搜索车位号设为目的地\" or @description=\"搜索车位号设为目的地\" or @text=\"搜索车位号设为起点\" or @description=\"搜索车位号设为起点\" or @text=\"搜索\" or @description=\"搜索\" or @text=\"输入车位号设为目的地\"]",
-          "source": "目的地：1.0.26.100 session-g1 obs-0001/0016、session-qk-maint obs-0030；起点：#107 run-20261027-115537-5f61 obs-0016/0017；2.0.4.106 精确「搜索」：#287 run-20261121-151628-7abc；旧输入文案：app/config/mhero_config.py:282。单一精确等值查询保留跨文案歧义拒绝"
+          "value": "//*[@text=\"搜索车位号设为目的地\" or @description=\"搜索车位号设为目的地\" or @text=\"搜索车位号设为起点\" or @description=\"搜索车位号设为起点\" or @text=\"搜车位号、电梯设为终点\" or @description=\"搜车位号、电梯设为终点\" or @hint=\"搜车位号、电梯设为终点\" or @text=\"搜索\" or @description=\"搜索\" or @text=\"输入车位号设为目的地\"]",
+          "source": "目的地：1.0.26.100 session-g1 obs-0001/0016、session-qk-maint obs-0030；起点：#107 run-20261027-115537-5f61 obs-0016/0017；2.0.5.300「搜车位号、电梯设为终点」：run-20261228-102845-72ac obs-0033；2.0.4.106 精确「搜索」：#287 run-20261121-151628-7abc；旧输入文案：app/config/mhero_config.py:282。单一精确等值查询保留跨文案歧义拒绝"
         }
       ]
     },
@@ -819,15 +819,15 @@
       }
     },
     "qk_search_entry": {
-      "desc": "VPD 首页搜索入口（1.0.26.100「搜索车位号设为目的地/起点」或 2.0.4.106 精确「搜索」）",
+      "desc": "VPD 首页搜索入口（1.0.26.100「搜索车位号设为目的地/起点」、2.0.5.300「搜车位号、电梯设为终点」或 2.0.4.106 精确「搜索」）",
       "side_effect": "navigation",
       "status": "unverified",
-      "status_note": "2026-10-13 量产版真机 session-wk-qk4/obs-0038→0046 命中并进入搜索页",
+      "status_note": "2026-10-13 量产版真机 session-wk-qk4/obs-0038→0046 命中并进入搜索页；2026-12-28 适配 2.0.5.300「搜车位号、电梯设为终点」",
       "strategies": [
         {
           "kind": "xpath",
-          "value": "//*[@text=\"搜索车位号设为目的地\" or @description=\"搜索车位号设为目的地\" or @text=\"搜索车位号设为起点\" or @description=\"搜索车位号设为起点\" or @text=\"搜索\" or @description=\"搜索\"]",
-          "source": "目的地：1.0.26.100 session-wk-qk4；起点：#107 run-20261027-115537-5f61；2.0.4.106 精确「搜索」：#287 run-20261121-151628-7abc（Row[44,455][946,609] 内 Text '搜索'）。单一精确等值查询保留跨文案歧义拒绝"
+          "value": "//*[@text=\"搜索车位号设为目的地\" or @description=\"搜索车位号设为目的地\" or @text=\"搜索车位号设为起点\" or @description=\"搜索车位号设为起点\" or @text=\"搜车位号、电梯设为终点\" or @description=\"搜车位号、电梯设为终点\" or @hint=\"搜车位号、电梯设为终点\" or @text=\"搜索\" or @description=\"搜索\"]",
+          "source": "目的地：1.0.26.100 session-wk-qk4；起点：#107 run-20261027-115537-5f61；2.0.5.300「搜车位号、电梯设为终点」：run-20261228-102845-72ac obs-0033；2.0.4.106 精确「搜索」：#287 run-20261121-151628-7abc（Row[44,455][946,609] 内 Text '搜索'）。单一精确等值查询保留跨文案歧义拒绝"
         }
       ],
       "calibration_claim": {

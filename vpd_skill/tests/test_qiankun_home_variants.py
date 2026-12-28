@@ -284,4 +284,43 @@ def test_204106_non_banner_home_three_anchor_group_and_guards(ws):
     assert app.states.identify(hidden_ancestor_one, app.bundle, True)["state"] == "unknown"
 
 
+def test_205300_home_search_entry_copy_and_ambiguity(ws):
+    """2.0.5.300 run-20261228-102845-72ac obs-0033: 搜车位号、电梯设为终点."""
+    import vpdtest
+
+    assert vpdtest.__version__.startswith("0.4.")
+    app = ws.app("qiankun_hm")
+    label = "搜车位号、电梯设为终点"
+
+    # Identifies qk_vpd_home and locates cleanly via @text
+    text_tree = _tree(label)
+    assert app.states.identify(text_tree, app.bundle, True)["state"] == "qk_vpd_home"
+    for target_id in ENTRY_TARGETS:
+        found = resolve(target_id, app.targets[target_id], text_tree, None, app.dir)
+        assert found["status"] == "found" and found["attempts"][-1]["node"]["text"] == label
+
+    # Locates cleanly via @description and @hint (TextInput / SearchField)
+    for attr, node_type in (("description", "Button"), ("hint", "TextInput"), ("hint", "SearchField")):
+        t = UiTree({
+            "attributes": {"type": "Column", "bounds": "[0,0][1320,2848]"},
+            "children": [{
+                "attributes": {"type": node_type, attr: label, "bounds": "[20,100][1300,180]", "clickable": "true"},
+            }],
+        })
+        for target_id in ENTRY_TARGETS:
+            assert resolve(target_id, app.targets[target_id], t, None, app.dir)["status"] == "found"
+
+    # Cross-copy ambiguity remains rejected
+    amb_tree = _tree(label, "搜索")
+    for target_id in ENTRY_TARGETS:
+        assert resolve(target_id, app.targets[target_id], amb_tree, None, app.dir)["status"] == "ambiguous"
+
+    # Partial/unknown copy stays unknown / not_found
+    unknown_tree = _tree("搜索车位号设为终点")
+    assert app.states.identify(unknown_tree, app.bundle, True)["state"] == "unknown"
+    for target_id in ENTRY_TARGETS:
+        assert resolve(target_id, app.targets[target_id], unknown_tree, None, app.dir)["status"] == "not_found"
+
+
+
 

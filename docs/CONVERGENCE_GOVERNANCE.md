@@ -257,4 +257,13 @@
   2. **唯一在线设备自动切换（`workspace.py`）**：`Workspace.resolve_device_spec()` 在未指定设备或指定/配置 `hdc:<serial>` 离线且当前仅 1 台手机在线时，自动切换至该设备并附带 `device_switch` 元数据（绝不继承离线设备的 `unlock_pin_layouts`）；多台在线时拒绝猜测。`replay:` 与 `hdc:` 精确路径保持原行为不变；`unlock --status/--clear-guard` 仍保持离线精确守卫查询不自动切换。
   3. **全链路留痕**：`runner.py`、`commands.py`（`doctor`、`unlock`、`login`、`switch-vehicle`、`enter-vpd`、`search-spot`、`start-plan`、`sysdiag`、`observe`、`act`、`suite`、`console`）、`explore.py` 与 `report_model.py`（新增「设备自动切换」元数据行）统一写入 `device_auto_switched` 事件与 `device_switch` / `device_switches` 字段。
 
+---
+
+## 20. 2026-12-28 `v0.4.10` 乾崑 `2.0.5.300` 搜索入口文案适配与切换来源归因修正
+
+- **`v0.4.10` 交付内容（`__version__ = "0.4.10"`）**：
+  1. **乾崑 `2.0.5.300` 搜索入口适配（`data/apps/qiankun_hm/targets.json` & `states.json`）**：依据 `run-20261228-102845-72ac obs-0033` 真机证据，在 `qk_search_entry`、`qk_spot_input` 精确等值 XPath 中增补 `搜车位号、电梯设为终点`（支持 `@text`、`@description`、`@hint`），并同步加入 `qk_vpd_home.require_any_text`，保留全部跨文案歧义拒绝与禁用文本护栏。
+  2. **`device_switch.source` 归因修正（`runner.py` & `commands.py`）**：`run_case` 与 `cmd_console` 改为把原始 `device_spec` / `a.device` 交给 `Workspace.device()`（兼容 `FakeWs`），使未传 `--device` 而回退自 `config.local.json` 时精确记录 `source="config"` 而非 `"cli"`。
+
+
 
