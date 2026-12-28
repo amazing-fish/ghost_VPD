@@ -1785,6 +1785,47 @@
           "source": "v0.4.5 多场景参数化：按 waypoint_index（1..99）兼容含上车点/下车点/停车点/电梯标签的收藏路点卡片"
         }
       ]
+    },
+    "qk_overview_btn": {
+      "desc": "地图「全览」按钮",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@id=\"overview_btn\"]//Text[@text=\"全览\"]",
+          "source": "Wave V5-1 OCT-UI-26: overview_btn state label 全览"
+        },
+        {
+          "kind": "xpath",
+          "value": "//*[@text=\"全览\" or @description=\"全览\"]",
+          "source": "Wave V5-1 OCT-UI-26 fallback"
+        }
+      ]
+    },
+    "qk_feedback_btn": {
+      "desc": "VPD 首页「反馈」按钮",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@text=\"反馈\" or @description=\"反馈\"]",
+          "source": "Wave V5-1 OCT-UI-29"
+        }
+      ]
+    },
+    "qk_confirm_cancel": {
+      "desc": "激活确认弹窗「取消」按钮",
+      "side_effect": "navigation",
+      "status": "unverified",
+      "strategies": [
+        {
+          "kind": "xpath",
+          "value": "//*[@text=\"取消\" or @description=\"取消\"]",
+          "source": "Wave V5-1 OCT-RT-24"
+        }
+      ]
     }
   }
 }

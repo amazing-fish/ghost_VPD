@@ -1,0 +1,15 @@
+{
+  "id": "v05_wave1_l0_candidates",
+  "track": "business",
+  "role": "business_vpd_core",
+  "desc": "v0.5.0 Wave V5-1 免控车 L0 候选验证套件（7 条参数化草稿：收藏夹冷启缺陷复现 TC-QK-259 + 视图切换/反馈/算路退出与重算路 TC-QK-262~267；显式排除涉及 vehicle_motion 的 TC-QK-268）。只需 --data vin_tail=<尾号> 一键核验。",
+  "cases": [
+    "TC-QK-259",
+    "TC-QK-262",
+    "TC-QK-263",
+    "TC-QK-264",
+    "TC-QK-265",
+    "TC-QK-266",
+    "TC-QK-267"
+  ]
+}

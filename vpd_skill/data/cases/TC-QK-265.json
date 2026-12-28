@@ -1,0 +1,131 @@
+{
+  "id": "TC-QK-265",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave V5-1 (OCT-UI-29 L0)：VPD 首页点击反馈按钮（参数化 vin_tail）",
+  "goal": "参数化选车进入 VPD 首页，点击「反馈」按钮后核验留在应用内且无应用无响应提示",
+  "purpose": "覆盖 10 月基线 OCT-UI-29（点击反馈按钮，L0）；验证反馈入口可打开且不崩溃。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号，前置由 vpd_ready 进入 VPD 首页",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认处于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_feedback_btn",
+      "expect_state": "@in_app",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "点击 VPD 首页「反馈」按钮"
+    },
+    {
+      "id": "S3",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "@in_app",
+      "desc": "等待反馈页稳定呈现"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S1",
+      "type": "target_present",
+      "target": "qk_feedback_btn",
+      "desc": "VPD 首页「反馈」按钮可见",
+      "oracle_refs": [
+        "K-QK-V5-UI29"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S3",
+      "type": "text_absent",
+      "text": "应用无响应",
+      "desc": "点击反馈后无应用无响应提示",
+      "oracle_refs": [
+        "K-GEN-001",
+        "K-QK-V5-UI29"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S3",
+      "type": "visual_review",
+      "advisory": true,
+      "desc": "主观核验反馈页已正常打开且表单元素清晰可见",
+      "prompt": "主观核验反馈页已正常打开且表单元素清晰可见"
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出当前页面"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-GEN-001",
+      "use": "通用不变量：操作过程中不崩溃退出或无响应",
+      "applicability": "applies",
+      "rationale": "核验打开反馈页后应用稳定。",
+      "steps": [
+        "S3"
+      ]
+    },
+    {
+      "id": "K-QK-V5-UI29",
+      "use": "待确认判据：点击「反馈」入口后留在应用内打开反馈界面且无无响应提示",
+      "applicability": "applies",
+      "rationale": "Wave V5-1 候选建档，待维护者签字确认。",
+      "steps": [
+        "S1",
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-29"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-28T00:00:00Z",
+      "to": "draft",
+      "why": "v0.5.0 Sprint 1 PR-3 (#437)：Wave V5-1 候选草稿覆盖 OCT-UI-29"
+    }
+  ]
+}

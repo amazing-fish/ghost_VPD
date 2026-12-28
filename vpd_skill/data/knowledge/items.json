@@ -4171,6 +4171,118 @@
           "basis": "维护者 2026-12-28 明确签字确认冷启首次进收藏夹展示「暂无收藏」为产品缺陷（D2=A）。"
         }
       ]
+    },
+    {
+      "id": "K-QK-V5-UI25",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_ui_25_ego_view",
+      "statement": "点击 VPD 首页「回自车」后停留在 VPD 首页，地图视角回正自车且切换按钮切换为「全览」。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-25"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
+    },
+    {
+      "id": "K-QK-V5-UI26",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_ui_26_map_overview",
+      "statement": "点击 VPD 首页「全览」后停留在 VPD 首页，地图切换为全局视角且切换按钮切换为「回自车」。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-26"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
+    },
+    {
+      "id": "K-QK-V5-UI27",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_ui_27_route_overview",
+      "statement": "算路结果态点击路线全览/回自车切换控件后控件仍可见且未触发车辆运动。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-27"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
+    },
+    {
+      "id": "K-QK-V5-UI29",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_ui_29_feedback_btn",
+      "statement": "点击 VPD 首页「反馈」入口后留在应用内打开反馈界面且无应用崩溃/无响应提示。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-29"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
+    },
+    {
+      "id": "K-QK-V5-RT14",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_rt_14_exit_clears_route",
+      "statement": "算路结果页按返回退出后回到 VPD 首页且算路结果（「开始」激活入口）已清除。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-14"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
+    },
+    {
+      "id": "K-QK-V5-RT15",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_rt_15_reroute",
+      "statement": "退出上次算路回到 VPD 首页后再次发起免控车算路可重新生成算路结果态且未触发运动。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-15"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
+    },
+    {
+      "id": "K-QK-V5-RT24",
+      "kind": "requirement",
+      "subject": "qiankun_hm.wave_v5_1.oct_rt_24_cancel_confirm",
+      "statement": "点击「开始」弹出激活确认框后点击「取消」回到算路结果态，不进入运动中（不出现「暂停」）。",
+      "applies_to": {
+        "app": "qiankun_hm"
+      },
+      "source": {
+        "type": "text_case",
+        "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-24"
+      },
+      "status": "unconfirmed",
+      "created": "2026-12-28T00:00:00Z",
+      "history": []
     }
   ]
 }
