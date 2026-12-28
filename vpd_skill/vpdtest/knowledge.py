@@ -103,18 +103,18 @@ def _version_interval(spec: str) -> Optional[tuple[Optional[tuple[int, ...]], bo
     hi_inc = False
     for op, bound in clauses:
         if op == "==":
-            if lo is None or bound > lo or (bound == lo and not lo_inc):
+            if lo is None or bound > lo:
                 lo, lo_inc = bound, True
-            if hi is None or bound < hi or (bound == hi and not hi_inc):
+            if hi is None or bound < hi:
                 hi, hi_inc = bound, True
         elif op == ">=":
-            if lo is None or bound > lo or (bound == lo and not lo_inc):
+            if lo is None or bound > lo:
                 lo, lo_inc = bound, True
         elif op == ">":
             if lo is None or bound > lo or (bound == lo and lo_inc):
                 lo, lo_inc = bound, False
         elif op == "<=":
-            if hi is None or bound < hi or (bound == hi and not hi_inc):
+            if hi is None or bound < hi:
                 hi, hi_inc = bound, True
         elif op == "<":
             if hi is None or bound < hi or (bound == hi and hi_inc):

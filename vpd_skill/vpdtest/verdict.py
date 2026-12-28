@@ -612,6 +612,9 @@ def _evaluate_bound(a: dict, steps: dict, load: Callable, knowledge, app) -> dic
         copy_oracle = knowledge.resolve_ui_copy(a.get("subject", ""), refs=a.get("oracle_refs") or None)
         out.update(evidence=ev, oracle=copy_oracle)
         if not found_ok:
+            error = collection_error(obs)
+            if error:
+                return {**out, **error, "result": "error", "reason": "所需观测采集失败，不能校验文案"}
             ev["reason"] = "目标控件未找到或无可读文案"
             if copy_oracle.get("status") == "confirmed":
                 return {**out, "result": "fail", "observed_holds": False, "reason": ev["reason"]}

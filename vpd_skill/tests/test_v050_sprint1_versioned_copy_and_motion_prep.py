@@ -276,3 +276,49 @@ def test_detect_explore_invariants_sorts_obs_numerically_when_states_list_later_
     assert set(by_rule) == {"K-GEN-002", "K-GEN-003"}
     assert by_rule["K-GEN-003"]["obs_after"] == "obs-0002"
     assert by_rule["K-GEN-003"]["obs_recovered"] == "obs-0005"
+
+
+def test_version_interval_preserves_strict_bounds_and_ui_copy_match_reports_collection_error(tmp_path):
+    from vpdtest.knowledge import _version_interval
+
+    assert _version_interval(">2.0.5.200,>=2.0.5.200") == ((2, 0, 5, 200), False, None, False)
+    assert _version_interval("<2.0.5.300,<=2.0.5.300") == (None, False, (2, 0, 5, 300), False)
+    assert _version_interval(">2.0.5.200,==2.0.5.200") is None
+    assert _version_interval("<2.0.5.200,==2.0.5.200") is None
+
+    ws = Workspace(str(PROD_DATA), load_local_config=False)
+    app = ws.app("qiankun_hm")
+    kn = _make_copy_store(tmp_path, [
+        {
+            "id": "K-COPY-ERR",
+            "kind": "ui_copy",
+            "subject": "qiankun_hm.vpd_home.search_placeholder",
+            "statement": "new",
+            "expected": {"exact": "搜车位号、电梯设为终点"},
+            "applies_to": {"app": "qiankun_hm", "app_version": "2.0.5.300"},
+            "source": {"type": "reviewer", "ref": "pytest"},
+            "status": "confirmed",
+            "history": [],
+        }
+    ], facts={"app": "qiankun_hm", "app_version": "2.0.5.300"})
+    assertion = {
+        "id": "A_COPY",
+        "at": "S1",
+        "type": "ui_copy_match",
+        "target": "qk_search_entry",
+        "subject": "qiankun_hm.vpd_home.search_placeholder",
+        "desc": "校验当前版本搜索栏文案",
+    }
+    steps = {"S1": {"step_id": "S1", "action": "wait", "outcome": "passed", "final_obs": "obs-0001", "critical": True}}
+    obs_err = {
+        "obs_id": "obs-0001",
+        "fresh": True,
+        "tree": {"status": "ok"},
+        "foreground_query_errors": [{"stage": "final", "error_class": "adb_error", "error": "boom"}],
+        "screenshot": {"status": "skipped"},
+        "page": {"state": "qk_vpd_home", "active": ["qk_vpd_home"]},
+    }
+    empty_tree = UiTree({"attributes": {"type": "root", "bounds": "[0,0][1080,2400]"}, "children": []})
+    res = verdict.evaluate_assertion(assertion, steps, lambda _oid: (obs_err, empty_tree), kn, app)
+    assert res["result"] == "error"
+
