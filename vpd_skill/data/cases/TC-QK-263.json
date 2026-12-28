@@ -1,0 +1,133 @@
+{
+  "id": "TC-QK-263",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave V5-1 (OCT-UI-26 L0)：VPD 首页点击地图全览按钮（参数化 vin_tail）",
+  "goal": "参数化选车进入 VPD 首页，确保切换控件显示「全览」后点击「全览」，核验停留在 VPD 首页且切换控件变为「回自车」",
+  "purpose": "覆盖 10 月基线 OCT-UI-26（点击地图全览按钮，L0）；前置通过 skip_if_absent 确保从「回自车」态进入「全览」态后再无条件验证点击。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号，前置由 vpd_ready 进入 VPD 首页",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认处于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_ego_view",
+      "skip_if_absent": "^回自车$",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 8,
+      "desc": "若当前显示「回自车」，先点击切到「全览」态"
+    },
+    {
+      "id": "S3",
+      "action": "tap",
+      "target": "qk_overview_btn",
+      "critical": true,
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 8,
+      "desc": "点击「全览」按钮"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S1",
+      "type": "target_present",
+      "target": "qk_map_view_toggle",
+      "desc": "VPD 首页地图视图切换控件可见",
+      "oracle_refs": [
+        "K-QK-TC-004"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S3",
+      "type": "state_is",
+      "state": "qk_vpd_home",
+      "desc": "点击「全览」后停留在 VPD 首页",
+      "oracle_refs": [
+        "K-QK-V5-UI26"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S3",
+      "type": "target_present",
+      "target": "qk_ego_view",
+      "desc": "点击「全览」后切换按钮变为「回自车」",
+      "oracle_refs": [
+        "K-QK-V5-UI26"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出当前页面"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-TC-004",
+      "use": "已确认判据：VPD 首页地图视图切换控件存在",
+      "applicability": "applies",
+      "rationale": "对齐 VPD 首页视图切换基线。",
+      "steps": [
+        "S1"
+      ]
+    },
+    {
+      "id": "K-QK-V5-UI26",
+      "use": "待确认判据：点击「全览」后停留在 VPD 首页且切换按钮变为「回自车」",
+      "applicability": "applies",
+      "rationale": "Wave V5-1 候选建档，待维护者签字确认。",
+      "steps": [
+        "S3"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-UI-26"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-28T00:00:00Z",
+      "to": "draft",
+      "why": "v0.5.0 Sprint 1 PR-3 (#437)：Wave V5-1 候选草稿覆盖 OCT-UI-26"
+    }
+  ]
+}

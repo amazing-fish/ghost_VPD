@@ -1,0 +1,175 @@
+{
+  "id": "TC-QK-268",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave V5-1 (OCT-RT-24 L0)：点击开始弹窗取消确认（参数化 vin_tail，需 vehicle_motion 授权）",
+  "goal": "参数化选车发起免控车快捷算路，点击「开始」弹出激活确认框后点击「取消」，核验回到算路结果态且不进入运动中",
+  "purpose": "覆盖 10 月基线 OCT-RT-24（取消确认，L0）。因点击 qk_start 涉及 vehicle_motion 副作用，必须声明 vehicle_motion 授权与完整 safety 块，并排除在免控车候选套件之外。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号，前置由 vpd_ready 进入 VPD 首页",
+    "因涉及点击「开始」入口，须按安全策略提供 --authorize vehicle_motion 与 --supervisor；免运动演练传 --dry-run-before-motion"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection",
+    "route_planning",
+    "vehicle_motion"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "safety": {
+    "safe_stop": [
+      {
+        "action": "tap",
+        "target": "qk_pause",
+        "expect_state": "qk_paused",
+        "timeout_s": 8
+      },
+      {
+        "action": "tap",
+        "target": "qk_quit",
+        "expect_state": "qk_vpd_home",
+        "timeout_s": 10
+      }
+    ],
+    "max_motion_s": 60,
+    "stopped_states": [
+      "qk_paused",
+      "qk_parked",
+      "qk_vpd_home",
+      "qk_route_result"
+    ],
+    "moving_states": [
+      "qk_moving"
+    ]
+  },
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认处于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_find_along",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "点击快捷算路区域「沿途找车位」发起算路"
+    },
+    {
+      "id": "S3",
+      "action": "monitor",
+      "duration_s": 45,
+      "interval_s": 3,
+      "until_text": "开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败",
+      "watch": {
+        "result": "开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败"
+      },
+      "desc": "等待算路结果出现「开始」按钮或明确失败态"
+    },
+    {
+      "id": "S4",
+      "action": "tap",
+      "target": "qk_start",
+      "require_enabled": true,
+      "retry": 0,
+      "expect_state": "@in_app",
+      "expect_text": "取消|确定",
+      "timeout_s": 8,
+      "critical": true,
+      "desc": "点击「开始」呼出激活确认框（仅获授权时执行；--dry-run-before-motion 在此止步）"
+    },
+    {
+      "id": "S5",
+      "action": "tap",
+      "target": "qk_confirm_cancel",
+      "expect_state": "qk_route_result",
+      "timeout_s": 8,
+      "critical": true,
+      "desc": "在激活确认框点击「取消」回到算路结果态"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S5",
+      "type": "state_is",
+      "state": "qk_route_result",
+      "desc": "点击「取消」后回到算路结果态",
+      "oracle_refs": [
+        "K-QK-V5-RT24"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S5",
+      "type": "text_absent",
+      "text": "暂停",
+      "exact": true,
+      "desc": "点击「取消」后未进入运动中（不出现「暂停」）",
+      "oracle_refs": [
+        "K-QK-V5-RT24"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出当前页面"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-014",
+      "use": "已确认判据：沿途找车位属算路且唤醒车辆无需额外授权",
+      "applicability": "applies",
+      "rationale": "复用算路前置步骤。",
+      "steps": [
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "id": "K-QK-V5-RT24",
+      "use": "待确认判据：点击「开始」弹出确认框后点击「取消」回到算路结果态且不出现「暂停」",
+      "applicability": "applies",
+      "rationale": "Wave V5-1 候选建档，待维护者签字确认。",
+      "steps": [
+        "S5"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-24"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-28T00:00:00Z",
+      "to": "draft",
+      "why": "v0.5.0 Sprint 1 PR-3 (#437)：Wave V5-1 候选草稿覆盖 OCT-RT-24"
+    }
+  ]
+}

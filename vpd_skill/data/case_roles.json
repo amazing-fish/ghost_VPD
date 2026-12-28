@@ -75,6 +75,13 @@
     "TC-QK-259": {"role": "business_vpd_core", "baseline_refs": ["OCT-UI-37"]},
     "TC-QK-260": {"role": "business_vpd_core", "baseline_refs": ["OCT-CC-01", "OCT-CC-12"]},
     "TC-QK-261": {"role": "business_vpd_core", "baseline_refs": ["OCT-CC-02", "OCT-CC-03", "OCT-CC-04", "OCT-CC-20"]},
+    "TC-QK-262": {"role": "business_vpd_core", "baseline_refs": ["OCT-UI-25"]},
+    "TC-QK-263": {"role": "business_vpd_core", "baseline_refs": ["OCT-UI-26"]},
+    "TC-QK-264": {"role": "business_vpd_core", "baseline_refs": ["OCT-UI-27"]},
+    "TC-QK-265": {"role": "business_vpd_core", "baseline_refs": ["OCT-UI-29"]},
+    "TC-QK-266": {"role": "business_vpd_core", "baseline_refs": ["OCT-RT-14"]},
+    "TC-QK-267": {"role": "business_vpd_core", "baseline_refs": ["OCT-RT-15"]},
+    "TC-QK-268": {"role": "business_vpd_core", "baseline_refs": ["OCT-RT-24"]},
 
     "TC-QK-240": {"role": "business_k89_map", "baseline_refs": ["OCT-UI-31"]},
     "TC-QK-241": {"role": "business_k89_map", "baseline_refs": ["OCT-UI-32"]},

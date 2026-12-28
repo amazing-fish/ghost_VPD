@@ -1,0 +1,193 @@
+{
+  "id": "TC-QK-267",
+  "version": 1,
+  "status": "draft",
+  "app": "qiankun_hm",
+  "title": "Wave V5-1 (OCT-RT-15 L0)：重算路（参数化 vin_tail）",
+  "goal": "参数化选车发起免控车快捷算路，返回退出回到 VPD 首页后再次发起算路，核验可重新生成算路结果态且未触发车辆运动",
+  "purpose": "覆盖 10 月基线 OCT-RT-15（重算路，L0）；复用免控车快捷算路流程，全程不点击「开始」。",
+  "preconditions": [
+    "乾崑 APP 已登录且所选车辆位于支持 VPD 园区",
+    "本轮通过 --data vin_tail=<后6位> 传入目标车辆尾号；算路可能唤醒车辆，全程不点击「开始」",
+    "当前无进行中的 VPD 活动任务，设备已解锁、亮屏、联网"
+  ],
+  "env_requirements": {},
+  "test_data": {
+    "vin_tail": {
+      "runtime": true
+    }
+  },
+  "test_data_none": false,
+  "authorizations": [
+    "vpd_entry",
+    "vehicle_selection",
+    "route_planning"
+  ],
+  "requires_capabilities": [
+    {
+      "capability": "vpd_ready",
+      "vin_tail": "${var:vin_tail}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S1",
+      "action": "wait",
+      "duration_s": 2,
+      "expect_state": "qk_vpd_home",
+      "desc": "前置 vpd_ready 就绪后确认处于 VPD 首页"
+    },
+    {
+      "id": "S2",
+      "action": "tap",
+      "target": "qk_find_along",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "第一次点击「沿途找车位」发起免控车算路"
+    },
+    {
+      "id": "S3",
+      "action": "monitor",
+      "duration_s": 45,
+      "interval_s": 3,
+      "until_text": "泊入沿途最近空车位|开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败",
+      "watch": {
+        "result": "泊入沿途最近空车位|开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败"
+      },
+      "desc": "等待首次快捷算路结果卡片终态"
+    },
+    {
+      "id": "S4",
+      "action": "back",
+      "expect_state": "qk_vpd_home",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "返回 VPD 首页清除上次算路"
+    },
+    {
+      "id": "S5",
+      "action": "tap",
+      "target": "qk_find_along",
+      "timeout_s": 10,
+      "critical": true,
+      "desc": "第二次点击「沿途找车位」发起重算路"
+    },
+    {
+      "id": "S6",
+      "action": "monitor",
+      "duration_s": 45,
+      "interval_s": 3,
+      "until_text": "泊入沿途最近空车位|开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败",
+      "watch": {
+        "result": "泊入沿途最近空车位|开始|泊车代驾辅助暂不可用|VPD功能故障|系统功能启动失败|路线规划失败"
+      },
+      "desc": "等待重算路结果卡片终态"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "at": "S4",
+      "type": "state_is",
+      "state": "qk_vpd_home",
+      "desc": "退出首次算路后回到 VPD 首页",
+      "oracle_refs": [
+        "K-QK-V5-RT14",
+        "K-QK-V5-RT15"
+      ]
+    },
+    {
+      "id": "A2",
+      "at": "S6",
+      "type": "text_present_any",
+      "any": [
+        "泊入沿途最近空车位",
+        "开始",
+        "泊车代驾辅助暂不可用",
+        "VPD功能故障",
+        "系统功能启动失败"
+      ],
+      "desc": "再次发起算路后重新呈现算路结果卡片或明确的不可用结果态",
+      "oracle_refs": [
+        "K-QK-V5-RT15"
+      ]
+    },
+    {
+      "id": "A3",
+      "at": "S6",
+      "type": "text_absent",
+      "text": "暂停",
+      "exact": true,
+      "desc": "安全护栏：重算路未触发车辆运动",
+      "oracle_refs": [
+        "K-QK-V5-RT15"
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "action": "back",
+      "desc": "退出当前页面"
+    },
+    {
+      "action": "stop_app",
+      "desc": "结束 APP"
+    }
+  ],
+  "knowledge_used": [
+    {
+      "id": "K-QK-014",
+      "use": "已确认判据：沿途找车位属算路且唤醒车辆无需额外授权",
+      "applicability": "applies",
+      "rationale": "复用免控车快捷算路路径。",
+      "steps": [
+        "S2",
+        "S3",
+        "S5",
+        "S6"
+      ]
+    },
+    {
+      "id": "K-QK-006",
+      "use": "已确认领域规则：算路唤醒车辆无需额外授权",
+      "applicability": "applies",
+      "rationale": "复用免控车算路授权边界。",
+      "steps": [
+        "S2",
+        "S5"
+      ]
+    },
+    {
+      "id": "K-QK-V5-RT14",
+      "use": "待确认判据：返回退出首次算路回到 VPD 首页",
+      "applicability": "applies",
+      "rationale": "Wave V5-1 候选建档，作为重算路前置步骤。",
+      "steps": [
+        "S4"
+      ]
+    },
+    {
+      "id": "K-QK-V5-RT15",
+      "use": "待确认判据：再次发起免控车算路可重新生成算路结果态且未触发运动",
+      "applicability": "applies",
+      "rationale": "Wave V5-1 候选建档，待维护者签字确认。",
+      "steps": [
+        "S4",
+        "S6"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "type": "text_case",
+      "ref": "docs/baselines/onebox-10month-20261027.json OCT-RT-15"
+    }
+  ],
+  "history": [
+    {
+      "ts": "2026-12-28T00:00:00Z",
+      "to": "draft",
+      "why": "v0.5.0 Sprint 1 PR-3 (#437)：Wave V5-1 候选草稿覆盖 OCT-RT-15"
+    }
+  ]
+}
