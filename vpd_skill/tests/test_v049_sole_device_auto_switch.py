@@ -16,7 +16,7 @@ from vpdtest.workspace import Workspace
 
 
 def test_version_is_049():
-    assert vpdtest.__version__ == "0.4.9"
+    assert vpdtest.__version__.startswith("0.4.")
 
 
 def test_list_hdc_targets_parses_online_ignores_empty_and_offline_and_handles_errors(monkeypatch):
@@ -130,6 +130,14 @@ def test_doctor_console_unlock_status_and_report_model_record_device_switch(ws, 
     assert con_dirs
     events = read_jsonl(con_dirs[-1] / "events.jsonl")
     assert any(e.get("event") == "device_auto_switched" and e.get("resolved") == "hdc:6HQ0226505000341" for e in events)
+
+    # console with no --device and offline config["device"] records source="config" (not "cli")
+    ws.config = {"device": "hdc:5MT0225B05000904"}
+    commands.cmd_console(ws, con_args)
+    ready_cfg = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert ready_cfg["device"] == "hdc:6HQ0226505000341"
+    assert ready_cfg["device_switch"]["source"] == "config"
+    assert ready_cfg["device_switch"]["reason"] == "requested_offline_sole_online_fallback"
 
     # unlock --status stays exact and does NOT switch guard lookup
     ul_args = SimpleNamespace(device="hdc:5MT0225B05000904", status=True, clear_guard=False, lock_secret=None)

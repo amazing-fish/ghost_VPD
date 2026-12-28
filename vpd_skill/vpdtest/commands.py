@@ -1416,7 +1416,7 @@ def cmd_console(ws: Workspace, a) -> dict:
     device = None
     if not a.no_device:
         if raw_spec is not None:
-            device = ws.device(raw_spec)
+            device = ws.device(a.device if hasattr(ws, "resolve_device_spec") else raw_spec)
         elif hasattr(ws, "resolve_device_spec"):
             online = list_online_devices("hdc")
             if online is not None and len(online) == 1:

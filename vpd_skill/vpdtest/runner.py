@@ -125,8 +125,7 @@ def run_case(ws: Workspace, case_id: Optional[str] = None, case: Optional[dict] 
         runs_root = Path(runs_dir) if runs_dir is not None else ws.runs_dir
         store = RunStore(runs_root, run_id, kind="run", on_allocated=diagnostic.allocated)
         diagnostic.phase = "device"
-        spec = device_spec or ws.config.get("device")
-        device = ws.device(spec, state_path=store.dir / "replay_state.json")
+        device = ws.device(device_spec, state_path=store.dir / "replay_state.json")
         device_switch = getattr(device, "device_switch", None)
         if isinstance(device_switch, dict):
             store.event("device_auto_switched", **device_switch)
