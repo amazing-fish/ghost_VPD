@@ -1543,3 +1543,92 @@ def test_vpd_ready_cold_start_param_validation_and_tc_qk_259_lint(ws):
 
     bad = validate_capability_spec({"capability": "vpd_ready", "cold_start": "yes"}, "qiankun_hm", "requires_capabilities[0]")
     assert any(it.get("field", "").endswith(".cold_start") for it in bad), bad
+
+
+def test_vpd_blocker_recognizes_network_and_service_error_pages_without_blocking_car_tab_or_home(ws):
+    from vpdtest.tree import UiTree
+    from vpdtest.vpd_nav import _vpd_blocker
+
+    app = ws.app("qiankun_hm")
+    net_tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [{
+            "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,107][1828,2357]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "泊车代驾辅助", "bounds": "[40,180][420,240]"}},
+                {"attributes": {"type": "Text", "text": "网络异常，请稍候重试", "bounds": "[40,320][520,380]"}},
+            ],
+        }],
+    })
+    blk = _vpd_blocker(app, {"page": {"state": "unknown"}}, net_tree, allow_charging_only=True)
+    assert blk is not None and blk[0] == "network_error" and blk[2] is False, blk
+    assert "网络异常，请稍候重试" in blk[1]
+    assert _vpd_blocker(app, {"page": {"state": "unknown"}}, net_tree, allow_charging_only=False) is None
+
+    net_loading = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [{
+            "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,107][1828,2357]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "正在加载...", "bounds": "[40,180][320,240]"}},
+                {"attributes": {"type": "Text", "text": "网络异常，请稍候重试", "bounds": "[40,320][520,380]"}},
+            ],
+        }],
+    })
+    assert _vpd_blocker(app, {"page": {"state": "unknown"}}, net_loading, allow_charging_only=True) is None
+
+    svc_tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": "服务异常，请重试", "bounds": "[40,320][520,380]"}},
+        ],
+    })
+    svc_blk = _vpd_blocker(app, {"page": {"state": "unknown"}}, svc_tree, allow_charging_only=True)
+    assert svc_blk is not None and svc_blk[0] == "load_failed" and svc_blk[2] is False, svc_blk
+
+    car_toast = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": "爱车", "selected": "true", "bounds": "[550,2300][720,2400]"}},
+            {"attributes": {"type": "Text", "text": "网络异常，请稍后重试", "bounds": "[40,320][520,380]"}},
+        ],
+    })
+    car_page = app.states.identify(car_toast, app.bundle, True)
+    assert car_page["state"] == "qk_car_tab"
+    assert _vpd_blocker(app, {"page": car_page}, car_toast, allow_charging_only=True) is None
+
+    home_toast = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": "泊车代驾", "bounds": "[40,180][280,240]"}},
+            {"attributes": {"type": "Text", "text": "搜索", "bounds": "[40,260][180,320]"}},
+            {"attributes": {"type": "Text", "text": "网络异常，请稍后重试", "bounds": "[40,340][520,400]"}},
+        ],
+    })
+    home_page = app.states.identify(home_toast, app.bundle, True)
+    assert home_page["state"] == "qk_vpd_home"
+    assert _vpd_blocker(app, {"page": home_page}, home_toast, allow_charging_only=True) is None
+
+
+def test_enter_vpd_reports_network_error_on_settled_ads_error_page(ws, tmp_path):
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path / "net_err", start="car_tab", ads_target="ads_net_error")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["ads_net_error"] = {
+        "root": {"t": "Column", "b": [0, 0, 1828, 2584], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 107, 1828, 2357], "children": [
+                {"t": "Text", "text": "泊车代驾辅助", "b": [40, 180, 420, 240]},
+                {"t": "Text", "text": "网络异常，请稍候重试", "b": [40, 320, 520, 380]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+    dev = ws.device(spec)
+    res = enter_vpd_app(ws, app, dev)
+    assert res["status"] == "network_error" and res["action_required"] is False, res
+    assert "网络异常" in res["reason"]
+

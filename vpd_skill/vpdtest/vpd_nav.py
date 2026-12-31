@@ -146,6 +146,8 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
 
 
 _VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点", "搜车位号、电梯设为终点")
+_NETWORK_ERROR_MARKERS = ("网络异常", "网络不可用", "网络连接失败", "无网络连接", "请检查网络")
+_SERVICE_ERROR_MARKERS = ("服务异常", "加载失败", "请求失败", "系统繁忙")
 
 
 def _has_loading_marker(tree, markers: tuple[str, ...] = ("正在加载", "加载中")) -> bool:
@@ -194,6 +196,26 @@ def _collect_list_cards(tree) -> list[tuple[int, tuple[str, ...]]]:
         cards.append((rect[1], row_card_texts(tree, n)))
     cards.sort(key=lambda item: item[0])
     return cards
+
+
+def _vpd_error_page(app, obs, texts: set[str]) -> Optional[tuple[str, str, bool]]:
+    """识别非加载、非爱车页、非首页/已注册子页上的网络异常与服务/加载异常页。"""
+    if not texts or any(m in texts for m in _VPD_ENTRY_TEXTS):
+        return None
+    nav = _vpd_nav_cfg(app)
+    page = obs.get("page") or {}
+    if page.get("state"):
+        protected = [nav.get("vpd_home_state"), nav.get("car_tab_state"), *(nav.get("subpage_states") or ())]
+        if any(s and app.states.is_state(page, s) for s in protected):
+            return None
+    ordered = sorted(texts)
+    net_hit = next((t for t in ordered if any(k in t for k in _NETWORK_ERROR_MARKERS)), None)
+    if net_hit:
+        return "network_error", f"当前 ADS/VPD 页面提示网络异常（{net_hit}），未能加载泊车代驾首页", False
+    svc_hit = next((t for t in ordered if any(k in t for k in _SERVICE_ERROR_MARKERS)), None)
+    if svc_hit:
+        return "load_failed", f"当前 ADS/VPD 页面提示加载/服务异常（{svc_hit}），未能进入泊车代驾首页", False
+    return None
 
 
 def _vpd_degraded_feature(app, obs, texts: set[str]) -> Optional[str]:
@@ -245,6 +267,10 @@ def _vpd_blocker(app, obs, tree, *, allow_charging_only: bool) -> Optional[tuple
         env_blocks = app.states.environment_blocks(tree, obs.get("page"))
         if env_blocks:
             return "vpd_unavailable", env_blocks[0]["desc"], False
+    if allow_charging_only and not _has_loading_marker(tree):
+        err_blk = _vpd_error_page(app, obs, texts)
+        if err_blk is not None:
+            return err_blk
     home_view_id = _vpd_nav_cfg(app).get("home_view_id")
     if home_view_id and tree is not None and tree.status == "ok" and not _has_loading_marker(tree):
         vpd_views = [n for n in tree.nodes if n.id == home_view_id and tree.visible_rect(n) and tree.visible_lineage(n)]
