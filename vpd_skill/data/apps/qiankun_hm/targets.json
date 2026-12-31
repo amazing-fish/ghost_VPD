@@ -29,6 +29,16 @@
           "kind": "text",
           "value": "登录/注册",
           "source": "skill：2026-10-13 真机 session-wk-qk2 obs-0006 实测（未登录「我的」页首行）"
+        },
+        {
+          "kind": "text",
+          "value": "注册/登录",
+          "source": "兼容 2.0.5.x 未登录「我的」页文案变体"
+        },
+        {
+          "kind": "text",
+          "value": "点击登录",
+          "source": "兼容 2.0.5.x 未登录「我的」页文案变体"
         }
       ],
       "status": "unverified"

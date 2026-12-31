@@ -136,6 +136,7 @@
     "supported": ["logged_in", "vehicle_vin", "vpd_ready", "search_spot", "start_plan"],
     "targets": {
       "logged_in": [
+        "qk_tab_my_prod",
         "qk_pwd_input",
         "qk_login_system_selection_here",
         "qk_login_register",
@@ -147,7 +148,7 @@
         "qk_login_btn"
       ],
       "vehicle_vin": ["qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_car_by_vin"],
-      "vpd_ready": ["qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_ads", "qk_home_park_name", "qk_search_back"],
+      "vpd_ready": ["qk_tab_my_prod", "qk_pwd_input", "qk_car_select", "qk_tab_car", "qk_ads", "qk_home_park_name", "qk_search_back"],
       "search_spot": ["qk_search_entry", "qk_search_input", "qk_search_same_park_result_header", "qk_search_name_result_row"],
       "start_plan": ["qk_default_spot", "qk_search_entry", "qk_search_input", "qk_spot_route_btn", "qk_start"]
     },
@@ -155,7 +156,7 @@
       "account_secret": "QIANKUN_PHONE",
       "password_secret": "QIANKUN_PASSWORD",
       "select_overlay_target": "qk_login_system_selection_here",
-      "tab_my": null,
+      "tab_my": "qk_tab_my_prod",
       "login_register": "qk_login_register",
       "account_select_other": null,
       "other_method": "qk_login_other_method",
