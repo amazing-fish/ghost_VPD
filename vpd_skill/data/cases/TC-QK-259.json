@@ -25,7 +25,8 @@
   "requires_capabilities": [
     {
       "capability": "vpd_ready",
-      "vin_tail": "${var:vin_tail}"
+      "vin_tail": "${var:vin_tail}",
+      "cold_start": true
     }
   ],
   "steps": [

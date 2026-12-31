@@ -81,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="自动登录时使用的密码 secrets 键名（默认 QIANKUN_PASSWORD）")
     ev.add_argument("--ensure-home", action="store_true",
                     help="若停留在搜索页或子页时自动退出回到 VPD 首页（默认保留 already_subpage 快速返回）")
+    ev.add_argument("--cold-start", action="store_true",
+                    help="进入前先强停再冷启动被测 APP")
     ev.add_argument("--timeout", type=float, default=25.0, help="进 VPD 等待上限秒数（默认 25s）")
 
     ss = sub.add_parser("search-spot", help="P1 原子搜索车位/路点能力（自动进 VPD、清空输入、ENTER 提交并稳态判空）")

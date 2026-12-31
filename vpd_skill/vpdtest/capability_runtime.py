@@ -48,7 +48,7 @@ CAPABILITY_SPECS: dict[str, dict] = {
     },
     "vpd_ready": {
         "required_params": (),
-        "allowed_params": ("vin_tail", "auto_login", "ensure_home", "account_secret", "password_secret", "timeout_s"),
+        "allowed_params": ("vin_tail", "auto_login", "ensure_home", "cold_start", "account_secret", "password_secret", "timeout_s"),
         "max_timeout_s": 120.0,
         "success_statuses": frozenset({"ready"}),
     },
@@ -377,6 +377,8 @@ def validate_capability_spec(entry, app_id: str, field: str) -> list[dict]:
         issues.append({"field": f"{field}.auto_login", "problem": "auto_login 须为布尔值"})
     if "ensure_home" in spec and type(spec["ensure_home"]) is not bool:
         issues.append({"field": f"{field}.ensure_home", "problem": "ensure_home 须为布尔值"})
+    if "cold_start" in spec and type(spec["cold_start"]) is not bool:
+        issues.append({"field": f"{field}.cold_start", "problem": "cold_start 须为布尔值"})
     if "timeout_s" in spec:
         ts = spec["timeout_s"]
         if not _is_valid_bounded_number(ts, max_s=meta["max_timeout_s"]):
@@ -778,7 +780,8 @@ class CapabilityRuntime:
         return False, None
 
     def unlock_and_bring_to_foreground(self, timeout_s: float, *, query_error_reason: str,
-                                       replay_launch_polls: int = 4) -> tuple[Optional[dict], Optional[object], Optional[dict]]:
+                                       replay_launch_polls: int = 4,
+                                       cold_start: bool = False) -> tuple[Optional[dict], Optional[object], Optional[dict]]:
         locked = self.device.screen_locked()
         if locked is None:
             err = getattr(self.device, "screen_query_error", None)
@@ -805,9 +808,29 @@ class CapabilityRuntime:
                     extra=ul_extra,
                 )
 
+        if cold_start:
+            att_stop = {"action": "stop_app", "step_id": f"{self.prefix}_cold_stop"}
+            sres = self.dispatcher.send("stop_app", self.app.bundle, preconditions={}, att=att_stop)
+            self.steps.append({"step": "cold_stop", "status": "ok" if sres.ok else (att_stop.get("status") or sres.error_class)})
+            if not sres.ok:
+                err_cls = att_stop.get("status") or sres.error_class
+                raw_ec = sres.error_class or err_cls
+                extra = {
+                    "error_class": raw_ec,
+                    "trigger_status": err_cls,
+                    "execution_error": {
+                        "stage": f"{self.prefix}_cold_stop",
+                        "error_class": raw_ec,
+                        "error": sres.error,
+                        "attribution": error_attribution(raw_ec),
+                    },
+                }
+                return None, None, self.finish("indeterminate", reason="冷启动前停止被测 APP 失败", action_required=True, extra=extra)
+            self.sleep(0.6)
+
         obs, tree = self.observe_fast(f"{self.prefix}_initial")
         kind, _ = self.classify(self.app, obs, tree)
-        if kind == "out_of_app":
+        if cold_start or kind == "out_of_app":
             att = {"action": "launch", "step_id": f"{self.prefix}_launch"}
             lres = self.dispatcher.send("launch", self.app.bundle, self.app.ability,
                                         preconditions=self.dispatcher.app_conditions("launch"), att=att)

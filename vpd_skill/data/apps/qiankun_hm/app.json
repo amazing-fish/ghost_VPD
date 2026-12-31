@@ -175,7 +175,7 @@
       "tab_car_target": "qk_tab_car",
       "car_by_vin_target": "qk_car_by_vin",
       "search_back_target": "qk_search_back",
-      "subpage_states": ["qk_spot_search", "qk_route_planning", "qk_route_result", "qk_moving", "qk_paused", "qk_parked"]
+      "subpage_states": ["qk_spot_search", "qk_favorites", "qk_route_planning", "qk_route_result", "qk_moving", "qk_paused", "qk_parked"]
     }
   }
 }
