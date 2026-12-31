@@ -1712,6 +1712,22 @@ def test_qiankun_landing_no_car_classifies_as_landing_tab_and_triggers_auto_logi
     ev_lines = (ws.runs_dir / res_auto["run"] / "events.jsonl").read_text(encoding="utf-8").splitlines()
     assert any(json.loads(line).get("step") == "login_tap_my_tab" for line in ev_lines), ev_lines
 
+    # C) landing_tab persists after login_app returns logged_in -> blocked (possible unbound vehicle), no loop
+    import vpdtest.vpd_nav as vpd_nav_mod
+    calls = []
+
+    def fake_login(*_args, **_kwargs):
+        calls.append(1)
+        return {"status": "logged_in", "method": "password", "actions": 1}
+
+    monkeypatch.setattr(vpd_nav_mod, "login_app", fake_login)
+    dev_persist = ws.device(spec)
+    res_persist = enter_vpd_app(ws, app, dev_persist, authorize=["account_state"])
+    assert res_persist["status"] == "blocked", res_persist
+    assert res_persist["action_required"] is True, res_persist
+    assert "未绑定车辆" in res_persist["reason"], res_persist
+    assert len(calls) == 1, calls
+
 
 def test_switch_vehicle_stops_cleanly_on_landing_tab_without_pressing_back(ws, tmp_path, monkeypatch):
     from vpdtest.util import read_json
