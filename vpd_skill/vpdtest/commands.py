@@ -173,6 +173,7 @@ def cmd_enter_vpd(ws: Workspace, a) -> dict:
         account_secret=getattr(a, "account_secret", None),
         password_secret=getattr(a, "password_secret", None),
         ensure_home=bool(getattr(a, "ensure_home", False)),
+        cold_start=bool(getattr(a, "cold_start", False)),
         timeout_s=getattr(a, "timeout", 25.0),
         store=store,
     ), dev, store)

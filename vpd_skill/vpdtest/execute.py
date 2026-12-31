@@ -2238,6 +2238,7 @@ class Executor:
             elif cap_name == "vpd_ready":
                 auto_login = bool(spec.get("auto_login", True))
                 ensure_home = bool(spec.get("ensure_home", True))
+                cold_start = bool(spec.get("cold_start", False))
                 vpd_auth = ctx.authorized if auto_login else (ctx.authorized - {"account_state"})
                 timeout_val = float(spec["timeout_s"]) if spec.get("timeout_s") is not None else 25.0
                 cap_res = enter_vpd_app(
@@ -2247,6 +2248,7 @@ class Executor:
                     account_secret=spec.get("account_secret"),
                     password_secret=spec.get("password_secret"),
                     ensure_home=ensure_home,
+                    cold_start=cold_start,
                     auto_login=auto_login,
                     timeout_s=timeout_val,
                     store=ctx.store,

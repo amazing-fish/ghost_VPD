@@ -145,7 +145,7 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
     return obs, tree, rt.finish("timeout", reason="未能切换至爱车页", action_required=True, final_shot=True)
 
 
-_VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点")
+_VPD_ENTRY_TEXTS = ("泊车代驾", "搜索车位号设为目的地", "搜索车位号设为起点", "搜车位号、电梯设为终点")
 
 
 def _has_loading_marker(tree, markers: tuple[str, ...] = ("正在加载", "加载中")) -> bool:
@@ -727,10 +727,10 @@ def _dismiss_vpd_subpage_to_home(rt: CapabilityRuntime, app, obs, tree) -> tuple
 
 def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = None,
                   account_secret: Optional[str] = None, password_secret: Optional[str] = None,
-                  ensure_home: bool = False, auto_login: bool = True,
+                  ensure_home: bool = False, cold_start: bool = False, auto_login: bool = True,
                   timeout_s: float = 25.0, store: Optional[RunStore] = None, sleep=None,
                   _ctx: Optional[RunContext] = None) -> dict:
-    """原子进入 VPD 首页能力（配置由 app.json capabilities.vpd_nav 声明；默认遇未登录自动登录，可选顺带按 --vin-tail 切车）。"""
+    """原子进入 VPD 首页能力（配置由 app.json capabilities.vpd_nav 声明；默认遇未登录自动登录，可选顺带按 --vin-tail 切车或 --cold-start 冷启重拉）。"""
     t0 = time.monotonic()
     nav = _require_vpd_nav(app, "vpd_ready")
     home_state = nav["vpd_home_state"]
@@ -751,11 +751,17 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             "steps": [],
         }
 
+    extra_start = {}
+    if vin is not None:
+        extra_start["vin_tail"] = vin
+    if cold_start:
+        extra_start["cold_start"] = True
+
     rt = CapabilityRuntime.open(
         ws, app, device,
         kind="enter_vpd", capability="enter_vpd", prefix="ev", granted=granted,
         store=store, sleep=sleep, _ctx=_ctx,
-        extra_start=({"vin_tail": vin} if vin is not None else None),
+        extra_start=(extra_start or None),
         classify=lambda a, o, t: _classify_screen(a, o, t), t0=t0,
     )
 
@@ -778,6 +784,7 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
 
     obs, tree, halted = rt.unlock_and_bring_to_foreground(
         timeout, query_error_reason="查询不到锁屏状态，未下发导航动作", replay_launch_polls=4,
+        cold_start=cold_start,
     )
     if halted is not None:
         return halted
@@ -906,6 +913,7 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
 
     # 快速轮询进入 VPD 首页或明确阻塞状态（安全码 / 停车场信息加载失败 / 良性弹窗 / 定位权限未开启 / 仅充电服务）
     home_no_park_hits = [0]
+    subpage_dismiss_attempted = [False]
 
     def _check_vpd(o, t, k, d, pn):
         blk = _vpd_blocker(app, o, t, allow_charging_only=(pn >= 3))
@@ -923,6 +931,29 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             if home_no_park_hits[0] >= 2:
                 return finish("ready", method="entered", park_name=None, final_shot=True)
             return None
+        subpage = _vpd_subpage_state(app, o, t)
+        if subpage and "停车场信息加载失败" not in visible_texts(t) and not _has_loading_marker(t):
+            home_no_park_hits[0] = 0
+            if not ensure_home:
+                return finish("ready", method="entered_subpage",
+                              park_name=read_target_text(app, "qk_home_park_name", t, o),
+                              final_shot=True, extra={"subpage": subpage})
+            if not subpage_dismiss_attempted[0]:
+                subpage_dismiss_attempted[0] = True
+                o2, t2, reached_home, ret_halted = _dismiss_vpd_subpage_to_home(rt, app, o, t)
+                if ret_halted is not None:
+                    return ret_halted
+                if reached_home:
+                    return finish("ready", method="returned_home",
+                                  park_name=read_target_text(app, "qk_home_park_name", t2, o2),
+                                  final_shot=True)
+            return finish(
+                "blocked",
+                reason=f"点击 ADS 后停留在 VPD 子页（{subpage}），尝试退回 VPD 首页未成功",
+                action_required=True,
+                final_shot=True,
+                extra={"subpage": subpage},
+            )
         home_no_park_hits[0] = 0
         return None
 

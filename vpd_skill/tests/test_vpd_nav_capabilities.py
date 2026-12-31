@@ -1409,3 +1409,137 @@ def test_issue344_enter_vpd_two_poll_confirm_and_charging_forbid_text(ws, tmp_pa
     assert res_trans["status"] == "vpd_unavailable" and res_trans["action_required"] is False, res_trans
     assert "充电站/充电服务卡片" in res_trans["reason"]
 
+
+def test_vpd_blocker_does_not_misclassify_qk_favorites_as_degraded(ws):
+    from vpdtest.tree import UiTree
+    from vpdtest.vpd_nav import _vpd_blocker, _vpd_subpage_state
+
+    app = ws.app("qiankun_hm")
+    tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1008,2232]"},
+        "children": [{
+            "attributes": {"type": "Stack", "id": "VPD_HOME_VIEW", "bounds": "[0,95][1008,1996]"},
+            "children": [
+                {"attributes": {"type": "Text", "text": "收藏夹", "bounds": "[40,120][200,180]"}},
+                {"attributes": {"type": "Text", "text": "金桥出口加工区", "bounds": "[40,260][400,320]"}},
+                {"attributes": {"type": "Text", "text": "4号车位", "bounds": "[40,360][260,420]"}},
+            ],
+        }],
+    })
+    page = app.states.identify(tree, app.bundle, True)
+    obs = {"page": page}
+    assert page["state"] == "qk_favorites"
+    assert _vpd_blocker(app, obs, tree, allow_charging_only=True) is None
+    assert _vpd_subpage_state(app, obs, tree) == "qk_favorites"
+
+
+def test_enter_vpd_recovers_from_qk_favorites_after_tap_ads(ws, tmp_path, monkeypatch):
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path / "fav_recover", start="car_tab", vin_on_page="S00133", ads_target="qk_fav_retained")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["qk_fav_retained"] = {
+        "root": {"t": "Column", "b": [0, 0, 1008, 2232], "children": [
+            {"t": "Stack", "id": "VPD_HOME_VIEW", "b": [0, 95, 1008, 1996], "children": [
+                {"t": "Text", "text": "收藏夹", "b": [40, 120, 200, 180]},
+                {"t": "Text", "text": "金桥出口加工区", "b": [40, 260, 400, 320]},
+                {"t": "Text", "text": "4号车位", "b": [40, 360, 260, 420]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    # A) Single back key transitions from retained qk_favorites back to qk_vpd_home
+    orig_key = ReplayDevice.key
+    back_calls_ok = []
+
+    def back_to_home(self, keyname: str):
+        back_calls_ok.append(keyname)
+        if keyname == "back" and self.current_screen() == "qk_fav_retained":
+            self.state["stack"][-1] = "vpd_home"
+            return DeviceResult("key", True, True)
+        return orig_key(self, keyname)
+
+    monkeypatch.setattr(ReplayDevice, "key", back_to_home)
+    dev_ok = ws.device(spec)
+    res_ok = enter_vpd_app(ws, app, dev_ok, vin_tail="S00133", authorize=["vehicle_selection"], ensure_home=True)
+    assert res_ok["status"] == "ready" and res_ok["method"] == "returned_home", res_ok
+    assert res_ok.get("park_name") == "金桥出口加工区", res_ok
+    assert "back" in back_calls_ok
+
+    # B) Failure boundary: back never leaves qk_favorites -> blocked cleanly with bounded back attempts
+    back_calls_stuck = []
+
+    def back_stays_stuck(self, keyname: str):
+        back_calls_stuck.append(keyname)
+        if keyname == "back" and self.current_screen() == "qk_fav_retained":
+            return DeviceResult("key", True, True)
+        return orig_key(self, keyname)
+
+    monkeypatch.setattr(ReplayDevice, "key", back_stays_stuck)
+    dev_stuck = ws.device(spec)
+    res_stuck = enter_vpd_app(ws, app, dev_stuck, vin_tail="S00133", authorize=["vehicle_selection"], ensure_home=True)
+    assert res_stuck["status"] == "blocked", res_stuck
+    assert res_stuck.get("subpage") == "qk_favorites", res_stuck
+    assert res_stuck["action_required"] is True
+    assert len(back_calls_stuck) <= 3
+
+
+def test_enter_vpd_cold_start_stops_and_relaunches_warm_app_and_fails_closed(ws, tmp_path, monkeypatch):
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path / "cold_start", start="vpd_home")
+    ops = []
+    orig_stop = ReplayDevice.stop
+    orig_launch = ReplayDevice.launch
+
+    def rec_stop(self, bundle: str):
+        ops.append(("stop", bundle))
+        return orig_stop(self, bundle)
+
+    def rec_launch(self, bundle: str, ability: str = ""):
+        ops.append(("launch", bundle))
+        return orig_launch(self, bundle, ability)
+
+    monkeypatch.setattr(ReplayDevice, "stop", rec_stop)
+    monkeypatch.setattr(ReplayDevice, "launch", rec_launch)
+    dev = ws.device(spec)
+    res = enter_vpd_app(ws, app, dev, cold_start=True)
+    assert res["status"] == "ready", res
+    assert [o[0] for o in ops[:2]] == ["stop", "launch"], ops
+    assert any(s.get("step") == "cold_stop" and s.get("status") == "ok" for s in res.get("steps") or []), res
+
+    def fail_stop(self, bundle: str):
+        return DeviceResult("stop_app", True, False, "hdc_error", "force-stop failed")
+
+    monkeypatch.setattr(ReplayDevice, "stop", fail_stop)
+    dev_fail = ws.device(spec)
+    res_fail = enter_vpd_app(ws, app, dev_fail, cold_start=True)
+    assert res_fail["status"] == "indeterminate", res_fail
+    assert res_fail["action_required"] is True
+    assert any(s.get("step") == "cold_stop" and s.get("status") != "ok" for s in res_fail.get("steps") or []), res_fail
+
+
+def test_vpd_ready_cold_start_param_validation_and_tc_qk_259_lint(ws):
+    from vpdtest import cases as C
+    from vpdtest.capability_runtime import validate_capability_spec
+    from vpdtest.case_readiness import readiness
+    from vpdtest.knowledge import KnowledgeStore
+
+    app = ws.app("qiankun_hm")
+    kn = KnowledgeStore(ws.root).snapshot()
+    case = ws.load_case("TC-QK-259")
+    assert case["requires_capabilities"][0].get("cold_start") is True
+    issues = C.lint(case, app, kn, ws.policy())
+    errors = [it for it in issues if it.get("level") == "error"]
+    assert errors == [], issues
+    rd = readiness(ws, ["TC-QK-259"])
+    assert rd["summary"]["analysis_errors"] == 0
+    assert rd["summary"]["inspection_errors"] == 0
+
+    bad = validate_capability_spec({"capability": "vpd_ready", "cold_start": "yes"}, "qiankun_hm", "requires_capabilities[0]")
+    assert any(it.get("field", "").endswith(".cold_start") for it in bad), bad
