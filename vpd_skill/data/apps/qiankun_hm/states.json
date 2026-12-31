@@ -213,6 +213,26 @@
       ],
       "source": "2026-12-28 真机探索会话 session-qk-fav-ro-s00133（qiankun_hm 2.0.5.300，Mate XT）：点击「收藏夹」后进入「收藏夹」二级页，顶部含「收藏夹」「反馈」，首页「泊车代驾」「收藏及常去」及搜索框文案消失。",
       "review": "pending"
+    },
+    "qk_landing_no_car": {
+      "desc": "乾崑社区/发现落地页（底栏含「社区」「ADS」「我的」且为「选车」/「展厅」而非「爱车」，常见于未登录或未绑车态）",
+      "require_text": [
+        "社区",
+        "ADS",
+        "我的"
+      ],
+      "require_any_text": [
+        "选车",
+        "展厅"
+      ],
+      "forbid_text": [
+        "爱车",
+        "泊车代驾",
+        "登录/注册",
+        "欢迎登录华为乾崑"
+      ],
+      "source": "2026-12-31 HOP-AL00 / qiankun_hm 2.0.5.300 真机 run-20261231-164304-dbdb obs-0003~0007：冷启/未登录落地在社区首页，底栏为 社区/ADS/选车/商城/我的（无爱车入口）。",
+      "review": "pending"
     }
   },
   "interrupts": {
@@ -439,10 +459,11 @@
   },
   "screen_classifier": {
     "pwd_input_target": "qk_pwd_input",
-    "logged_out_texts": ["登录/注册"],
+    "logged_out_texts": ["登录/注册", "注册/登录", "点击登录"],
     "logged_in_states": ["qk_vpd_home", "qk_car_tab", "qk_discover_tab"],
-    "login_block_texts": ["欢迎登录华为乾崑", "本机号码一键登录", "其他登录方式", "登录/注册", "密码登录"],
+    "login_block_texts": ["欢迎登录华为乾崑", "本机号码一键登录", "其他登录方式", "登录/注册", "注册/登录", "点击登录", "密码登录"],
     "logged_in_any_texts": ["我的车辆"],
-    "logged_in_all_text_groups": [["爱车", "ADS", "我的"]]
+    "logged_in_all_text_groups": [["爱车", "ADS", "我的"]],
+    "landing_states": ["qk_landing_no_car"]
   }
 }

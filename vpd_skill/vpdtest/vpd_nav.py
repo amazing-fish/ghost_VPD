@@ -102,6 +102,13 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
         kind, detail = rt.classify(app, obs, tree)
         if kind == "out_of_app":
             return obs, tree, _halt_out_of_app(obs)
+        if kind == "landing_tab":
+            return obs, tree, rt.finish(
+                "blocked",
+                reason="当前停留在无「爱车」入口的落地页（可能处于未登录或账号未绑车状态），未继续返回",
+                action_required=True,
+                final_shot=True,
+            )
         if kind == "benign_dialog" and detail:
             ok, rec = rt.dismiss_benign_dialog(f"dismiss_{detail['name']}", detail, tree, obs)
             if not ok:
@@ -133,6 +140,13 @@ def _ensure_car_tab(rt: CapabilityRuntime, obs, tree, timeout_s: float) -> tuple
         post_kind, _ = rt.classify(app, obs, tree)
         if post_kind == "out_of_app":
             return obs, tree, _halt_out_of_app(obs)
+        if post_kind == "landing_tab":
+            return obs, tree, rt.finish(
+                "blocked",
+                reason="当前停留在无「爱车」入口的落地页（可能处于未登录或账号未绑车状态），未继续返回",
+                action_required=True,
+                final_shot=True,
+            )
         if post_kind != "benign_dialog":
             page = obs.get("page") or {}
             if app.states.is_state(page, car_tab_state):
@@ -815,7 +829,8 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
     if halted is not None:
         return halted
 
-    # 先清理良性弹窗与未登录态（含弹窗关闭后才暴露登录页的场景，共享同一 ctx 预算）
+    # 先清理良性弹窗与未登录态（含弹窗关闭后才暴露登录页或无「爱车」落地页的场景，共享同一 ctx 预算）
+    login_attempted = False
     for _ in range(3):
         halted = rt.check_challenge(obs, tree)
         if halted is not None:
@@ -829,15 +844,30 @@ def enter_vpd_app(ws, app, device, *, authorize=None, vin_tail: Optional[str] = 
             rt.sleep(0.35)
             obs, tree = rt.observe_fast("ev_after_pre_dismiss")
             continue
-        if kind in LOGGED_OUT_KINDS:
-            if not auto_login or "account_state" not in rt.ctx.authorized:
-                why_login = (
-                    "当前处于未登录状态，且本次显式禁用了自动登录，需先登录"
-                    if not auto_login
-                    else "当前处于未登录状态，需先登录（或传入 --authorize account_state）"
+        if kind in LOGGED_OUT_KINDS or kind == "landing_tab":
+            if kind == "landing_tab" and login_attempted:
+                return finish(
+                    "blocked",
+                    reason="已完成登录检查但仍停留在无「爱车」入口的落地页（当前账号可能未绑定车辆）",
+                    action_required=True,
+                    final_shot=True,
                 )
+            if not auto_login or "account_state" not in rt.ctx.authorized:
+                if kind == "landing_tab":
+                    why_login = (
+                        "当前停留在无「爱车」入口的落地页（可能未登录），且本次显式禁用了自动登录，需先登录"
+                        if not auto_login
+                        else "当前停留在无「爱车」入口的落地页（可能未登录），需先登录（或传入 --authorize account_state）"
+                    )
+                else:
+                    why_login = (
+                        "当前处于未登录状态，且本次显式禁用了自动登录，需先登录"
+                        if not auto_login
+                        else "当前处于未登录状态，需先登录（或传入 --authorize account_state）"
+                    )
                 return finish("login_required", reason=why_login,
                               action_required=True, final_shot=True)
+            login_attempted = True
             login_res = login_app(
                 ws, app, device, authorize=rt.ctx.authorized,
                 account_secret=account_secret, password_secret=password_secret,

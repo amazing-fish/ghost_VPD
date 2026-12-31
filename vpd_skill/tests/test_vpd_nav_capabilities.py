@@ -1632,3 +1632,138 @@ def test_enter_vpd_reports_network_error_on_settled_ads_error_page(ws, tmp_path)
     assert res["status"] == "network_error" and res["action_required"] is False, res
     assert "网络异常" in res["reason"]
 
+
+def test_qiankun_landing_no_car_classifies_as_landing_tab_and_triggers_auto_login(ws, tmp_path, monkeypatch):
+    from vpdtest.capability_runtime import classify_app_screen
+    from vpdtest.tree import UiTree
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import enter_vpd_app
+
+    app = ws.app("qiankun_hm")
+    landing_tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": "推荐", "bounds": "[40,120][140,180]"}},
+            {"attributes": {"type": "Text", "text": "社区", "bounds": "[40,2350][180,2450]"}},
+            {"attributes": {"type": "Text", "text": "ADS", "bounds": "[380,2350][520,2450]"}},
+            {"attributes": {"type": "Text", "text": "选车", "bounds": "[720,2350][860,2450]"}},
+            {"attributes": {"type": "Text", "text": "商城", "bounds": "[1060,2350][1200,2450]"}},
+            {"attributes": {"type": "Text", "text": "我的", "bounds": "[1400,2350][1540,2450]"}},
+        ],
+    })
+    landing_page = app.states.identify(landing_tree, app.bundle, True)
+    assert landing_page["state"] == "qk_landing_no_car"
+    assert classify_app_screen(app, {"foreground": app.bundle, "page": landing_page}, landing_tree) == ("landing_tab", None)
+
+    car_tree = UiTree({
+        "attributes": {"type": "root", "bounds": "[0,0][1828,2584]"},
+        "children": [
+            {"attributes": {"type": "Text", "text": "社区", "bounds": "[40,2350][180,2450]"}},
+            {"attributes": {"type": "Text", "text": "ADS", "bounds": "[380,2350][520,2450]"}},
+            {"attributes": {"type": "Text", "text": "爱车", "bounds": "[720,2350][860,2450]"}},
+            {"attributes": {"type": "Text", "text": "我的", "bounds": "[1400,2350][1540,2450]"}},
+        ],
+    })
+    car_page = app.states.identify(car_tree, app.bundle, True)
+    assert classify_app_screen(app, {"foreground": app.bundle, "page": car_page}, car_tree) == ("logged_in", None)
+
+    spec = _nav_world(tmp_path / "landing_login", start="landing_no_car")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["landing_no_car"] = {
+        "root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+            {"t": "Text", "text": "推荐", "b": [40, 120, 140, 180]},
+            {"t": "TabBar", "b": [0, 2600, 1320, 2760], "children": [
+                {"t": "Text", "text": "社区", "b": [40, 2620, 180, 2720]},
+                {"t": "Text", "text": "ADS", "b": [260, 2620, 400, 2720]},
+                {"t": "Text", "text": "选车", "b": [500, 2620, 640, 2720]},
+                {"t": "Text", "text": "商城", "b": [760, 2620, 900, 2720]},
+                {"t": "Text", "text": "我的", "click": True, "go": "my_logged_out", "b": [1040, 2620, 1200, 2720]},
+            ]},
+        ]}
+    }
+    w["screens"]["my_logged_out"] = {
+        "root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+            {"t": "Text", "text": "登录/注册", "click": True, "go": "password", "b": [80, 240, 380, 320]},
+        ]}
+    }
+    write_json(p, w)
+
+    # A) auto_login=False -> login_required without pressing back
+    keys_no_auto = []
+    orig_key = ReplayDevice.key
+
+    def rec_key(self, keyname: str):
+        keys_no_auto.append(keyname)
+        return orig_key(self, keyname)
+
+    monkeypatch.setattr(ReplayDevice, "key", rec_key)
+    dev_no_auto = ws.device(spec)
+    res_no_auto = enter_vpd_app(ws, app, dev_no_auto, auto_login=False)
+    assert res_no_auto["status"] == "login_required", res_no_auto
+    assert "back" not in keys_no_auto
+
+    # B) auto_login=True -> tap_my_tab -> password login -> car_tab -> enter VPD ready
+    ws.config["secrets"] = {"QIANKUN_PHONE": "13800000000", "QIANKUN_PASSWORD": "test-password"}
+    dev_auto = ws.device(spec)
+    res_auto = enter_vpd_app(ws, app, dev_auto, authorize=["account_state"])
+    assert res_auto["status"] == "ready", res_auto
+    assert any(s.get("step") == "login" and s.get("status") == "logged_in" for s in res_auto.get("steps") or []), res_auto
+    ev_lines = (ws.runs_dir / res_auto["run"] / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    assert any(json.loads(line).get("step") == "login_tap_my_tab" for line in ev_lines), ev_lines
+
+    # C) landing_tab persists after login_app returns logged_in -> blocked (possible unbound vehicle), no loop
+    import vpdtest.vpd_nav as vpd_nav_mod
+    calls = []
+
+    def fake_login(*_args, **_kwargs):
+        calls.append(1)
+        return {"status": "logged_in", "method": "password", "actions": 1}
+
+    monkeypatch.setattr(vpd_nav_mod, "login_app", fake_login)
+    dev_persist = ws.device(spec)
+    res_persist = enter_vpd_app(ws, app, dev_persist, authorize=["account_state"])
+    assert res_persist["status"] == "blocked", res_persist
+    assert res_persist["action_required"] is True, res_persist
+    assert "未绑定车辆" in res_persist["reason"], res_persist
+    assert len(calls) == 1, calls
+
+
+def test_switch_vehicle_stops_cleanly_on_landing_tab_without_pressing_back(ws, tmp_path, monkeypatch):
+    from vpdtest.util import read_json
+    from vpdtest.vpd_nav import switch_vehicle_app
+
+    app = ws.app("qiankun_hm")
+    spec = _nav_world(tmp_path / "sv_landing", start="landing_no_car")
+    p = spec.split("replay:", 1)[1]
+    w = read_json(p)
+    w["screens"]["landing_no_car"] = {
+        "root": {"t": "Column", "b": [0, 0, 1320, 2848], "children": [
+            {"t": "Text", "text": "推荐", "b": [40, 120, 140, 180]},
+            {"t": "TabBar", "b": [0, 2600, 1320, 2760], "children": [
+                {"t": "Text", "text": "社区", "b": [40, 2620, 180, 2720]},
+                {"t": "Text", "text": "ADS", "b": [260, 2620, 400, 2720]},
+                {"t": "Text", "text": "选车", "b": [500, 2620, 640, 2720]},
+                {"t": "Text", "text": "商城", "b": [760, 2620, 900, 2720]},
+                {"t": "Text", "text": "我的", "b": [1040, 2620, 1200, 2720]},
+            ]},
+        ]}
+    }
+    write_json(p, w)
+
+    back_calls = []
+    orig_key = ReplayDevice.key
+
+    def rec_key(self, keyname: str):
+        if keyname == "back":
+            back_calls.append(keyname)
+        return orig_key(self, keyname)
+
+    monkeypatch.setattr(ReplayDevice, "key", rec_key)
+    dev = ws.device(spec)
+    res = switch_vehicle_app(ws, app, dev, vin_tail="S00133", authorize=["vehicle_selection"])
+    assert res["status"] == "blocked", res
+    assert res["action_required"] is True, res
+    assert back_calls == [], back_calls
+
+
